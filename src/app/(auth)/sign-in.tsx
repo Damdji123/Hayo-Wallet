@@ -13,9 +13,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useSignIn, useSSO } from '@clerk/expo';
-import * as AuthSession from 'expo-auth-session';
-import * as WebBrowser from 'expo-web-browser';
+import { useAuth, useClerk, useSignIn, useUser } from '@clerk/expo';
+import { useSocialAuth } from '@/hooks/use-social-auth';
+import { getClerkErrorMessage } from '@/utils/clerk-errors';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useLanguage } from '@/context/language-context';
@@ -74,8 +74,11 @@ export default function SignInScreen() {
   const { lang, setLang, t } = useLanguage();
 
   // Clerk hooks
-  const { signIn } = useSignIn();
-  const { startSSOFlow } = useSSO();
+  const { signIn, fetchStatus } = useSignIn();
+  const { isLoaded: isAuthLoaded, isSignedIn, signOut } = useAuth();
+  const { setActive, client } = useClerk();
+  const { user } = useUser();
+  const { startSocialAuth, activeStrategy, isSocialLoading } = useSocialAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -86,6 +89,13 @@ export default function SignInScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
+
+  // If user is already authenticated, immediately route to dashboard
+  useEffect(() => {
+    if (isAuthLoaded && isSignedIn) {
+      router.replace('/(main)/dashboard' as any);
+    }
+  }, [isAuthLoaded, isSignedIn]);
 
   // Sync route param with context if provided
   useEffect(() => {
@@ -123,22 +133,65 @@ export default function SignInScreen() {
       return;
     }
 
+    if (!signIn) {
+      showToast(t.common.loading);
+      return;
+    }
+
     setIsLoading(true);
 
     try {
-      const { error } = await signIn.password({
+      const res = await signIn.password({
         emailAddress: email.trim(),
         password,
       });
 
+      const error = res?.error;
       if (error) {
+        const errorMsg = (error as any).errors?.[0]?.message || error.message || '';
+        const errorCode = (error as any).errors?.[0]?.code || '';
+        const lowerMsg = errorMsg.toLowerCase();
+
+        // If session already exists on device
+        if (
+          errorCode === 'session_exists' ||
+          lowerMsg.includes('session already exist') ||
+          lowerMsg.includes('already signed in')
+        ) {
+          const currentEmail = user?.primaryEmailAddress?.emailAddress;
+          // If the user is trying to sign in as a DIFFERENT user, clear existing session & retry
+          if (currentEmail && currentEmail.toLowerCase() !== email.trim().toLowerCase()) {
+            await signOut();
+            const retryRes = await signIn.password({
+              emailAddress: email.trim(),
+              password,
+            });
+            if (retryRes?.error) {
+              showToast((retryRes.error as any).errors?.[0]?.message || retryRes.error.message);
+              setIsLoading(false);
+              return;
+            }
+          }
+
+          RateLimiter.record('signin_email', true);
+          showToast(t.signIn.toastSuccess);
+          const activeSessionId = client?.sessions?.[0]?.id;
+          if (activeSessionId && setActive) {
+            try {
+              await setActive({ session: activeSessionId });
+            } catch {}
+          }
+          router.replace('/(main)/dashboard' as any);
+          setIsLoading(false);
+          return;
+        }
+
         RateLimiter.record('signin_email', false);
         const remaining = RateLimiter.getRemainingLockout('signin_email');
         if (remaining > 0) {
           showToast(t.signIn.rateLimitLocked.replace('{seconds}', String(remaining)));
         } else {
-          const msg = (error as any).errors?.[0]?.message || error.message || t.signIn.invalidCredentials;
-          showToast(msg);
+          showToast(errorMsg || t.signIn.invalidCredentials);
         }
         setIsLoading(false);
         return;
@@ -148,92 +201,85 @@ export default function SignInScreen() {
 
       if (signIn.status === 'complete') {
         showToast(t.signIn.toastSuccess);
+        if (signIn.createdSessionId && setActive) {
+          try {
+            await setActive({ session: signIn.createdSessionId });
+          } catch {}
+        }
         await signIn.finalize({
           navigate: () => {
-            router.replace('/explore');
+            router.replace('/(main)/dashboard' as any);
           },
         });
       }
     } catch (err: any) {
+      const errorMsg = err?.errors?.[0]?.message || err?.message || '';
+      const errorCode = err?.errors?.[0]?.code || '';
+      const lowerMsg = errorMsg.toLowerCase();
+
+      if (
+        errorCode === 'session_exists' ||
+        lowerMsg.includes('session already exist') ||
+        lowerMsg.includes('already signed in')
+      ) {
+        RateLimiter.record('signin_email', true);
+        showToast(t.signIn.toastSuccess);
+        const activeSessionId = client?.sessions?.[0]?.id;
+        if (activeSessionId && setActive) {
+          try {
+            await setActive({ session: activeSessionId });
+          } catch {}
+        }
+        router.replace('/(main)/dashboard' as any);
+        return;
+      }
+
       RateLimiter.record('signin_email', false);
-      const msg = err?.errors?.[0]?.message || err?.message || t.signIn.invalidCredentials;
-      showToast(msg);
+      const remaining = RateLimiter.getRemainingLockout('signin_email');
+      if (remaining > 0) {
+        showToast(t.signIn.rateLimitLocked.replace('{seconds}', String(remaining)));
+      } else {
+        showToast(getClerkErrorMessage(err, t.signIn.invalidCredentials));
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleSSO = async (strategy: 'oauth_google' | 'oauth_facebook') => {
-    if (isLoading) return;
+    if (isLoading || isSocialLoading) return;
+    const result = await startSocialAuth(strategy);
 
-    // Rate check to throttle fast repeated popup triggers
-    const rateCheck = RateLimiter.check(`sso_${strategy}`);
-    if (!rateCheck.allowed) {
+    if (result.status === 'success') {
+      showToast(t.signIn.toastSuccess);
+      router.replace('/(main)/dashboard' as any);
+      return;
+    }
+    if (result.status === 'incomplete') {
+      router.replace('/(auth)/complete-profile' as any);
+      return;
+    }
+    if (result.status === 'cancelled') {
+      showToast(t.signIn.toastSSOCancelled);
+      return;
+    }
+    if (result.status === 'timeout') {
+      showToast(t.signIn.toastSSOTimeout);
+      return;
+    }
+    if (result.status === 'rate_limited') {
       showToast(t.signIn.rateLimitWarning);
       return;
     }
-
-    let timedOut = false;
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const redirectUrl = AuthSession.makeRedirectUri({ path: 'sso-callback' });
-
-    try {
-      setIsLoading(true);
-      const flow = (async () => {
-        const {
-          createdSessionId,
-          setActive,
-          signUp: ssoSignUp,
-          authSessionResult,
-        } = await startSSOFlow({ strategy, redirectUrl });
-
-        if (timedOut) return;
-
-        if (createdSessionId && setActive) {
-          RateLimiter.record(`sso_${strategy}`, true);
-          await setActive({ session: createdSessionId });
-          if (timedOut) return;
-          showToast(t.signIn.toastSuccess);
-          router.replace('/explore');
-          return;
-        }
-
-        if (ssoSignUp?.status === 'missing_requirements') {
-          const missingFields = ssoSignUp.missingFields?.join(', ');
-          showToast(missingFields
-            ? `${t.signIn.toastSSOIncomplete}: ${missingFields}`
-            : t.signIn.toastSSOIncomplete);
-          return;
-        }
-
-        // A successful browser return without a session usually means Clerk
-        // needs another sign-in/sign-up step; only report cancellation for a
-        // browser session the user actually dismissed.
-        if (authSessionResult?.type === 'cancel' || authSessionResult?.type === 'dismiss') {
-          showToast(t.signIn.toastSSOCancelled);
-        } else {
-          showToast(t.signIn.toastSSOIncomplete);
-        }
-      })();
-
-      const timeout = new Promise<never>((_, reject) => {
-        timeoutId = setTimeout(() => {
-          timedOut = true;
-          reject(new Error(`${t.signIn.toastSSOTimeout} (${redirectUrl})`));
-        }, 90_000);
-      });
-
-      await Promise.race([flow, timeout]);
-    } catch (err: any) {
-      RateLimiter.record(`sso_${strategy}`, false);
-      if (timedOut && Platform.OS !== 'android') {
-        WebBrowser.dismissAuthSession();
+    if (result.status === 'error') {
+      const lower = (result.message || '').toLowerCase();
+      if (lower.includes('already signed in') || lower.includes('session already exist')) {
+        showToast(t.signIn.toastSuccess);
+        router.replace('/(main)/dashboard' as any);
+        return;
       }
-      const msg = err?.errors?.[0]?.message || err?.message || t.signIn.toastSSOError;
-      showToast(msg);
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId);
-      setIsLoading(false);
+      showToast(result.message || t.signIn.toastSSOError);
+      return;
     }
   };
 
@@ -261,7 +307,7 @@ export default function SignInScreen() {
     outputRange: ['0deg', '360deg'],
   });
 
-  const isSubmitting = isLoading;
+  const isSubmitting = isLoading || fetchStatus === 'fetching' || isSocialLoading;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -412,7 +458,10 @@ export default function SignInScreen() {
                 </View>
                 <Text style={styles.rememberText}>{t.signIn.rememberMe}</Text>
               </Pressable>
-              <Pressable onPress={handleForgotPassword} accessibilityLabel={t.signIn.forgotPassword}>
+              <Pressable
+                onPress={() => router.push('/(auth)/forgot-password' as any)}
+                accessibilityLabel={t.signIn.forgotPassword}
+              >
                 <Text style={styles.forgotText}>{t.signIn.forgotPassword}</Text>
               </Pressable>
             </View>
@@ -486,7 +535,10 @@ export default function SignInScreen() {
           {/* ── Sign up prompt ── */}
           <View style={styles.signUpRow}>
             <Text style={styles.signUpText}>{t.signIn.noAccount} </Text>
-            <Pressable accessibilityLabel={t.signIn.signUp}>
+            <Pressable
+              onPress={() => router.push('/(auth)/sign-up' as any)}
+              accessibilityLabel={t.signIn.signUp}
+            >
               <Text style={styles.signUpLink}>{t.signIn.signUp}</Text>
             </Pressable>
           </View>
@@ -642,15 +694,15 @@ const styles = StyleSheet.create({
   walletTile: {
     width: 48,
     height: 48,
-    borderRadius: Radius.md,
+    borderRadius: Radius.full,
     backgroundColor: Colors.SURFACE_LOWEST,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   heroLogo: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: Radius.full,
   },
   // ── Form card ─────────────────────────────────────────────────────────────

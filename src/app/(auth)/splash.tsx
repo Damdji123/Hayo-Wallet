@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
+import { useAuth } from '@clerk/expo';
 import {
   Animated,
   Image,
@@ -66,6 +67,13 @@ function LoadingDots() {
 export default function SplashScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { isLoaded, isSignedIn } = useAuth();
+
+  useEffect(() => {
+    if (isLoaded && isSignedIn) {
+      router.replace('/(main)/dashboard' as any);
+    }
+  }, [isLoaded, isSignedIn]);
 
   // Mount animation
   const mountAnim = useRef(new Animated.Value(0)).current;
@@ -82,6 +90,10 @@ export default function SplashScreen() {
   }, [mountAnim, mountTranslate]);
 
   const handlePress = () => {
+    if (isLoaded && isSignedIn) {
+      router.replace('/(main)/dashboard' as any);
+      return;
+    }
     Animated.timing(pressOpacity, { toValue: 0.9, duration: 100, useNativeDriver: true }).start(() => {
       setTimeout(() => {
         router.push('/(auth)/language');
@@ -270,7 +282,7 @@ const styles = StyleSheet.create({
   iconCard: {
     width: 96,
     height: 96,
-    borderRadius: Radius.lg,
+    borderRadius: Radius.full,
     backgroundColor: Colors.SURFACE_LOWEST,
     alignItems: 'center',
     justifyContent: 'center',

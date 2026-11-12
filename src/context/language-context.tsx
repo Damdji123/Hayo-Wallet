@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, ReactNode } from 'react';
 import { SupportedLanguage, TranslationSchema, translations } from '@/constants/translations';
 
+export type { SupportedLanguage };
+
 interface LanguageContextType {
   lang: SupportedLanguage;
   setLang: (lang: SupportedLanguage) => void;

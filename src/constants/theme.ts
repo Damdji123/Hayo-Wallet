@@ -4,21 +4,38 @@ export const Colors = {
   // Primary palette
   PRIMARY: '#5B4DFF',
   PRIMARY_DARK: '#412CE7',
+  PRIMARY_CONTAINER: '#5B4DFF',
   PRIMARY_FIXED: '#E3DFFF',
   PRIMARY_FIXED_DIM: '#C4C0FF',
+  ON_PRIMARY_FIXED: '#110068',
 
   // Secondary / success
   SECONDARY: '#006E2D',
   SECONDARY_CONTAINER: '#7CF994',
   ON_SECONDARY_CONTAINER: '#007230',
+  SECONDARY_FIXED: '#7FFC97',
+  SECONDARY_FIXED_DIM: '#62DF7D',
+
+  // Tertiary / warning
+  TERTIARY: '#764900',
+  TERTIARY_CONTAINER: '#975F00',
+  TERTIARY_FIXED: '#FFDDB8',
+  ON_TERTIARY_FIXED: '#2A1700',
+  WARNING: '#F59E0B',
 
   // Surface hierarchy
   SURFACE: '#F8F9FF',
   SURFACE_LOWEST: '#FFFFFF',
   SURFACE_LOW: '#EFF4FF',
   SURFACE_CONTAINER: '#E5EEFF',
+  SURFACE_CONTAINER_LOW: '#EFF4FF',
+  SURFACE_CONTAINER_LOWEST: '#FFFFFF',
   SURFACE_HIGH: '#DCE9FF',
   SURFACE_HIGHEST: '#D3E4FE',
+  SURFACE_CONTAINER_HIGH: '#DCE9FF',
+  SURFACE_CONTAINER_HIGHEST: '#D3E4FE',
+  INVERSE_SURFACE: '#213145',
+  INVERSE_ON_SURFACE: '#EAF1FF',
 
   // On-surface
   ON_SURFACE: '#0B1C30',
@@ -30,6 +47,8 @@ export const Colors = {
 
   // State / utility
   ERROR: '#BA1A1A',
+  ERROR_CONTAINER: '#FFDAD6',
+  ON_ERROR_CONTAINER: '#93000A',
   ON_PRIMARY: '#FFFFFF',
 
   // Legacy light/dark theme (kept for backward compat with old components) ──
@@ -74,6 +93,8 @@ export const Spacing = {
   md: 12,
   lg: 16,
   xl: 24,
+  margin: 16,
+  gutter: 16,
   // Legacy numeric aliases kept for backward compat
   half: 2,
   one: 4,
