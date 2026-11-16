@@ -419,7 +419,7 @@ export default function ReportsScreen() {
         <View style={styles.exportSection}>
           <Pressable
             style={styles.detailedAuditBtn}
-            onPress={() => router.push('/(main)/activity' as any)}
+            onPress={() => router.push('/(main)/audit-log' as any)}
             accessibilityLabel={t.reports.viewDetailedAudit}
           >
             <Text style={{ fontSize: 18 }}>📋</Text>

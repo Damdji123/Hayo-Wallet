@@ -509,6 +509,16 @@ export default function BalancesScreen() {
             </Pressable>
 
             <Pressable
+              style={[styles.exportToolBtn, Shadows.sm, { backgroundColor: Colors.PRIMARY_FIXED }]}
+              onPress={() => router.push('/(main)/contributions' as any)}
+            >
+              <Text style={{ fontSize: 16 }}>💰</Text>
+              <Text style={[styles.exportToolBtnText, { color: Colors.PRIMARY }]}>
+                {t.contributionsScreen.title}
+              </Text>
+            </Pressable>
+
+            <Pressable
               style={[styles.exportToolBtn, Shadows.sm]}
               onPress={handleShareSummary}
             >

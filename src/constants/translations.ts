@@ -499,6 +499,10 @@ export interface TranslationSchema {
     languageSub: string;
     defaultCurrency: string;
     defaultCurrencySub: string;
+    personalWallet: string;
+    personalWalletSub: string;
+    recurringBills: string;
+    recurringBillsSub: string;
     sectionSecurity: string;
     sectionSecuritySub: string;
     biometrics: string;
@@ -523,6 +527,238 @@ export interface TranslationSchema {
     toastLoggedOut: string;
     toastBiometricsEnabled: string;
     toastBiometricsDisabled: string;
+    rateLimitLocked: string;
+  };
+  createGroupScreen: {
+    backAria: string;
+    badge: string;
+    title: string;
+    subtitle: string;
+    nameLabel: string;
+    namePlaceholder: string;
+    categoryLabel: string;
+    catRoommates: string;
+    catFamily: string;
+    catTrip: string;
+    catProject: string;
+    catCouple: string;
+    catOther: string;
+    descLabel: string;
+    descPlaceholder: string;
+    currencyLabel: string;
+    currencySub: string;
+    changeCurrencyBtn: string;
+    budgetLabel: string;
+    budgetPlaceholder: string;
+    budgetNote: string;
+    splitModelLabel: string;
+    splitModelEqual: string;
+    splitModelEqualDesc: string;
+    splitModelCustom: string;
+    splitModelCustomDesc: string;
+    approvalPolicyLabel: string;
+    approvalAdminOnly: string;
+    approvalAdminDesc: string;
+    approvalAutoThreshold: string;
+    approvalAutoDesc: string;
+    membersSection: string;
+    membersSub: string;
+    inviteCodeLabel: string;
+    copyCode: string;
+    shareLink: string;
+    qrScanTitle: string;
+    addEmailPlaceholder: string;
+    addEmailBtn: string;
+    removeMember: string;
+    createBtn: string;
+    creating: string;
+    toastCreated: string;
+    toastNameRequired: string;
+    toastCodeCopied: string;
+    toastInviteShared: string;
+    toastEmailInvalid: string;
+    rateLimitLocked: string;
+  };
+  notificationsScreen: {
+    backAria: string;
+    title: string;
+    unreadCount: string;
+    markAllRead: string;
+    tabAll: string;
+    tabApprovals: string;
+    tabBudgets: string;
+    tabSettlements: string;
+    reviewExpense: string;
+    quickApprove: string;
+    viewBudget: string;
+    settleNow: string;
+    acceptInvite: string;
+    emptyTitle: string;
+    emptySub: string;
+    dismiss: string;
+    toastMarkedAll: string;
+    toastDismissed: string;
+    toastApproved: string;
+    rateLimitLocked: string;
+  };
+  auditLogScreen: {
+    backAria: string;
+    title: string;
+    subtitle: string;
+    integrityBadge: string;
+    immutableRecords: string;
+    recordsCount: string;
+    filterAll: string;
+    filterExpenses: string;
+    filterBudgets: string;
+    filterSettlements: string;
+    filterMembers: string;
+    searchPlaceholder: string;
+    verifyIntegrityBtn: string;
+    exportCsvBtn: string;
+    exportPdfBtn: string;
+    idempotencyKey: string;
+    hashSignature: string;
+    actor: string;
+    timestamp: string;
+    changes: string;
+    previousState: string;
+    newState: string;
+    toastVerifying: string;
+    toastVerified: string;
+    toastExportCsv: string;
+    toastExportPdf: string;
+    rateLimitLocked: string;
+  };
+  groupDetailsScreen: {
+    backAria: string;
+    title: string;
+    badge: string;
+    createdOn: string;
+    tabMembers: string;
+    tabSettings: string;
+    tabInvitations: string;
+    monthlyBudget: string;
+    poolSpent: string;
+    poolRemaining: string;
+    memberRoster: string;
+    addMemberBtn: string;
+    roleOwner: string;
+    roleAdmin: string;
+    roleMember: string;
+    roleViewer: string;
+    changeRole: string;
+    removeMember: string;
+    removeConfirm: string;
+    inviteCodeTitle: string;
+    inviteCodeSub: string;
+    copyCode: string;
+    shareLink: string;
+    activeInvites: string;
+    expiresIn: string;
+    revokeInvite: string;
+    editBudgetBtn: string;
+    leaveGroup: string;
+    deleteGroup: string;
+    toastRoleUpdated: string;
+    toastMemberRemoved: string;
+    toastInviteRevoked: string;
+    toastBudgetUpdated: string;
+    rateLimitLocked: string;
+  };
+  contributionsScreen: {
+    backAria: string;
+    title: string;
+    subtitle: string;
+    expectedPool: string;
+    collectedPool: string;
+    outstandingPool: string;
+    cashBufferNote: string;
+    tabAll: string;
+    tabPaid: string;
+    tabPartial: string;
+    tabOverdue: string;
+    statusPaid: string;
+    statusPartial: string;
+    statusNotPaid: string;
+    statusOverdue: string;
+    installmentsTitle: string;
+    recordPaymentBtn: string;
+    remindBtn: string;
+    modalRecordTitle: string;
+    amountPaidLabel: string;
+    amountPaidPlaceholder: string;
+    methodLabel: string;
+    methodCash: string;
+    methodMomo: string;
+    methodBank: string;
+    notesLabel: string;
+    notesPlaceholder: string;
+    savePaymentBtn: string;
+    cancelBtn: string;
+    toastPaymentRecorded: string;
+    toastReminderSent: string;
+    toastInvalidAmount: string;
+    rateLimitLocked: string;
+  };
+  personalWalletScreen: {
+    backAria: string;
+    title: string;
+    modeBadge: string;
+    privacyNotice: string;
+    netBalance: string;
+    monthlyIncome: string;
+    monthlyExpenses: string;
+    budgetUtilization: string;
+    spentOf: string;
+    addIncomeBtn: string;
+    addExpenseBtn: string;
+    setBudgetBtn: string;
+    categoriesTitle: string;
+    recentTransactions: string;
+    incomeSalary: string;
+    incomeFreelance: string;
+    expenseGroceries: string;
+    expenseHealth: string;
+    expenseRent: string;
+    privateBadge: string;
+    modalIncomeTitle: string;
+    incomeSourceLabel: string;
+    incomeAmountLabel: string;
+    saveBtn: string;
+    toastIncomeSaved: string;
+    toastExpenseSaved: string;
+    rateLimitLocked: string;
+  };
+  recurringExpensesScreen: {
+    backAria: string;
+    title: string;
+    subtitle: string;
+    totalMonthly: string;
+    activeCount: string;
+    tabAll: string;
+    tabDueSoon: string;
+    tabActive: string;
+    tabPaused: string;
+    freqWeekly: string;
+    freqMonthly: string;
+    freqYearly: string;
+    dueInDays: string;
+    dueToday: string;
+    logExpenseNow: string;
+    pauseSchedule: string;
+    resumeSchedule: string;
+    addRecurringBtn: string;
+    modalAddTitle: string;
+    nameLabel: string;
+    namePlaceholder: string;
+    amountLabel: string;
+    frequencyLabel: string;
+    assignedWallet: string;
+    toastLogged: string;
+    toastPaused: string;
+    toastResumed: string;
+    toastCreated: string;
     rateLimitLocked: string;
   };
 }
@@ -1027,6 +1263,10 @@ export const translations: Record<SupportedLanguage, TranslationSchema> = {
       languageSub: 'English (Default) • Français disponible',
       defaultCurrency: 'Default Currency / Devise',
       defaultCurrencySub: '{code} ({name})',
+      personalWallet: 'Personal Finance Mode',
+      personalWalletSub: 'Isolated private ledger & personal budgeting',
+      recurringBills: 'Recurring Bills & Subscriptions',
+      recurringBillsSub: 'Automated commitments & upcoming due dates',
       sectionSecurity: 'Shared Ledgers & Security',
       sectionSecuritySub: 'Biometrics, PIN & offline',
       biometrics: 'Security & PIN',
@@ -1052,6 +1292,238 @@ export const translations: Record<SupportedLanguage, TranslationSchema> = {
       toastBiometricsEnabled: 'Biometric authentication enabled.',
       toastBiometricsDisabled: 'Biometric authentication disabled.',
       rateLimitLocked: 'Security Lockout: Too many attempts. Please wait {seconds}s.',
+    },
+    createGroupScreen: {
+      backAria: 'Go back to Groups',
+      badge: 'FINTECH WALLET SETUP',
+      title: 'Create New Group',
+      subtitle: 'Set up shared finances, budgets & invite members',
+      nameLabel: 'Group Name',
+      namePlaceholder: 'e.g. Kampala Apartment, Family Pool',
+      categoryLabel: 'Group Category',
+      catRoommates: 'Roommates',
+      catFamily: 'Family',
+      catTrip: 'Trip & Travel',
+      catProject: 'Project / Team',
+      catCouple: 'Couple',
+      catOther: 'Other',
+      descLabel: 'Description & Spending Rules (Optional)',
+      descPlaceholder: 'Purpose and guidelines for this shared wallet...',
+      currencyLabel: 'Base Currency',
+      currencySub: 'All shared ledger entries will calculate against this currency',
+      changeCurrencyBtn: 'Change Currency',
+      budgetLabel: 'Monthly Target Budget (Optional)',
+      budgetPlaceholder: 'e.g. 1,500,000',
+      budgetNote: 'Set a monthly spending ceiling to trigger automated warning thresholds',
+      splitModelLabel: 'Contribution Model',
+      splitModelEqual: 'Equal Contribution',
+      splitModelEqualDesc: 'All members share identical contribution targets per cycle',
+      splitModelCustom: 'Custom / Flexible',
+      splitModelCustomDesc: 'Configurable quotas or flexible on-demand expense shares',
+      approvalPolicyLabel: 'Expense Approval Policy',
+      approvalAdminOnly: 'Admin Approval Required',
+      approvalAdminDesc: 'Group Owner or Admin must approve expenses before ledger commit',
+      approvalAutoThreshold: 'Auto-Approve Under Limit',
+      approvalAutoDesc: 'Expenses below small buffer amount are automatically approved',
+      membersSection: 'Invite Group Members',
+      membersSub: 'Add emails directly or share the instant 6-digit joining code',
+      inviteCodeLabel: 'Instant Join Code',
+      copyCode: 'Copy Code',
+      shareLink: 'Share Link',
+      qrScanTitle: 'Instant In-Person QR Scan',
+      addEmailPlaceholder: 'Enter member email address...',
+      addEmailBtn: 'Add',
+      removeMember: 'Remove',
+      createBtn: 'Create Group & Send Invites',
+      creating: 'Creating Group...',
+      toastCreated: 'Group created successfully!',
+      toastNameRequired: 'Please provide a valid group name.',
+      toastCodeCopied: 'Invite code copied to clipboard!',
+      toastInviteShared: 'Invitation link ready to share.',
+      toastEmailInvalid: 'Please enter a valid email address.',
+      rateLimitLocked: 'Security Lockout: Too many group creation attempts. Wait {seconds}s.',
+    },
+    notificationsScreen: {
+      backAria: 'Go back',
+      title: 'Notifications & Alerts',
+      unreadCount: '{count} new alerts',
+      markAllRead: 'Mark all read',
+      tabAll: 'All',
+      tabApprovals: 'Approvals',
+      tabBudgets: 'Budgets',
+      tabSettlements: 'Settlements',
+      reviewExpense: 'Review Expense',
+      quickApprove: 'Quick Approve',
+      viewBudget: 'Inspect Budget',
+      settleNow: 'Settle Balance',
+      acceptInvite: 'Accept Invite',
+      emptyTitle: 'No notifications here',
+      emptySub: 'You are completely caught up with all financial events and approvals!',
+      dismiss: 'Dismiss',
+      toastMarkedAll: 'All notifications marked as read.',
+      toastDismissed: 'Notification dismissed.',
+      toastApproved: 'Expense approved directly from alert.',
+      rateLimitLocked: 'Security Lockout: Too many actions. Please wait {seconds}s.',
+    },
+    auditLogScreen: {
+      backAria: 'Go back',
+      title: 'Audit Trail & Security',
+      subtitle: 'Cryptographically verified immutable financial event ledger',
+      integrityBadge: 'SHA-256 Verified',
+      immutableRecords: 'Immutable Records',
+      recordsCount: '142 Logged Events',
+      filterAll: 'All Events',
+      filterExpenses: 'Expenses',
+      filterBudgets: 'Budgets',
+      filterSettlements: 'Settlements',
+      filterMembers: 'Members',
+      searchPlaceholder: 'Search actor, entity, or idempotency hash...',
+      verifyIntegrityBtn: 'Verify Cryptographic Hashes',
+      exportCsvBtn: 'Export Signed CSV',
+      exportPdfBtn: 'Export Audit PDF',
+      idempotencyKey: 'Idempotency Key',
+      hashSignature: 'Hash Signature',
+      actor: 'Actor',
+      timestamp: 'Timestamp',
+      changes: 'State Changes',
+      previousState: 'Previous',
+      newState: 'New',
+      toastVerifying: 'Verifying cryptographic chain of custody...',
+      toastVerified: 'Audit trail integrity 100% verified. No tampering detected.',
+      toastExportCsv: 'Signed audit log CSV downloaded.',
+      toastExportPdf: 'Audit certificate PDF exported.',
+      rateLimitLocked: 'Security Lockout: Rate limit exceeded. Wait {seconds}s.',
+    },
+    groupDetailsScreen: {
+      backAria: 'Go back to Groups',
+      title: 'Group Details',
+      badge: 'MANAGED WALLET',
+      createdOn: 'Created on {date}',
+      tabMembers: 'Members',
+      tabSettings: 'Settings',
+      tabInvitations: 'Invitations',
+      monthlyBudget: 'Monthly Target Budget',
+      poolSpent: 'Spent so far',
+      poolRemaining: 'Remaining Buffer',
+      memberRoster: 'Member Roster',
+      addMemberBtn: 'Invite Member',
+      roleOwner: 'Owner',
+      roleAdmin: 'Admin',
+      roleMember: 'Member',
+      roleViewer: 'Viewer',
+      changeRole: 'Change Role',
+      removeMember: 'Remove Member',
+      removeConfirm: 'Are you sure you want to remove this member from the group?',
+      inviteCodeTitle: 'Group Joining Code',
+      inviteCodeSub: 'Share this code to let new members join directly',
+      copyCode: 'Copy Code',
+      shareLink: 'Share Link',
+      activeInvites: 'Active Invitations',
+      expiresIn: 'Expires in {days} days',
+      revokeInvite: 'Revoke',
+      editBudgetBtn: 'Edit Budget Cap',
+      leaveGroup: 'Leave Group',
+      deleteGroup: 'Delete Group',
+      toastRoleUpdated: 'Member role updated successfully.',
+      toastMemberRemoved: 'Member removed from group.',
+      toastInviteRevoked: 'Invitation token revoked.',
+      toastBudgetUpdated: 'Budget ceiling updated.',
+      rateLimitLocked: 'Security Lockout: Too many actions. Wait {seconds}s.',
+    },
+    contributionsScreen: {
+      backAria: 'Go back',
+      title: 'Group Contributions',
+      subtitle: 'Track expected quotas, collected pool funds & arrears',
+      expectedPool: 'Expected Total',
+      collectedPool: 'Collected Funds',
+      outstandingPool: 'Outstanding',
+      cashBufferNote: 'Note: Outstanding amounts are never counted as available cash.',
+      tabAll: 'All',
+      tabPaid: 'Paid',
+      tabPartial: 'Partial',
+      tabOverdue: 'Overdue',
+      statusPaid: 'Fully Paid',
+      statusPartial: 'Partially Paid',
+      statusNotPaid: 'Not Paid',
+      statusOverdue: 'Payment Overdue',
+      installmentsTitle: 'Installment History',
+      recordPaymentBtn: 'Record Payment',
+      remindBtn: 'Send Reminder',
+      modalRecordTitle: 'Record Contribution Payment',
+      amountPaidLabel: 'Amount Received',
+      amountPaidPlaceholder: 'Enter received amount...',
+      methodLabel: 'Payment Method',
+      methodCash: 'Cash / Hand-to-Hand',
+      methodMomo: 'Mobile Money / MoMo',
+      methodBank: 'Bank Transfer',
+      notesLabel: 'Notes / Reference',
+      notesPlaceholder: 'e.g. Paid in cash at apartment meeting',
+      savePaymentBtn: 'Confirm Payment',
+      cancelBtn: 'Cancel',
+      toastPaymentRecorded: 'Contribution payment logged successfully.',
+      toastReminderSent: 'Payment reminder sent to member.',
+      toastInvalidAmount: 'Please enter a valid amount greater than 0.',
+      rateLimitLocked: 'Security Lockout: Rate limit exceeded. Wait {seconds}s.',
+    },
+    personalWalletScreen: {
+      backAria: 'Go back',
+      title: 'Personal Finance',
+      modeBadge: 'PERSONAL MODE',
+      privacyNotice: 'Private ledger. Entries here are strictly confidential and invisible to any shared groups.',
+      netBalance: 'Personal Available Balance',
+      monthlyIncome: 'Monthly Inflow',
+      monthlyExpenses: 'Monthly Outflow',
+      budgetUtilization: 'Personal Budget Utilization',
+      spentOf: 'spent of',
+      addIncomeBtn: '+ Add Income',
+      addExpenseBtn: '- Add Expense',
+      setBudgetBtn: 'Set Budget',
+      categoriesTitle: 'Personal Spending by Category',
+      recentTransactions: 'Private Transactions',
+      incomeSalary: 'Monthly Salary',
+      incomeFreelance: 'Freelance Project',
+      expenseGroceries: 'Personal Groceries',
+      expenseHealth: 'Pharmacy & Health',
+      expenseRent: 'Studio Apartment Rent',
+      privateBadge: 'Confidential',
+      modalIncomeTitle: 'Record Personal Income',
+      incomeSourceLabel: 'Income Source',
+      incomeAmountLabel: 'Amount',
+      saveBtn: 'Save Entry',
+      toastIncomeSaved: 'Personal income recorded.',
+      toastExpenseSaved: 'Personal expense recorded.',
+      rateLimitLocked: 'Security Lockout: Too many transactions. Wait {seconds}s.',
+    },
+    recurringExpensesScreen: {
+      backAria: 'Go back',
+      title: 'Recurring Bills & Expenses',
+      subtitle: 'Automated tracking for rent, utilities and periodic subscriptions',
+      totalMonthly: 'Total Recurring / Month',
+      activeCount: '{count} active subscriptions',
+      tabAll: 'All',
+      tabDueSoon: 'Due Soon',
+      tabActive: 'Active',
+      tabPaused: 'Paused',
+      freqWeekly: 'Weekly',
+      freqMonthly: 'Monthly',
+      freqYearly: 'Yearly',
+      dueInDays: 'Due in {days} days',
+      dueToday: 'Due Today!',
+      logExpenseNow: 'Log Expense',
+      pauseSchedule: 'Pause',
+      resumeSchedule: 'Resume',
+      addRecurringBtn: '+ New Recurring Expense',
+      modalAddTitle: 'Set Up Recurring Expense',
+      nameLabel: 'Subscription / Bill Name',
+      namePlaceholder: 'e.g. WiFi Fiber, Water Bill, Rent',
+      amountLabel: 'Recurring Amount',
+      frequencyLabel: 'Billing Frequency',
+      assignedWallet: 'Charged Wallet / Group',
+      toastLogged: 'Recurring bill logged to expense ledger.',
+      toastPaused: 'Recurring schedule paused.',
+      toastResumed: 'Recurring schedule resumed.',
+      toastCreated: 'New recurring expense created.',
+      rateLimitLocked: 'Security Lockout: Rate limit reached. Wait {seconds}s.',
     },
   },
   fr: {
@@ -1553,6 +2025,10 @@ export const translations: Record<SupportedLanguage, TranslationSchema> = {
       languageSub: 'Français (Actif) • English available',
       defaultCurrency: 'Devise par Défaut / Currency',
       defaultCurrencySub: '{code} ({name})',
+      personalWallet: 'Mode Finances Personnelles',
+      personalWalletSub: 'Registre privé isolé & budget personnel',
+      recurringBills: 'Factures Récurrentes & Abonnements',
+      recurringBillsSub: 'Engagements automatisés & échéances à venir',
       sectionSecurity: 'Sécurité & Gestion',
       sectionSecuritySub: 'Biométrie, code & hors-ligne',
       biometrics: 'Sécurité & Code PIN',
@@ -1578,6 +2054,238 @@ export const translations: Record<SupportedLanguage, TranslationSchema> = {
       toastBiometricsEnabled: 'Authentification biométrique activée.',
       toastBiometricsDisabled: 'Authentification biométrique désactivée.',
       rateLimitLocked: 'Verrouillage de sécurité : Trop de tentatives. Attendez {seconds}s.',
+    },
+    createGroupScreen: {
+      backAria: 'Retour aux groupes',
+      badge: 'CONFIGURATION DU GROUPE',
+      title: 'Créer un Nouveau Groupe',
+      subtitle: 'Organisez vos finances partagées, budgets et membres',
+      nameLabel: 'Nom du Groupe',
+      namePlaceholder: 'ex. Appartement Kampala, Caisse Famille',
+      categoryLabel: 'Catégorie du Groupe',
+      catRoommates: 'Colocataires',
+      catFamily: 'Famille',
+      catTrip: 'Voyage & Vacances',
+      catProject: 'Projet / Équipe',
+      catCouple: 'Couple',
+      catOther: 'Autre',
+      descLabel: 'Description & Règles de Dépenses (Optionnel)',
+      descPlaceholder: 'Objectifs et directives pour ce portefeuille partagé...',
+      currencyLabel: 'Devise de Référence',
+      currencySub: 'Toutes les écritures du grand livre seront converties dans cette devise',
+      changeCurrencyBtn: 'Changer de Devise',
+      budgetLabel: 'Budget Cible Mensuel (Optionnel)',
+      budgetPlaceholder: 'ex. 1 500 000',
+      budgetNote: 'Définissez un plafond mensuel pour déclencher des alertes automatiques',
+      splitModelLabel: 'Modèle de Contribution',
+      splitModelEqual: 'Partage Égalitaire',
+      splitModelEqualDesc: 'Tous les membres contribuent à parts strictement identiques',
+      splitModelCustom: 'Personnalisé / Flexible',
+      splitModelCustomDesc: 'Quotes-parts configurables ou répartition à la demande',
+      approvalPolicyLabel: 'Politique de Validation des Dépenses',
+      approvalAdminOnly: 'Validation Admin Requise',
+      approvalAdminDesc: 'Le créateur ou un administrateur doit approuver avant débit',
+      approvalAutoThreshold: 'Validation Auto sous un Seuil',
+      approvalAutoDesc: 'Les dépenses inférieures au seuil défini sont validées d’office',
+      membersSection: 'Inviter des Membres',
+      membersSub: 'Ajoutez des adresses e-mail ou communiquez le code à 6 chiffres',
+      inviteCodeLabel: 'Code d’Invitation Instantané',
+      copyCode: 'Copier le Code',
+      shareLink: 'Partager le Lien',
+      qrScanTitle: 'Scan QR Code en Présentiel',
+      addEmailPlaceholder: 'Saisissez l’adresse e-mail...',
+      addEmailBtn: 'Ajouter',
+      removeMember: 'Retirer',
+      createBtn: 'Créer le Groupe & Envoyer les Invitations',
+      creating: 'Création en cours...',
+      toastCreated: 'Groupe créé avec succès !',
+      toastNameRequired: 'Veuillez saisir un nom de groupe valide.',
+      toastCodeCopied: 'Code d’invitation copié dans le presse-papiers !',
+      toastInviteShared: 'Lien d’invitation prêt à être partagé.',
+      toastEmailInvalid: 'Veuillez saisir une adresse e-mail valide.',
+      rateLimitLocked: 'Verrouillage de sécurité : Trop de tentatives. Attendez {seconds}s.',
+    },
+    notificationsScreen: {
+      backAria: 'Retour',
+      title: 'Notifications & Alertes',
+      unreadCount: '{count} nouvelles alertes',
+      markAllRead: 'Tout marquer comme lu',
+      tabAll: 'Toutes',
+      tabApprovals: 'Approbations',
+      tabBudgets: 'Budgets',
+      tabSettlements: 'Règlements',
+      reviewExpense: 'Examiner la Dépense',
+      quickApprove: 'Validation Rapide',
+      viewBudget: 'Inspecter le Budget',
+      settleNow: 'Régler le Solde',
+      acceptInvite: 'Accepter l’Invitation',
+      emptyTitle: 'Aucune notification ici',
+      emptySub: 'Vous êtes parfaitement à jour sur toutes les activités de vos groupes !',
+      dismiss: 'Masquer',
+      toastMarkedAll: 'Toutes les notifications marquées comme lues.',
+      toastDismissed: 'Notification masquée.',
+      toastApproved: 'Dépense validée directement depuis l’alerte.',
+      rateLimitLocked: 'Verrouillage de sécurité : Trop d’actions. Attendez {seconds}s.',
+    },
+    auditLogScreen: {
+      backAria: 'Retour',
+      title: 'Journal d’Audit & Sécurité',
+      subtitle: 'Registre d’événements financiers immuable vérifié par cryptographie',
+      integrityBadge: 'Vérifié SHA-256',
+      immutableRecords: 'Enregistrements Immuables',
+      recordsCount: '142 Événements Consignés',
+      filterAll: 'Tous les Événements',
+      filterExpenses: 'Dépenses',
+      filterBudgets: 'Budgets',
+      filterSettlements: 'Règlements',
+      filterMembers: 'Membres',
+      searchPlaceholder: 'Rechercher acteur, entité ou hachage...',
+      verifyIntegrityBtn: 'Vérifier les Signatures Cryptographiques',
+      exportCsvBtn: 'Exporter CSV Signé',
+      exportPdfBtn: 'Exporter PDF d’Audit',
+      idempotencyKey: 'Clé d’Idempotence',
+      hashSignature: 'Signature de Hachage',
+      actor: 'Auteur',
+      timestamp: 'Horodatage',
+      changes: 'Changements d’État',
+      previousState: 'Précédent',
+      newState: 'Nouveau',
+      toastVerifying: 'Vérification de la chaîne de confiance cryptographique...',
+      toastVerified: 'Intégrité du journal auditée à 100 %. Aucune altération détectée.',
+      toastExportCsv: 'Journal d’audit CSV signé téléchargé.',
+      toastExportPdf: 'Certificat d’audit PDF exporté.',
+      rateLimitLocked: 'Verrouillage de sécurité : Limite dépassée. Attendez {seconds}s.',
+    },
+    groupDetailsScreen: {
+      backAria: 'Retour aux groupes',
+      title: 'Détails du Groupe',
+      badge: 'PORTEFEUILLE GÉRÉ',
+      createdOn: 'Créé le {date}',
+      tabMembers: 'Membres',
+      tabSettings: 'Paramètres',
+      tabInvitations: 'Invitations',
+      monthlyBudget: 'Budget Cible Mensuel',
+      poolSpent: 'Dépensé à ce jour',
+      poolRemaining: 'Marge Restante',
+      memberRoster: 'Liste des Membres',
+      addMemberBtn: 'Inviter un Membre',
+      roleOwner: 'Propriétaire',
+      roleAdmin: 'Administrateur',
+      roleMember: 'Membre',
+      roleViewer: 'Lecteur',
+      changeRole: 'Changer de Rôle',
+      removeMember: 'Retirer le Membre',
+      removeConfirm: 'Êtes-vous sûr de vouloir retirer ce membre du groupe ?',
+      inviteCodeTitle: 'Code d’Adhésion au Groupe',
+      inviteCodeSub: 'Partagez ce code pour permettre aux membres d’adhérer directement',
+      copyCode: 'Copier le Code',
+      shareLink: 'Partager le Lien',
+      activeInvites: 'Invitations Actives',
+      expiresIn: 'Expire dans {days} jours',
+      revokeInvite: 'Révoquer',
+      editBudgetBtn: 'Modifier le Plafond',
+      leaveGroup: 'Quitter le Groupe',
+      deleteGroup: 'Supprimer le Groupe',
+      toastRoleUpdated: 'Rôle du membre mis à jour.',
+      toastMemberRemoved: 'Membre retiré du groupe.',
+      toastInviteRevoked: 'Jeton d’invitation révoqué.',
+      toastBudgetUpdated: 'Plafond budgétaire mis à jour.',
+      rateLimitLocked: 'Verrouillage de sécurité : Trop d’actions. Attendez {seconds}s.',
+    },
+    contributionsScreen: {
+      backAria: 'Retour',
+      title: 'Cotisations du Groupe',
+      subtitle: 'Suivi des quotes-parts, fonds collectés et arriérés',
+      expectedPool: 'Total Attendu',
+      collectedPool: 'Fonds Collectés',
+      outstandingPool: 'Arriérés en Attente',
+      cashBufferNote: 'Note : Les arriérés ne sont jamais comptabilisés comme solde disponible.',
+      tabAll: 'Tous',
+      tabPaid: 'Payé',
+      tabPartial: 'Partiel',
+      tabOverdue: 'En Retard',
+      statusPaid: 'Intégralement Payé',
+      statusPartial: 'Partiellement Payé',
+      statusNotPaid: 'Non Payé',
+      statusOverdue: 'Paiement en Retard',
+      installmentsTitle: 'Historique des Versements',
+      recordPaymentBtn: 'Enregistrer un Versement',
+      remindBtn: 'Envoyer un Rappel',
+      modalRecordTitle: 'Enregistrer un Paiement de Cotisation',
+      amountPaidLabel: 'Montant Reçu',
+      amountPaidPlaceholder: 'Saisissez le montant reçu...',
+      methodLabel: 'Mode de Paiement',
+      methodCash: 'Espèces / Main à main',
+      methodMomo: 'Mobile Money / MoMo',
+      methodBank: 'Virement Bancaire',
+      notesLabel: 'Notes / Référence',
+      notesPlaceholder: 'ex. Remis en espèces à la réunion',
+      savePaymentBtn: 'Confirmer le Versement',
+      cancelBtn: 'Annuler',
+      toastPaymentRecorded: 'Paiement de cotisation enregistré.',
+      toastReminderSent: 'Rappel de cotisation envoyé au membre.',
+      toastInvalidAmount: 'Veuillez saisir un montant supérieur à 0.',
+      rateLimitLocked: 'Verrouillage de sécurité : Limite dépassée. Attendez {seconds}s.',
+    },
+    personalWalletScreen: {
+      backAria: 'Retour',
+      title: 'Finances Personnelles',
+      modeBadge: 'MODE PERSONNEL',
+      privacyNotice: 'Registre privé. Ces entrées sont strictement confidentielles et invisibles des groupes.',
+      netBalance: 'Solde Disponible Personnel',
+      monthlyIncome: 'Revenus du Mois',
+      monthlyExpenses: 'Dépenses du Mois',
+      budgetUtilization: 'Utilisation du Budget Personnel',
+      spentOf: 'dépensés sur',
+      addIncomeBtn: '+ Ajouter Revenu',
+      addExpenseBtn: '- Ajouter Dépense',
+      setBudgetBtn: 'Définir Budget',
+      categoriesTitle: 'Dépenses par Catégorie',
+      recentTransactions: 'Transactions Privées',
+      incomeSalary: 'Salaire Mensuel',
+      incomeFreelance: 'Projet Freelance',
+      expenseGroceries: 'Courses Personnelles',
+      expenseHealth: 'Pharmacie & Santé',
+      expenseRent: 'Loyer Studio',
+      privateBadge: 'Confidentiel',
+      modalIncomeTitle: 'Enregistrer un Revenu',
+      incomeSourceLabel: 'Source de Revenu',
+      incomeAmountLabel: 'Montant',
+      saveBtn: 'Enregistrer l’Entrée',
+      toastIncomeSaved: 'Revenu personnel enregistré.',
+      toastExpenseSaved: 'Dépense personnelle enregistrée.',
+      rateLimitLocked: 'Verrouillage de sécurité : Trop de transactions. Attendez {seconds}s.',
+    },
+    recurringExpensesScreen: {
+      backAria: 'Retour',
+      title: 'Dépenses & Factures Récurrentes',
+      subtitle: 'Suivi automatisé pour loyers, abonnements et factures périodiques',
+      totalMonthly: 'Total Récurrent / Mois',
+      activeCount: '{count} abonnements actifs',
+      tabAll: 'Toutes',
+      tabDueSoon: 'Échéance Proche',
+      tabActive: 'Actives',
+      tabPaused: 'En Pause',
+      freqWeekly: 'Hebdomadaire',
+      freqMonthly: 'Mensuel',
+      freqYearly: 'Annuel',
+      dueInDays: 'Échéance dans {days} jours',
+      dueToday: 'À régler aujourd’hui !',
+      logExpenseNow: 'Enregistrer la Dépense',
+      pauseSchedule: 'Mettre en Pause',
+      resumeSchedule: 'Reprendre',
+      addRecurringBtn: '+ Nouvelle Dépense Récurrente',
+      modalAddTitle: 'Configurer une Dépense Récurrente',
+      nameLabel: 'Nom de l’Abonnement / Facture',
+      namePlaceholder: 'ex. Fibre Optique, Facture d’Eau, Loyer',
+      amountLabel: 'Montant Récurrent',
+      frequencyLabel: 'Fréquence de Facturation',
+      assignedWallet: 'Portefeuille Débiteur',
+      toastLogged: 'Facture récurrente inscrite au grand livre.',
+      toastPaused: 'Échéance récurrente mise en pause.',
+      toastResumed: 'Échéance récurrente reprise.',
+      toastCreated: 'Nouvelle dépense récurrente créée.',
+      rateLimitLocked: 'Verrouillage de sécurité : Limite atteinte. Attendez {seconds}s.',
     },
   },
 };

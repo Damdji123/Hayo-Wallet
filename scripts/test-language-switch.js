@@ -284,8 +284,124 @@ function runTests() {
     assert(enVal && frVal, `Profile key "${key}" translated in EN & FR`);
   }
 
-  // Test 22: Live Language State Switch Simulation across Screens 4-18
-  console.log('\n🔄 Simulating Dynamic Language Switching on Screens 4 through 18:');
+  // Test 22: Create Group Screen parity (Screen 19)
+  const createGroupKeys = [
+    'backAria', 'badge', 'title', 'subtitle', 'nameLabel', 'namePlaceholder',
+    'categoryLabel', 'catRoommates', 'catFamily', 'catTrip', 'catProject',
+    'catCouple', 'catOther', 'descLabel', 'descPlaceholder', 'currencyLabel',
+    'currencySub', 'changeCurrencyBtn', 'budgetLabel', 'budgetPlaceholder',
+    'budgetNote', 'splitModelLabel', 'splitModelEqual', 'splitModelEqualDesc',
+    'splitModelCustom', 'splitModelCustomDesc', 'approvalPolicyLabel',
+    'approvalAdminOnly', 'approvalAdminDesc', 'approvalAutoThreshold',
+    'approvalAutoDesc', 'membersSection', 'membersSub', 'inviteCodeLabel',
+    'copyCode', 'shareLink', 'qrScanTitle', 'addEmailPlaceholder',
+    'addEmailBtn', 'removeMember', 'createBtn', 'creating', 'toastCreated',
+    'toastNameRequired', 'toastCodeCopied', 'toastInviteShared',
+    'toastEmailInvalid', 'rateLimitLocked'
+  ];
+  for (const key of createGroupKeys) {
+    const enVal = translations.en.createGroupScreen[key];
+    const frVal = translations.fr.createGroupScreen[key];
+    assert(enVal && frVal, `CreateGroup key "${key}" translated in EN & FR`);
+  }
+
+  // Test 23: Notifications Screen parity (Screen 20)
+  const notificationsKeys = [
+    'backAria', 'title', 'unreadCount', 'markAllRead', 'tabAll', 'tabApprovals',
+    'tabBudgets', 'tabSettlements', 'reviewExpense', 'quickApprove', 'viewBudget',
+    'settleNow', 'acceptInvite', 'emptyTitle', 'emptySub', 'dismiss',
+    'toastMarkedAll', 'toastDismissed', 'toastApproved', 'rateLimitLocked'
+  ];
+  for (const key of notificationsKeys) {
+    const enVal = translations.en.notificationsScreen[key];
+    const frVal = translations.fr.notificationsScreen[key];
+    assert(enVal && frVal, `Notifications key "${key}" translated in EN & FR`);
+  }
+
+  // Test 24: Audit Log Screen parity (Screen 21)
+  const auditLogKeys = [
+    'backAria', 'title', 'subtitle', 'integrityBadge', 'immutableRecords',
+    'recordsCount', 'filterAll', 'filterExpenses', 'filterBudgets',
+    'filterSettlements', 'filterMembers', 'searchPlaceholder',
+    'verifyIntegrityBtn', 'exportCsvBtn', 'exportPdfBtn', 'idempotencyKey',
+    'hashSignature', 'actor', 'timestamp', 'changes', 'previousState',
+    'newState', 'toastVerifying', 'toastVerified', 'toastExportCsv',
+    'toastExportPdf', 'rateLimitLocked'
+  ];
+  for (const key of auditLogKeys) {
+    const enVal = translations.en.auditLogScreen[key];
+    const frVal = translations.fr.auditLogScreen[key];
+    assert(enVal && frVal, `AuditLog key "${key}" translated in EN & FR`);
+  }
+
+  // Test 25: Group Details & Member Management Screen parity (Screen 22)
+  const groupDetailsKeys = [
+    'backAria', 'title', 'badge', 'createdOn', 'tabMembers', 'tabSettings',
+    'tabInvitations', 'monthlyBudget', 'poolSpent', 'poolRemaining',
+    'memberRoster', 'addMemberBtn', 'roleOwner', 'roleAdmin', 'roleMember',
+    'roleViewer', 'changeRole', 'removeMember', 'removeConfirm',
+    'inviteCodeTitle', 'inviteCodeSub', 'copyCode', 'shareLink',
+    'activeInvites', 'expiresIn', 'revokeInvite', 'editBudgetBtn',
+    'leaveGroup', 'deleteGroup', 'toastRoleUpdated', 'toastMemberRemoved',
+    'toastInviteRevoked', 'toastBudgetUpdated', 'rateLimitLocked'
+  ];
+  for (const key of groupDetailsKeys) {
+    const enVal = translations.en.groupDetailsScreen[key];
+    const frVal = translations.fr.groupDetailsScreen[key];
+    assert(enVal && frVal, `GroupDetails key "${key}" translated in EN & FR`);
+  }
+
+  // Test 26: Group Contributions & Pool Funding Tracker Screen parity (Screen 23)
+  const contributionsKeys = [
+    'backAria', 'title', 'subtitle', 'expectedPool', 'collectedPool',
+    'outstandingPool', 'cashBufferNote', 'tabAll', 'tabPaid', 'tabPartial',
+    'tabOverdue', 'statusPaid', 'statusPartial', 'statusNotPaid', 'statusOverdue',
+    'installmentsTitle', 'recordPaymentBtn', 'remindBtn', 'modalRecordTitle',
+    'amountPaidLabel', 'amountPaidPlaceholder', 'methodLabel', 'methodCash',
+    'methodMomo', 'methodBank', 'notesLabel', 'notesPlaceholder',
+    'savePaymentBtn', 'cancelBtn', 'toastPaymentRecorded', 'toastReminderSent',
+    'toastInvalidAmount', 'rateLimitLocked'
+  ];
+  for (const key of contributionsKeys) {
+    const enVal = translations.en.contributionsScreen[key];
+    const frVal = translations.fr.contributionsScreen[key];
+    assert(enVal && frVal, `Contributions key "${key}" translated in EN & FR`);
+  }
+
+  // Test 27: Personal Finances Mode / Personal Wallet Screen parity (Screen 24)
+  const personalWalletKeys = [
+    'backAria', 'title', 'modeBadge', 'privacyNotice', 'netBalance',
+    'monthlyIncome', 'monthlyExpenses', 'budgetUtilization', 'spentOf',
+    'addIncomeBtn', 'addExpenseBtn', 'setBudgetBtn', 'categoriesTitle',
+    'recentTransactions', 'incomeSalary', 'incomeFreelance', 'expenseGroceries',
+    'expenseHealth', 'expenseRent', 'privateBadge', 'modalIncomeTitle',
+    'incomeSourceLabel', 'incomeAmountLabel', 'saveBtn', 'toastIncomeSaved',
+    'toastExpenseSaved', 'rateLimitLocked'
+  ];
+  for (const key of personalWalletKeys) {
+    const enVal = translations.en.personalWalletScreen[key];
+    const frVal = translations.fr.personalWalletScreen[key];
+    assert(enVal && frVal, `PersonalWallet key "${key}" translated in EN & FR`);
+  }
+
+  // Test 28: Recurring Expenses & Scheduled Bills Screen parity (Screen 25)
+  const recurringExpensesKeys = [
+    'backAria', 'title', 'subtitle', 'totalMonthly', 'activeCount',
+    'tabAll', 'tabDueSoon', 'tabActive', 'tabPaused', 'freqWeekly',
+    'freqMonthly', 'freqYearly', 'dueInDays', 'dueToday', 'logExpenseNow',
+    'pauseSchedule', 'resumeSchedule', 'addRecurringBtn', 'modalAddTitle',
+    'nameLabel', 'namePlaceholder', 'amountLabel', 'frequencyLabel',
+    'assignedWallet', 'toastLogged', 'toastPaused', 'toastResumed',
+    'toastCreated', 'rateLimitLocked'
+  ];
+  for (const key of recurringExpensesKeys) {
+    const enVal = translations.en.recurringExpensesScreen[key];
+    const frVal = translations.fr.recurringExpensesScreen[key];
+    assert(enVal && frVal, `RecurringExpenses key "${key}" translated in EN & FR`);
+  }
+
+  // Test 29: Live Language State Switch Simulation across ALL 25 screens
+  console.log('\n🔄 Simulating Dynamic Language Switching on ALL 25 Screens:');
 
   // English state
   let currentLang = 'en';
@@ -305,6 +421,13 @@ function runTests() {
   assert(t.trends.title === 'Spending Trends & Trajectory', 'EN: Trends title is "Spending Trends & Trajectory"');
   assert(t.reports.title === 'Reports & Analytics', 'EN: Reports title is "Reports & Analytics"');
   assert(t.profile.title === 'Profile & Settings', 'EN: Profile title is "Profile & Settings"');
+  assert(t.createGroupScreen.title === 'Create New Group', 'EN: CreateGroup title is "Create New Group"');
+  assert(t.notificationsScreen.title === 'Notifications & Alerts', 'EN: Notifications title is "Notifications & Alerts"');
+  assert(t.auditLogScreen.title === 'Audit Trail & Security', 'EN: AuditLog title is "Audit Trail & Security"');
+  assert(t.groupDetailsScreen.title === 'Group Details', 'EN: GroupDetails title is "Group Details"');
+  assert(t.contributionsScreen.title === 'Group Contributions', 'EN: Contributions title is "Group Contributions"');
+  assert(t.personalWalletScreen.title === 'Personal Finance', 'EN: PersonalWallet title is "Personal Finance"');
+  assert(t.recurringExpensesScreen.title === 'Recurring Bills & Expenses', 'EN: RecurringExpenses title is "Recurring Bills & Expenses"');
 
   // Switch to French
   currentLang = 'fr';
@@ -324,9 +447,21 @@ function runTests() {
   assert(t.trends.title === 'Tendances & Trajectoire', 'FR: Trends title is "Tendances & Trajectoire"');
   assert(t.reports.title === 'Rapports & Statistiques', 'FR: Reports title is "Rapports & Statistiques"');
   assert(t.profile.title === 'Profil & Paramètres', 'FR: Profile title is "Profil & Paramètres"');
+  assert(t.createGroupScreen.title === 'Créer un Nouveau Groupe', 'FR: CreateGroup title is "Créer un Nouveau Groupe"');
+  assert(t.notificationsScreen.title === 'Notifications & Alertes', 'FR: Notifications title is "Notifications & Alertes"');
+  assert(t.auditLogScreen.title === 'Journal d’Audit & Sécurité', 'FR: AuditLog title is "Journal d’Audit & Sécurité"');
+  assert(t.groupDetailsScreen.title === 'Détails du Groupe', 'FR: GroupDetails title is "Détails du Groupe"');
+  assert(t.contributionsScreen.title === 'Cotisations du Groupe', 'FR: Contributions title is "Cotisations du Groupe"');
+  assert(t.personalWalletScreen.title === 'Finances Personnelles', 'FR: PersonalWallet title is "Finances Personnelles"');
+  assert(t.recurringExpensesScreen.title === 'Dépenses & Factures Récurrentes', 'FR: RecurringExpenses title is "Dépenses & Factures Récurrentes"');
   assert(t.dashboard.tabHome === 'Accueil', 'FR: Home tab label is "Accueil"');
   assert(t.completeProfile.saveBtn === 'Enregistrer & Continuer', 'FR: CompleteProfile CTA is "Enregistrer & Continuer"');
   assert(t.approvals.approveAll === 'Tout Valider', 'FR: Approvals CTA is "Tout Valider"');
+  assert(t.createGroupScreen.createBtn === 'Créer le Groupe & Envoyer les Invitations', 'FR: CreateGroup CTA is translated');
+  assert(t.groupDetailsScreen.editBudgetBtn === 'Modifier le Plafond', 'FR: GroupDetails CTA is "Modifier le Plafond"');
+  assert(t.contributionsScreen.recordPaymentBtn === 'Enregistrer un Versement', 'FR: Contributions CTA is "Enregistrer un Versement"');
+  assert(t.personalWalletScreen.addIncomeBtn === '+ Ajouter Revenu', 'FR: PersonalWallet CTA is "+ Ajouter Revenu"');
+  assert(t.recurringExpensesScreen.addRecurringBtn === '+ Nouvelle Dépense Récurrente', 'FR: RecurringExpenses CTA is "+ Nouvelle Dépense Récurrente"');
 
   // Switch back to English
   currentLang = 'en';
@@ -338,6 +473,12 @@ function runTests() {
   assert(t.trends.compareBtn === 'Compare with Previous Period', 'EN: Trends CTA is "Compare with Previous Period"');
   assert(t.reports.exportPdf === 'Export PDF', 'EN: Reports CTA is "Export PDF"');
   assert(t.profile.logout === 'Log Out / Se déconnecter', 'EN: Profile CTA is "Log Out / Se déconnecter"');
+  assert(t.createGroupScreen.createBtn === 'Create Group & Send Invites', 'EN: CreateGroup CTA is "Create Group & Send Invites"');
+  assert(t.auditLogScreen.exportCsvBtn === 'Export Signed CSV', 'EN: AuditLog CTA is "Export Signed CSV"');
+  assert(t.groupDetailsScreen.editBudgetBtn === 'Edit Budget Cap', 'EN: GroupDetails CTA is "Edit Budget Cap"');
+  assert(t.contributionsScreen.recordPaymentBtn === 'Record Payment', 'EN: Contributions CTA is "Record Payment"');
+  assert(t.personalWalletScreen.addIncomeBtn === '+ Add Income', 'EN: PersonalWallet CTA is "+ Add Income"');
+  assert(t.recurringExpensesScreen.addRecurringBtn === '+ New Recurring Expense', 'EN: RecurringExpenses CTA is "+ New Recurring Expense"');
 
   console.log(`\n========================================`);
   console.log(`Language Test Results: ${passed} Passed, ${failed} Failed`);

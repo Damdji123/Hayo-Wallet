@@ -295,6 +295,46 @@ export default function ProfileScreen() {
                 <Text style={styles.chevron}>▾</Text>
               </View>
             </Pressable>
+
+            <View style={styles.menuDivider} />
+
+            {/* Personal Finance Mode */}
+            <Pressable
+              style={styles.menuItem}
+              onPress={() => router.push('/(main)/personal-wallet' as any)}
+              accessibilityLabel="Open personal finance wallet"
+            >
+              <View style={styles.menuItemLeft}>
+                <View style={[styles.menuIconWrap, { backgroundColor: Colors.PRIMARY_FIXED }]}>
+                  <Text style={{ fontSize: 16 }}>💼</Text>
+                </View>
+                <View style={styles.menuItemInfo}>
+                  <Text style={styles.menuItemTitle}>{t.profile.personalWallet}</Text>
+                  <Text style={styles.menuItemDesc}>{t.profile.personalWalletSub}</Text>
+                </View>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
+
+            <View style={styles.menuDivider} />
+
+            {/* Recurring Bills & Subscriptions */}
+            <Pressable
+              style={styles.menuItem}
+              onPress={() => router.push('/(main)/recurring-expenses' as any)}
+              accessibilityLabel="Open recurring bills and subscriptions"
+            >
+              <View style={styles.menuItemLeft}>
+                <View style={[styles.menuIconWrap, { backgroundColor: Colors.TERTIARY_FIXED }]}>
+                  <Text style={{ fontSize: 16 }}>🔁</Text>
+                </View>
+                <View style={styles.menuItemInfo}>
+                  <Text style={styles.menuItemTitle}>{t.profile.recurringBills}</Text>
+                  <Text style={styles.menuItemDesc}>{t.profile.recurringBillsSub}</Text>
+                </View>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
           </View>
         </View>
 

@@ -61,6 +61,7 @@ export default function DashboardScreen() {
           {/* Notifications Button */}
           <Pressable
             style={styles.iconBtn}
+            onPress={() => router.push('/(main)/notifications' as any)}
             accessibilityLabel="Notifications"
             accessibilityRole="button"
           >
@@ -202,10 +203,10 @@ export default function DashboardScreen() {
           </View>
 
           <View style={styles.quickGrid}>
-            {/* Add Income (Balances) */}
+            {/* Add Income (Personal Wallet) */}
             <Pressable
               style={[styles.actionTile, Shadows.sm]}
-              onPress={() => router.push('/(main)/balances' as any)}
+              onPress={() => router.push('/(main)/personal-wallet' as any)}
             >
               <View style={[styles.actionIconCircle, { backgroundColor: Colors.SECONDARY_CONTAINER + '60' }]}>
                 <Text style={{ fontSize: 18, color: Colors.SECONDARY }}>↓</Text>
@@ -227,7 +228,7 @@ export default function DashboardScreen() {
             {/* Create Group */}
             <Pressable
               style={[styles.actionTile, Shadows.sm]}
-              onPress={() => router.push('/(main)/groups' as any)}
+              onPress={() => router.push('/(main)/create-group' as any)}
             >
               <View style={[styles.actionIconCircle, { backgroundColor: Colors.PRIMARY_FIXED }]}>
                 <Text style={{ fontSize: 18 }}>👥</Text>

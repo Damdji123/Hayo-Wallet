@@ -89,6 +89,7 @@ export default function GroupsScreen() {
           {/* Notifications */}
           <Pressable
             style={styles.iconBtn}
+            onPress={() => router.push('/(main)/notifications' as any)}
             accessibilityLabel="Notifications"
             accessibilityRole="button"
           >
@@ -274,7 +275,10 @@ export default function GroupsScreen() {
                 </View>
               </View>
 
-              <Pressable style={styles.viewLedgerBtn}>
+              <Pressable
+                style={styles.viewLedgerBtn}
+                onPress={() => router.push('/(main)/group-details' as any)}
+              >
                 <Text style={styles.viewLedgerText}>{t.groups.viewLedger} →</Text>
               </Pressable>
             </View>
@@ -324,7 +328,10 @@ export default function GroupsScreen() {
                 </View>
               </View>
 
-              <Pressable style={styles.viewLedgerBtn}>
+              <Pressable
+                style={styles.viewLedgerBtn}
+                onPress={() => router.push('/(main)/group-details' as any)}
+              >
                 <Text style={styles.viewLedgerText}>{t.groups.manage} →</Text>
               </Pressable>
             </View>
@@ -334,7 +341,7 @@ export default function GroupsScreen() {
         {/* ── Primary Action CTA Button ── */}
         <Pressable
           style={[styles.createGroupBtn, Shadows.md]}
-          onPress={() => showToast(lang === 'fr' ? 'Création de groupe bientôt disponible' : 'Create Group flow opening soon')}
+          onPress={() => router.push('/(main)/create-group' as any)}
           accessibilityLabel={t.groups.createGroupBtn}
         >
           <Text style={{ fontSize: 18, color: Colors.ON_PRIMARY }}>👥</Text>

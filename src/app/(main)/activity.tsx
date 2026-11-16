@@ -628,6 +628,15 @@ export default function ActivityFeedScreen() {
               <Text style={{ fontSize: 15 }}>📄</Text>
               <Text style={styles.exportBtnText}>{t.activityFeed.auditPdf}</Text>
             </Pressable>
+
+            <Pressable
+              style={[styles.exportBtn, { backgroundColor: Colors.PRIMARY_FIXED }]}
+              onPress={() => router.push('/(main)/audit-log' as any)}
+              accessibilityLabel="Full Audit Log"
+            >
+              <Text style={{ fontSize: 15 }}>🛡️</Text>
+              <Text style={[styles.exportBtnText, { color: Colors.PRIMARY }]}>Audit Trail</Text>
+            </Pressable>
           </View>
 
           {/* Idempotent sync badge */}

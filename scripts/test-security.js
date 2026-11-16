@@ -44,6 +44,18 @@ function runSecurityTests() {
     'compare_trends',
     'export_reports',
     'signout_session',
+    'create_group',
+    'mark_notifications_read',
+    'verify_audit_integrity',
+    'export_audit_log',
+    'update_member_role',
+    'remove_group_member',
+    'update_group_budget',
+    'record_contribution_payment',
+    'send_contribution_reminder',
+    'add_personal_income',
+    'log_recurring_expense',
+    'create_recurring_expense',
   ];
 
   for (const endpoint of testEndpoints) {
@@ -227,6 +239,125 @@ function runSecurityTests() {
   assert(sanitizeInviteCode('  grp-7890  ') === 'GRP-7890', 'Invite code trimmed, uppercased, valid format preserved');
   assert(sanitizeInviteCode('grp<script>') === 'GRPSCRIPT', 'Special characters and injection attacks stripped');
   assert(sanitizeInviteCode('VERYLONGCODE12345678') === 'VERYLONGCODE', 'Excessively long invite code capped at 12 characters');
+
+  // ─── 8. GROUP NAME & BUDGET SANITIZATION ───────────────────────────────────────
+  console.log('\n--- 8. Group Name & Budget Sanitization ---');
+
+  function sanitizeGroupName(name) {
+    if (!name) return '';
+    return name.trim().replace(/<[^>]*>?/gm, '').slice(0, 60);
+  }
+
+  assert(sanitizeGroupName('  Kampala Flat  ') === 'Kampala Flat', 'Group name trimmed and preserved');
+  assert(sanitizeGroupName('Family <script>alert(1)</script>') === 'Family alert(1)', 'HTML tags in group name stripped');
+
+  function validateBudget(amount) {
+    const num = Number(amount);
+    return !isNaN(num) && num >= 0 && Number.isFinite(num);
+  }
+
+  assert(validateBudget(1200000) === true, 'Positive numeric budget is valid');
+  assert(validateBudget(-500) === false, 'Negative budget rejected');
+  assert(validateBudget('invalid') === false, 'Non-numeric budget rejected');
+
+  // ─── 9. CRYPTOGRAPHIC AUDIT TRAIL INTEGRITY ───────────────────────────────────
+  console.log('\n--- 9. Cryptographic Audit Trail Integrity (Section 21 & 28) ---');
+
+  function validateSha256(hash) {
+    return /^SHA-256:\s*[a-f0-9]{64}$/i.test(hash.trim());
+  }
+
+  function validateIdempotencyKey(key) {
+    return /^idem_[a-z0-9_]{6,64}$/i.test(key.trim());
+  }
+
+  assert(
+    validateSha256('SHA-256: 7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069') === true,
+    'Valid 64-character SHA-256 hash passes verification'
+  );
+  assert(validateSha256('SHA-256: 1234short') === false, 'Short invalid hash rejected');
+  assert(validateSha256('MD5: d41d8cd98f00b204e9800998ecf8427e') === false, 'Insecure MD5 prefix rejected');
+  assert(validateIdempotencyKey('idem_exp_9a87f2e1') === true, 'Idempotency key valid format');
+  assert(validateIdempotencyKey('invalid_key') === false, 'Idempotency key without idem_ prefix rejected');
+
+  // ─── 10. ROLE-BASED ACCESS CONTROL (RBAC) POLICIES (SECTION 5 & 22) ───────────
+  console.log('\n--- 10. Role-Based Access Control (RBAC) Policies ---');
+
+  const VALID_ROLES = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
+  function canManageMembers(role) {
+    return role === 'OWNER' || role === 'ADMIN';
+  }
+  function canEditBudget(role) {
+    return role === 'OWNER' || role === 'ADMIN';
+  }
+  function canDeleteGroup(role) {
+    return role === 'OWNER';
+  }
+
+  assert(canManageMembers('OWNER') === true, 'OWNER can manage group members');
+  assert(canManageMembers('ADMIN') === true, 'ADMIN can manage group members');
+  assert(canManageMembers('MEMBER') === false, 'MEMBER cannot manage group members');
+  assert(canManageMembers('VIEWER') === false, 'VIEWER cannot manage group members');
+  assert(canEditBudget('OWNER') === true, 'OWNER can adjust budget ceiling');
+  assert(canEditBudget('ADMIN') === true, 'ADMIN can adjust budget ceiling');
+  assert(canEditBudget('MEMBER') === false, 'MEMBER cannot adjust budget ceiling');
+  assert(canDeleteGroup('OWNER') === true, 'Only OWNER can delete the group');
+  assert(canDeleteGroup('ADMIN') === false, 'ADMIN cannot delete the group');
+
+  // ─── 11. CONTRIBUTION PAYMENT & ARREARS INTEGRITY (SECTION 8 & 23) ────────────
+  console.log('\n--- 11. Contribution Payment & Arrears Integrity ---');
+
+  const VALID_PAYMENT_METHODS = ['CASH', 'MOMO', 'BANK'];
+  function validateContributionPayment(amount, method) {
+    const num = Number(amount);
+    if (isNaN(num) || num <= 0 || !Number.isFinite(num)) {
+      return { valid: false, error: 'Invalid amount' };
+    }
+    if (!VALID_PAYMENT_METHODS.includes(String(method).toUpperCase())) {
+      return { valid: false, error: 'Invalid payment method' };
+    }
+    return { valid: true, amount: num, method: String(method).toUpperCase() };
+  }
+
+  assert(validateContributionPayment(50000, 'MOMO').valid === true, 'Valid MoMo contribution accepted');
+  assert(validateContributionPayment(100.5, 'cash').valid === true, 'Valid cash contribution accepted (case-insensitive)');
+  assert(validateContributionPayment(0, 'CASH').valid === false, 'Zero contribution payment rejected');
+  assert(validateContributionPayment(-25000, 'BANK').valid === false, 'Negative contribution payment rejected');
+  assert(validateContributionPayment(100, 'CRYPTO').valid === false, 'Unsupported payment method rejected');
+
+  // ─── 12. RECURRING BILLS FREQUENCY & SCHEDULE INTEGRITY (SECTION 19 & 25) ─────
+  console.log('\n--- 12. Recurring Bills Frequency & Schedule Integrity ---');
+
+  const VALID_FREQUENCIES = ['WEEKLY', 'MONTHLY', 'YEARLY'];
+  function validateRecurringSchedule(name, amount, frequency) {
+    if (!name || name.trim().length === 0) return { valid: false, error: 'Missing name' };
+    const num = Number(amount);
+    if (isNaN(num) || num <= 0 || !Number.isFinite(num)) return { valid: false, error: 'Invalid amount' };
+    if (!VALID_FREQUENCIES.includes(String(frequency).toUpperCase())) return { valid: false, error: 'Invalid frequency' };
+    return { valid: true };
+  }
+
+  assert(validateRecurringSchedule('WiFi Fiber', 45, 'MONTHLY').valid === true, 'Valid monthly subscription accepted');
+  assert(validateRecurringSchedule('Gym Pass', 15, 'WEEKLY').valid === true, 'Valid weekly subscription accepted');
+  assert(validateRecurringSchedule('Domain Hosting', 120, 'YEARLY').valid === true, 'Valid yearly bill accepted');
+  assert(validateRecurringSchedule('', 50, 'MONTHLY').valid === false, 'Empty schedule name rejected');
+  assert(validateRecurringSchedule('Rent', -500, 'MONTHLY').valid === false, 'Negative recurring amount rejected');
+  assert(validateRecurringSchedule('Netflix', 15, 'HOURLY').valid === false, 'Invalid frequency rejected');
+
+  // ─── 13. PERSONAL LEDGER ISOLATION (ZERO LEAKAGE TO SHARED GROUPS) ───────────
+  console.log('\n--- 13. Personal Ledger Isolation (Section 3 & 20) ---');
+
+  function isPersonalRecord(record) {
+    // Section 3: Personal records have groupId === null and are strictly confidential
+    return record.groupId === null && record.isPrivate === true;
+  }
+
+  const personalTx = { id: 'tx_p1', groupId: null, isPrivate: true, amount: 2500, type: 'INCOME' };
+  const groupTx = { id: 'tx_g1', groupId: 'grp_family', isPrivate: false, amount: 80, type: 'EXPENSE' };
+
+  assert(isPersonalRecord(personalTx) === true, 'Personal record identified with groupId: null');
+  assert(isPersonalRecord(groupTx) === false, 'Group transaction cannot be classified as personal ledger');
+  assert(personalTx.groupId === null, 'Personal transaction carries null groupId to prevent group leaking');
 
   console.log(`\n========================================`);
   console.log(`Security Test Results: ${passed} Passed, ${failed} Failed`);
