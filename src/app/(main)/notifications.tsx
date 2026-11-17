@@ -15,6 +15,7 @@ import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme'
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { BottomNav } from '@/components/bottom-nav';
 
 type NotificationCategory = 'all' | 'approvals' | 'budgets' | 'settlements';
 
@@ -176,7 +177,11 @@ export default function NotificationsScreen() {
             onPress={() => router.back()}
             accessibilityLabel={t.notificationsScreen.backAria}
           >
-            <Text style={styles.backBtnIcon}>←</Text>
+            <Image
+              source={require('@/assets/images/icons/arrow-left.png')}
+              style={{ width: 16, height: 16 }}
+              resizeMode="contain"
+            />
           </Pressable>
           <Image
             source={require('@/assets/images/Shared-Logo.jpeg')}
@@ -483,6 +488,9 @@ export default function NotificationsScreen() {
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
+
+      {/* ── Standard 5-Tab Bottom Navigation Bar ── */}
+      <BottomNav activeTab="home" />
     </SafeAreaView>
   );
 }

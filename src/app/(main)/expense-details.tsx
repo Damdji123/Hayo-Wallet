@@ -16,6 +16,7 @@ import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme'
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { BottomNav } from '@/components/bottom-nav';
 
 export default function ExpenseDetailsScreen() {
   const router = useRouter();
@@ -69,7 +70,11 @@ export default function ExpenseDetailsScreen() {
           onPress={() => router.back()}
           accessibilityLabel={t.expenseDetails.backAria}
         >
-          <Text style={{ fontSize: 18, color: Colors.ON_SURFACE }}>←</Text>
+          <Image
+            source={require('@/assets/images/icons/arrow-left.png')}
+            style={{ width: 16, height: 16 }}
+            resizeMode="contain"
+          />
         </Pressable>
 
         <View style={styles.headerTitleRow}>
@@ -397,6 +402,9 @@ export default function ExpenseDetailsScreen() {
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
+
+      {/* ── Standard 5-Tab Bottom Navigation Bar ── */}
+      <BottomNav activeTab="groups" />
     </SafeAreaView>
   );
 }

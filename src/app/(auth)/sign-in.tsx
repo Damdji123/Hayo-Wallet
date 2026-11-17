@@ -283,10 +283,6 @@ export default function SignInScreen() {
     }
   };
 
-  const handleBiometric = () => {
-    showToast(t.signIn.toastBiometric);
-  };
-
   const handleForgotPassword = () => {
     showToast(t.signIn.toastForgot);
   };
@@ -311,6 +307,50 @@ export default function SignInScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      {/* ── Fixed Header Bar with Language Switcher (Always Visible) ── */}
+      <View style={styles.headerBar}>
+        {/* Back button */}
+        <Pressable
+          style={styles.backBtn}
+          onPress={() => router.back()}
+          accessibilityLabel={t.signIn.backAria}
+        >
+          <Image
+            source={require('@/assets/images/icons/arrow-left.png')}
+            style={{ width: 18, height: 18 }}
+            resizeMode="contain"
+          />
+        </Pressable>
+
+        {/* Logo and Brand */}
+        <View style={styles.headerBrandRow}>
+          <Image
+            source={require('@/assets/images/Shared-Logo.jpeg')}
+            style={styles.headerLogo}
+            resizeMode="contain"
+          />
+          <Text style={styles.logoText}>{t.signIn.brand}</Text>
+        </View>
+
+        {/* Language Switcher (EN / FR) */}
+        <View style={styles.langToggle}>
+          <Pressable
+            style={[styles.langTab, lang === 'en' && styles.langTabActive]}
+            onPress={() => setLang('en')}
+            accessibilityLabel="Switch to English"
+          >
+            <Text style={[styles.langTabText, lang === 'en' && styles.langTabTextActive]}>EN</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.langTab, lang === 'fr' && styles.langTabActive]}
+            onPress={() => setLang('fr')}
+            accessibilityLabel="Passer au français"
+          >
+            <Text style={[styles.langTabText, lang === 'fr' && styles.langTabTextActive]}>FR</Text>
+          </Pressable>
+        </View>
+      </View>
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -321,52 +361,6 @@ export default function SignInScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* ── Sticky-style header bar ── */}
-          <View style={styles.headerBar}>
-            {/* Back button */}
-            <Pressable
-              style={styles.backBtn}
-              onPress={() => router.back()}
-              accessibilityLabel={t.signIn.backAria}
-            >
-              <Text style={{ fontSize: 18, color: Colors.ON_SURFACE }}>←</Text>
-            </Pressable>
-
-            {/* Logo and Brand */}
-            <View style={styles.headerBrandRow}>
-              <Image
-                source={require('@/assets/images/Shared-Logo.jpeg')}
-                style={styles.headerLogo}
-                resizeMode="contain"
-              />
-              <Text style={styles.logoText}>{t.signIn.brand}</Text>
-            </View>
-
-            {/* Right controls */}
-            <View style={styles.headerRight}>
-              {/* EN/FR toggle */}
-              <View style={styles.langToggle}>
-                <Pressable
-                  style={[styles.langTab, lang === 'en' && styles.langTabActive]}
-                  onPress={() => setLang('en')}
-                  accessibilityLabel="Switch to English"
-                >
-                  <Text style={[styles.langTabText, lang === 'en' && styles.langTabTextActive]}>EN</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.langTab, lang === 'fr' && styles.langTabActive]}
-                  onPress={() => setLang('fr')}
-                  accessibilityLabel="Passer au français"
-                >
-                  <Text style={[styles.langTabText, lang === 'fr' && styles.langTabTextActive]}>FR</Text>
-                </Pressable>
-              </View>
-              {/* Avatar */}
-              <View style={styles.avatarCircle}>
-                <Text style={{ fontSize: 16 }}>👤</Text>
-              </View>
-            </View>
-          </View>
 
           {/* ── Welcome hero card ── */}
           <View style={[styles.heroCard, Shadows.sm]}>
@@ -377,7 +371,11 @@ export default function SignInScreen() {
               <View style={{ flex: 1, gap: Spacing.sm }}>
                 {/* Encrypted pill */}
                 <View style={styles.encryptedPill}>
-                  <Text style={{ fontSize: 10 }}>🔒</Text>
+                  <Image
+                    source={require('@/assets/images/icons/lock.png')}
+                    style={{ width: 12, height: 12 }}
+                    resizeMode="contain"
+                  />
                   <Text style={styles.encryptedText}>{t.signIn.encryptedSession}</Text>
                 </View>
                 <Text style={styles.heroTitle}>{t.signIn.welcomeBack}</Text>
@@ -424,7 +422,11 @@ export default function SignInScreen() {
             <View style={styles.fieldBlock}>
               <Text style={styles.fieldLabel}>{t.signIn.passwordLabel}</Text>
               <View style={[styles.inputWrap, passwordFocused && styles.inputWrapFocused]}>
-                <Text style={styles.inputIcon}>🔑</Text>
+                <Image
+                  source={require('@/assets/images/icons/key.png')}
+                  style={{ width: 16, height: 16, tintColor: Colors.OUTLINE }}
+                  resizeMode="contain"
+                />
                 <TextInput
                   style={styles.input}
                   value={password}
@@ -454,7 +456,13 @@ export default function SignInScreen() {
                 accessibilityLabel={t.signIn.rememberMe}
               >
                 <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
-                  {rememberMe && <Text style={{ color: Colors.ON_PRIMARY, fontSize: 10, fontWeight: '700' }}>✓</Text>}
+                  {rememberMe && (
+                    <Image
+                      source={require('@/assets/images/icons/check.png')}
+                      style={{ width: 10, height: 10 }}
+                      resizeMode="contain"
+                    />
+                  )}
                 </View>
                 <Text style={styles.rememberText}>{t.signIn.rememberMe}</Text>
               </Pressable>
@@ -480,31 +488,17 @@ export default function SignInScreen() {
                     ⏳
                   </Animated.Text>
                 ) : (
-                  <>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                     <Text style={styles.signInBtnText}>{t.signIn.signInBtn}</Text>
-                    <Text style={{ color: Colors.ON_PRIMARY, fontSize: 18 }}> →</Text>
-                  </>
+                    <Image
+                      source={require('@/assets/images/icons/arrow-right.png')}
+                      style={{ width: 16, height: 16, marginLeft: 8 }}
+                      resizeMode="contain"
+                    />
+                  </View>
                 )}
               </Animated.View>
             </Pressable>
-
-            {/* Biometric row */}
-            <View style={styles.biometricRow}>
-              <View style={[styles.biometricIcon, Shadows.sm]}>
-                <Text style={{ fontSize: 18 }}>👆</Text>
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.biometricTitle}>{t.signIn.biometricTitle}</Text>
-                <Text style={styles.biometricSub}>{t.signIn.biometricSub}</Text>
-              </View>
-              <Pressable
-                style={[styles.unlockBtn, Shadows.sm]}
-                onPress={handleBiometric}
-                accessibilityLabel={t.signIn.unlockBtn}
-              >
-                <Text style={styles.unlockBtnText}>{t.signIn.unlockBtn}</Text>
-              </Pressable>
-            </View>
           </View>
 
           {/* ── Or divider ── */}
@@ -543,13 +537,18 @@ export default function SignInScreen() {
             </Pressable>
           </View>
 
-          {/* ── Trust footer ── */}
+          {/* ── Trust footer (Anonymous Security) ── */}
           <View style={styles.trustFooter}>
-            <View style={[styles.clerkPill, Shadows.sm]}>
-              <Text style={styles.clerkText}>{t.common.securedBy} Clerk</Text>
+            <View style={[styles.securityPill, Shadows.sm]}>
+              <Image
+                source={require('@/assets/images/icons/shield-check.png')}
+                style={{ width: 14, height: 14, marginRight: 6 }}
+                resizeMode="contain"
+              />
+              <Text style={styles.securityText}>{t.common.securedBy} 256-bit Encryption</Text>
             </View>
             <Text style={styles.trustLinks}>
-              {t.common.privacyPolicy} • {t.common.termsOfService} • 🟢 {t.common.syncActive}
+              {t.common.privacyPolicy} • {t.common.termsOfService} • {t.common.syncActive}
             </Text>
           </View>
         </ScrollView>
@@ -578,8 +577,13 @@ const styles = StyleSheet.create({
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
-    gap: Spacing.sm,
+    backgroundColor: Colors.SURFACE,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.SURFACE_HIGH,
+    zIndex: 10,
   },
   backBtn: {
     width: 44,
@@ -807,43 +811,6 @@ const styles = StyleSheet.create({
     ...Typography.labelLg,
     color: Colors.ON_PRIMARY,
   },
-  // ── Biometric row ─────────────────────────────────────────────────────────
-  biometricRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.SURFACE_LOW,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-    gap: Spacing.sm,
-    marginTop: Spacing.xs,
-  },
-  biometricIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.SURFACE_LOWEST,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  biometricTitle: {
-    ...Typography.labelMd,
-    color: Colors.ON_SURFACE,
-  },
-  biometricSub: {
-    ...Typography.bodySm,
-    color: Colors.ON_SURFACE_VARIANT,
-  },
-  unlockBtn: {
-    backgroundColor: Colors.SURFACE_LOWEST,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-  },
-  unlockBtnText: {
-    ...Typography.labelSm,
-    color: Colors.PRIMARY,
-    fontWeight: '600',
-  },
   // ── Divider ───────────────────────────────────────────────────────────────
   dividerRow: {
     flexDirection: 'row',
@@ -905,7 +872,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     marginTop: Spacing.sm,
   },
-  clerkPill: {
+  securityPill: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.SURFACE_LOW,
@@ -913,7 +880,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
   },
-  clerkText: {
+  securityText: {
     ...Typography.labelSm,
     color: Colors.ON_SURFACE_VARIANT,
   },

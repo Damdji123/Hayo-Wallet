@@ -16,6 +16,7 @@ import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme'
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { BottomNav } from '@/components/bottom-nav';
 
 interface ApprovalItem {
   id: string;
@@ -770,57 +771,8 @@ export default function ApprovalsScreen() {
         </Pressable>
       </Modal>
 
-      {/* ── 5-Tab Bottom Navigation Bar ── */}
-      <View style={[styles.bottomBar, Shadows.lg, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        {/* Tab 1: Home */}
-        <Pressable
-          style={styles.tabBtn}
-          onPress={() => router.push('/(main)/dashboard' as any)}
-        >
-          <Text style={{ fontSize: 20 }}>👛</Text>
-          <Text style={styles.tabLabel}>{t.dashboard.tabHome}</Text>
-        </Pressable>
-
-        {/* Tab 2: Groups */}
-        <Pressable
-          style={styles.tabBtn}
-          onPress={() => router.push('/(main)/groups' as any)}
-        >
-          <Text style={{ fontSize: 20 }}>👥</Text>
-          <Text style={styles.tabLabel}>{t.dashboard.tabGroups}</Text>
-        </Pressable>
-
-        {/* Tab 3: FAB (+) */}
-        <View style={styles.fabWrap}>
-          <Pressable
-            style={[styles.fabBtn, Shadows.md]}
-            accessibilityLabel="Add expense or record"
-            onPress={() => router.push('/(main)/add-expense' as any)}
-          >
-            <Text style={styles.fabIcon}>+</Text>
-          </Pressable>
-        </View>
-
-        {/* Tab 4: Activity */}
-        <Pressable
-          style={styles.tabBtn}
-          onPress={() => router.push('/(main)/activity' as any)}
-        >
-          <Text style={{ fontSize: 20 }}>🔄</Text>
-          <Text style={styles.tabLabel}>
-            {t.dashboard.tabActivity}
-          </Text>
-        </Pressable>
-
-        {/* Tab 5: Profile */}
-        <Pressable
-          style={styles.tabBtn}
-          onPress={() => router.push('/(main)/profile' as any)}
-        >
-          <Text style={{ fontSize: 20 }}>👤</Text>
-          <Text style={styles.tabLabel}>{t.dashboard.tabProfile}</Text>
-        </Pressable>
-      </View>
+      {/* ── Standard 5-Tab Bottom Navigation Bar ── */}
+      <BottomNav activeTab="profile" />
     </SafeAreaView>
   );
 }

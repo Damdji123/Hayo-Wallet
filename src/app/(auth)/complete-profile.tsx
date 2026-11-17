@@ -221,7 +221,51 @@ export default function CompleteProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      {/* ── Fixed Header Bar with Language Switcher (Always Visible) ── */}
+      <View style={styles.headerBar}>
+        <Pressable
+          style={styles.backBtn}
+          onPress={() => router.back()}
+          accessibilityLabel={t.completeProfile.backAria}
+          accessibilityRole="button"
+        >
+          <Image
+            source={require('@/assets/images/icons/arrow-left.png')}
+            style={{ width: 18, height: 18 }}
+            resizeMode="contain"
+          />
+        </Pressable>
+
+        {/* Logo and Brand with fully rounded logo */}
+        <View style={styles.headerBrandRow}>
+          <Image
+            source={require('@/assets/images/Shared-Logo.jpeg')}
+            style={styles.headerLogo}
+            resizeMode="contain"
+          />
+          <Text style={styles.logoText}>{t.completeProfile.brand}</Text>
+        </View>
+
+        {/* Language Switcher */}
+        <View style={styles.langToggle}>
+          <Pressable
+            style={[styles.langTab, lang === 'en' && styles.langTabActive]}
+            onPress={() => setLang('en')}
+            accessibilityLabel="Switch to English"
+          >
+            <Text style={[styles.langTabText, lang === 'en' && styles.langTabTextActive]}>EN</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.langTab, lang === 'fr' && styles.langTabActive]}
+            onPress={() => setLang('fr')}
+            accessibilityLabel="Passer au français"
+          >
+            <Text style={[styles.langTabText, lang === 'fr' && styles.langTabTextActive]}>FR</Text>
+          </Pressable>
+        </View>
+      </View>
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
@@ -232,45 +276,6 @@ export default function CompleteProfileScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* ── Header Bar ── */}
-          <View style={styles.headerBar}>
-            <Pressable
-              style={styles.backBtn}
-              onPress={() => router.back()}
-              accessibilityLabel={t.completeProfile.backAria}
-              accessibilityRole="button"
-            >
-              <Text style={{ fontSize: 18, color: Colors.ON_SURFACE }}>←</Text>
-            </Pressable>
-
-            {/* Logo and Brand with fully rounded logo */}
-            <View style={styles.headerBrandRow}>
-              <Image
-                source={require('@/assets/images/Shared-Logo.jpeg')}
-                style={styles.headerLogo}
-                resizeMode="contain"
-              />
-              <Text style={styles.logoText}>{t.completeProfile.brand}</Text>
-            </View>
-
-            {/* Language Switcher */}
-            <View style={styles.langToggle}>
-              <Pressable
-                style={[styles.langTab, lang === 'en' && styles.langTabActive]}
-                onPress={() => setLang('en')}
-                accessibilityLabel="Switch to English"
-              >
-                <Text style={[styles.langTabText, lang === 'en' && styles.langTabTextActive]}>EN</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.langTab, lang === 'fr' && styles.langTabActive]}
-                onPress={() => setLang('fr')}
-                accessibilityLabel="Passer au français"
-              >
-                <Text style={[styles.langTabText, lang === 'fr' && styles.langTabTextActive]}>FR</Text>
-              </Pressable>
-            </View>
-          </View>
 
           {/* ── Step Badge & Titles ── */}
           <View style={styles.titleSection}>
@@ -306,7 +311,11 @@ export default function CompleteProfileScreen() {
                 accessibilityLabel="Choose camera or photo"
                 accessibilityRole="button"
               >
-                <Text style={{ fontSize: 16 }}>📷</Text>
+                <Image
+                  source={require('@/assets/images/icons/camera.png')}
+                  style={{ width: 16, height: 16, tintColor: Colors.SURFACE_LOWEST }}
+                  resizeMode="contain"
+                />
               </Pressable>
             </View>
 
@@ -433,7 +442,11 @@ export default function CompleteProfileScreen() {
                   </View>
 
                   <View style={styles.currencyCheckBadge}>
-                    <Text style={{ color: Colors.ON_PRIMARY, fontSize: 13, fontWeight: '700' }}>✓</Text>
+                    <Image
+                      source={require('@/assets/images/icons/check.png')}
+                      style={{ width: 10, height: 10 }}
+                      resizeMode="contain"
+                    />
                   </View>
                 </View>
 
@@ -474,7 +487,11 @@ export default function CompleteProfileScreen() {
                         {cur.code} • {lang === 'fr' ? cur.nameFr : cur.nameEn}
                       </Text>
                       {selectedCurrency.code === cur.code && (
-                        <Text style={{ color: Colors.PRIMARY, fontWeight: '700' }}>✓</Text>
+                        <Image
+                          source={require('@/assets/images/icons/check.png')}
+                          style={{ width: 12, height: 12, tintColor: Colors.PRIMARY }}
+                          resizeMode="contain"
+                        />
                       )}
                     </Pressable>
                   ))}
@@ -484,7 +501,11 @@ export default function CompleteProfileScreen() {
 
             {/* Community Trust Score Card */}
             <View style={styles.trustCard}>
-              <Text style={{ fontSize: 22, marginRight: Spacing.xs }}>🛡️</Text>
+              <Image
+                source={require('@/assets/images/icons/shield-check.png')}
+                style={{ width: 22, height: 22, marginRight: Spacing.sm }}
+                resizeMode="contain"
+              />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.trustTitle}>{t.completeProfile.trustTitle}</Text>
                 <Text style={styles.trustDesc}>{t.completeProfile.trustDesc}</Text>
@@ -500,10 +521,16 @@ export default function CompleteProfileScreen() {
                 accessibilityLabel={t.completeProfile.saveBtn}
                 accessibilityRole="button"
               >
-                <Text style={styles.saveBtnText}>
-                  {isSaving ? t.completeProfile.savingBtn : t.completeProfile.saveBtn}
-                </Text>
-                <Text style={{ color: Colors.ON_PRIMARY, fontSize: 18 }}> →</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={styles.saveBtnText}>
+                    {isSaving ? t.completeProfile.savingBtn : t.completeProfile.saveBtn}
+                  </Text>
+                  <Image
+                    source={require('@/assets/images/icons/arrow-right.png')}
+                    style={{ width: 16, height: 16, marginLeft: 8 }}
+                    resizeMode="contain"
+                  />
+                </View>
               </Pressable>
 
               <Pressable
@@ -547,8 +574,13 @@ const styles = StyleSheet.create({
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
-    gap: Spacing.sm,
+    backgroundColor: Colors.SURFACE,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.SURFACE_HIGH,
+    zIndex: 10,
   },
   backBtn: {
     width: 44,

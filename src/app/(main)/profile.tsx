@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
@@ -17,6 +16,7 @@ import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme'
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { BottomNav } from '@/components/bottom-nav';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -26,7 +26,6 @@ export default function ProfileScreen() {
   const { lang, setLang, t } = useLanguage();
   const { currency, openCurrencySelector } = useCurrency();
 
-  const [biometricsEnabled, setBiometricsEnabled] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
@@ -38,15 +37,6 @@ export default function ProfileScreen() {
       setToastVisible(false);
       setToastMsg(null);
     }, 3200);
-  };
-
-  const toggleBiometrics = (val: boolean) => {
-    setBiometricsEnabled(val);
-    showToast(
-      val
-        ? t.profile.toastBiometricsEnabled
-        : t.profile.toastBiometricsDisabled
-    );
   };
 
   const handleEditPhoto = () => {
@@ -144,7 +134,7 @@ export default function ProfileScreen() {
 
       <ScrollView
         style={styles.scrollArea}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}
         showsVerticalScrollIndicator={false}
       >
         {/* ── Profile Header Hero Card ── */}
@@ -346,27 +336,6 @@ export default function ProfileScreen() {
           </View>
 
           <View style={[styles.menuCard, Shadows.sm]}>
-            {/* Biometrics Toggle */}
-            <View style={styles.menuItem}>
-              <View style={styles.menuItemLeft}>
-                <View style={[styles.menuIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                  <Text style={{ fontSize: 16 }}>👆</Text>
-                </View>
-                <View style={styles.menuItemInfo}>
-                  <Text style={styles.menuItemTitle}>{t.profile.biometrics}</Text>
-                  <Text style={styles.menuItemDesc}>{t.profile.biometricsSub}</Text>
-                </View>
-              </View>
-              <Switch
-                value={biometricsEnabled}
-                onValueChange={toggleBiometrics}
-                trackColor={{ false: Colors.SURFACE_CONTAINER_HIGH, true: Colors.SECONDARY }}
-                thumbColor={Colors.ON_PRIMARY}
-              />
-            </View>
-
-            <View style={styles.menuDivider} />
-
             {/* Approval Preferences */}
             <Pressable
               style={styles.menuItem}
@@ -494,54 +463,8 @@ export default function ProfileScreen() {
         </View>
       </ScrollView>
 
-      {/* ── 5-Tab Bottom Navigation Bar ── */}
-      <View style={[styles.bottomBar, Shadows.lg, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        {/* Tab 1: Home */}
-        <Pressable
-          style={styles.tabBtn}
-          onPress={() => router.push('/(main)/dashboard' as any)}
-        >
-          <Text style={{ fontSize: 20 }}>👛</Text>
-          <Text style={styles.tabLabel}>{t.dashboard.tabHome}</Text>
-        </Pressable>
-
-        {/* Tab 2: Groups */}
-        <Pressable
-          style={styles.tabBtn}
-          onPress={() => router.push('/(main)/groups' as any)}
-        >
-          <Text style={{ fontSize: 20 }}>👥</Text>
-          <Text style={styles.tabLabel}>{t.dashboard.tabGroups}</Text>
-        </Pressable>
-
-        {/* Tab 3: FAB (+) */}
-        <View style={styles.fabWrap}>
-          <Pressable
-            style={[styles.fabBtn, Shadows.md]}
-            accessibilityLabel="Add expense or record"
-            onPress={() => router.push('/(main)/add-expense' as any)}
-          >
-            <Text style={styles.fabIcon}>+</Text>
-          </Pressable>
-        </View>
-
-        {/* Tab 4: Activity */}
-        <Pressable
-          style={styles.tabBtn}
-          onPress={() => router.push('/(main)/activity' as any)}
-        >
-          <Text style={{ fontSize: 20 }}>🔄</Text>
-          <Text style={styles.tabLabel}>{t.dashboard.tabActivity}</Text>
-        </Pressable>
-
-        {/* Tab 5: Profile (Active) */}
-        <Pressable style={styles.tabBtn}>
-          <Text style={{ fontSize: 20 }}>👤</Text>
-          <Text style={[styles.tabLabel, styles.tabLabelActive]}>
-            {t.dashboard.tabProfile}
-          </Text>
-        </Pressable>
-      </View>
+      {/* ── Standard 5-Tab Bottom Navigation Bar ── */}
+      <BottomNav activeTab="profile" />
     </SafeAreaView>
   );
 }

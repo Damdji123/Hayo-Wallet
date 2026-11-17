@@ -275,7 +275,50 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      {/* ── Fixed Header Bar with Language Switcher (Always Visible) ── */}
+      <View style={styles.headerBar}>
+        <Pressable
+          style={styles.backBtn}
+          onPress={() => (phase === 'reset' ? setPhase('request') : router.back())}
+          accessibilityLabel={t.common.back}
+          accessibilityRole="button"
+        >
+          <Image
+            source={require('@/assets/images/icons/arrow-left.png')}
+            style={{ width: 18, height: 18 }}
+            resizeMode="contain"
+          />
+        </Pressable>
+
+        <View style={styles.headerBrandRow}>
+          <Image
+            source={require('@/assets/images/Shared-Logo.jpeg')}
+            style={styles.headerLogo}
+            resizeMode="cover"
+          />
+          <Text style={styles.logoText}>{t.forgotPassword.brand}</Text>
+        </View>
+
+        <View style={styles.langToggle}>
+          {(['en', 'fr'] as SupportedLanguage[]).map((lng) => {
+            const isActive = lang === lng;
+            return (
+              <Pressable
+                key={lng}
+                style={[styles.langTab, isActive && styles.langTabActive]}
+                onPress={() => setLang(lng)}
+                accessibilityLabel={`Switch to ${lng.toUpperCase()}`}
+              >
+                <Text style={[styles.langTabText, isActive && styles.langTabTextActive]}>
+                  {lng.toUpperCase()}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
@@ -285,53 +328,23 @@ export default function ForgotPasswordScreen() {
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + Spacing.xl }]}
           keyboardShouldPersistTaps="handled"
         >
-          {/* ── Header bar ── */}
-          <View style={styles.headerBar}>
-            <Pressable
-              style={styles.backBtn}
-              onPress={() => (phase === 'reset' ? setPhase('request') : router.back())}
-              accessibilityLabel={t.common.back}
-              accessibilityRole="button"
-            >
-              <Text style={{ fontSize: 18, color: Colors.ON_SURFACE }}>←</Text>
-            </Pressable>
-
-            <View style={styles.headerBrandRow}>
-              <Image
-                source={require('@/assets/images/Shared-Logo.jpeg')}
-                style={styles.headerLogo}
-                resizeMode="cover"
-              />
-              <Text style={styles.logoText}>{t.forgotPassword.brand}</Text>
-            </View>
-
-            <View style={styles.langToggle}>
-              {(['en', 'fr'] as SupportedLanguage[]).map((lng) => {
-                const isActive = lang === lng;
-                return (
-                  <Pressable
-                    key={lng}
-                    style={[styles.langTab, isActive && styles.langTabActive]}
-                    onPress={() => setLang(lng)}
-                    accessibilityLabel={`Switch to ${lng.toUpperCase()}`}
-                  >
-                    <Text style={[styles.langTabText, isActive && styles.langTabTextActive]}>
-                      {lng.toUpperCase()}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
 
           {/* ── Hero Section ── */}
           <View style={styles.heroCard}>
             <View style={styles.heroIconContainer}>
               <View style={styles.heroIconInner}>
-                <Text style={{ fontSize: 32 }}>🔐</Text>
+                <Image
+                  source={require('@/assets/images/icons/key.png')}
+                  style={{ width: 44, height: 44 }}
+                  resizeMode="contain"
+                />
               </View>
               <View style={styles.badgeIndicator}>
-                <Text style={{ fontSize: 12, color: Colors.ON_PRIMARY }}>🔑</Text>
+                <Image
+                  source={require('@/assets/images/icons/lock.png')}
+                  style={{ width: 10, height: 10 }}
+                  resizeMode="contain"
+                />
               </View>
             </View>
 
@@ -356,7 +369,11 @@ export default function ForgotPasswordScreen() {
                     <Text style={styles.fieldStatusHint}>{t.signIn.required}</Text>
                   </View>
                   <View style={[styles.inputContainer, emailFocused && styles.inputFocused]}>
-                    <Text style={styles.inputPrefix}>✉️</Text>
+                    <Image
+                      source={require('@/assets/images/icons/mail.png')}
+                      style={{ width: 16, height: 16, marginRight: 8, tintColor: Colors.OUTLINE }}
+                      resizeMode="contain"
+                    />
                     <TextInput
                       style={styles.input}
                       value={email}
@@ -375,7 +392,11 @@ export default function ForgotPasswordScreen() {
 
                 {/* Remember Password Hint */}
                 <View style={styles.rememberHintRow}>
-                  <Text style={styles.hintIcon}>ℹ️</Text>
+                  <Image
+                    source={require('@/assets/images/icons/shield-check.png')}
+                    style={{ width: 14, height: 14, marginRight: 6 }}
+                    resizeMode="contain"
+                  />
                   <Text style={styles.rememberHintText}>
                     {t.signUp.haveAccount}{' '}
                     <Text
@@ -407,10 +428,14 @@ export default function ForgotPasswordScreen() {
                         ⏳
                       </Animated.Text>
                     ) : (
-                      <>
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                         <Text style={styles.actionBtnText}>{t.forgotPassword.sendResetBtn}</Text>
-                        <Text style={{ color: Colors.ON_PRIMARY, fontSize: 18 }}> →</Text>
-                      </>
+                        <Image
+                          source={require('@/assets/images/icons/arrow-right.png')}
+                          style={{ width: 16, height: 16, marginLeft: 8 }}
+                          resizeMode="contain"
+                        />
+                      </View>
                     )}
                   </Animated.View>
                 </Pressable>
@@ -421,7 +446,14 @@ export default function ForgotPasswordScreen() {
                   onPress={() => router.push('/(auth)/sign-in' as any)}
                   accessibilityLabel={t.forgotPassword.backToSignIn}
                 >
-                  <Text style={styles.secondaryBtnText}>← {t.forgotPassword.backToSignIn}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                    <Image
+                      source={require('@/assets/images/icons/arrow-left.png')}
+                      style={{ width: 14, height: 14, tintColor: Colors.PRIMARY }}
+                      resizeMode="contain"
+                    />
+                    <Text style={styles.secondaryBtnText}>{t.forgotPassword.backToSignIn}</Text>
+                  </View>
                 </Pressable>
               </>
             ) : (
@@ -434,7 +466,11 @@ export default function ForgotPasswordScreen() {
                     <Text style={styles.fieldStatusHint}>{t.signIn.required}</Text>
                   </View>
                   <View style={[styles.inputContainer, codeFocused && styles.inputFocused]}>
-                    <Text style={styles.inputPrefix}>🔢</Text>
+                    <Image
+                      source={require('@/assets/images/icons/lock.png')}
+                      style={{ width: 16, height: 16, marginRight: 8, tintColor: Colors.OUTLINE }}
+                      resizeMode="contain"
+                    />
                     <TextInput
                       style={styles.input}
                       value={code}
@@ -463,7 +499,11 @@ export default function ForgotPasswordScreen() {
                     )}
                   </View>
                   <View style={[styles.inputContainer, passwordFocused && styles.inputFocused]}>
-                    <Text style={styles.inputPrefix}>🔒</Text>
+                    <Image
+                      source={require('@/assets/images/icons/lock.png')}
+                      style={{ width: 16, height: 16, marginRight: 8, tintColor: Colors.OUTLINE }}
+                      resizeMode="contain"
+                    />
                     <TextInput
                       style={styles.input}
                       value={newPassword}
@@ -495,7 +535,11 @@ export default function ForgotPasswordScreen() {
                     )}
                   </View>
                   <View style={[styles.inputContainer, confirmPasswordFocused && styles.inputFocused]}>
-                    <Text style={styles.inputPrefix}>🔒</Text>
+                    <Image
+                      source={require('@/assets/images/icons/lock.png')}
+                      style={{ width: 16, height: 16, marginRight: 8, tintColor: Colors.OUTLINE }}
+                      resizeMode="contain"
+                    />
                     <TextInput
                       style={styles.input}
                       value={confirmPassword}
@@ -531,10 +575,14 @@ export default function ForgotPasswordScreen() {
                         ⏳
                       </Animated.Text>
                     ) : (
-                      <>
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                         <Text style={styles.actionBtnText}>{t.forgotPassword.resetPasswordBtn}</Text>
-                        <Text style={{ color: Colors.ON_PRIMARY, fontSize: 18 }}> →</Text>
-                      </>
+                        <Image
+                          source={require('@/assets/images/icons/arrow-right.png')}
+                          style={{ width: 16, height: 16, marginLeft: 8 }}
+                          resizeMode="contain"
+                        />
+                      </View>
                     )}
                   </Animated.View>
                 </Pressable>
@@ -551,12 +599,16 @@ export default function ForgotPasswordScreen() {
             )}
           </View>
 
-          {/* ── Trust Footer ── */}
+          {/* ── Trust Footer (Anonymous) ── */}
           <View style={styles.trustFooter}>
             <View style={styles.trustBadge}>
-              <Text style={{ fontSize: 13, color: Colors.SECONDARY }}>🛡️</Text>
+              <Image
+                source={require('@/assets/images/icons/shield-check.png')}
+                style={{ width: 14, height: 14, marginRight: 6 }}
+                resizeMode="contain"
+              />
               <Text style={styles.trustBadgeText}>
-                {t.common.securedBy} <Text style={{ fontWeight: '700' }}>Clerk Identity</Text>
+                {t.common.securedBy} <Text style={{ fontWeight: '700' }}>256-bit SSL / TLS</Text>
               </Text>
             </View>
           </View>
@@ -585,8 +637,13 @@ const styles = StyleSheet.create({
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
-    gap: Spacing.sm,
+    backgroundColor: Colors.SURFACE,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.SURFACE_HIGH,
+    zIndex: 10,
   },
   backBtn: {
     width: 44,

@@ -166,7 +166,11 @@ export default function SplashScreen() {
         <View style={styles.bottomSection}>
           <View style={[styles.complianceCard, Shadows.sm]}>
             <View style={styles.complianceLeft}>
-              <Text style={styles.shieldIcon}>✓</Text>
+              <Image
+                source={require('@/assets/images/icons/shield-check.png')}
+                style={{ width: 16, height: 16, marginRight: 6 }}
+                resizeMode="contain"
+              />
               <Text style={styles.complianceText}>Secured &amp; Offline-Ready</Text>
             </View>
             <View style={styles.currencyRow}>

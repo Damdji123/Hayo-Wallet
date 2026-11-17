@@ -317,6 +317,49 @@ export default function SignUpScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      {/* ── Fixed Header Bar with Language Switcher (Always Visible) ── */}
+      <View style={styles.headerBar}>
+        <Pressable
+          style={styles.backBtn}
+          onPress={() => router.back()}
+          accessibilityLabel={t.signUp.backAria}
+        >
+          <Image
+            source={require('@/assets/images/icons/arrow-left.png')}
+            style={{ width: 18, height: 18 }}
+            resizeMode="contain"
+          />
+        </Pressable>
+
+        {/* Logo and Brand with fully rounded logo */}
+        <View style={styles.headerBrandRow}>
+          <Image
+            source={require('@/assets/images/Shared-Logo.jpeg')}
+            style={styles.headerLogo}
+            resizeMode="contain"
+          />
+          <Text style={styles.logoText}>{t.signUp.brand}</Text>
+        </View>
+
+        {/* Right language toggle */}
+        <View style={styles.langToggle}>
+          <Pressable
+            style={[styles.langTab, lang === 'en' && styles.langTabActive]}
+            onPress={() => setLang('en')}
+            accessibilityLabel="Switch to English"
+          >
+            <Text style={[styles.langTabText, lang === 'en' && styles.langTabTextActive]}>EN</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.langTab, lang === 'fr' && styles.langTabActive]}
+            onPress={() => setLang('fr')}
+            accessibilityLabel="Passer au français"
+          >
+            <Text style={[styles.langTabText, lang === 'fr' && styles.langTabTextActive]}>FR</Text>
+          </Pressable>
+        </View>
+      </View>
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -327,46 +370,6 @@ export default function SignUpScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* ── Sticky-style header bar ── */}
-          <View style={styles.headerBar}>
-            <Pressable
-              style={styles.backBtn}
-              onPress={() => router.back()}
-              accessibilityLabel={t.signUp.backAria}
-            >
-              <Text style={{ fontSize: 18, color: Colors.ON_SURFACE }}>←</Text>
-            </Pressable>
-
-            {/* Logo and Brand with fully rounded logo */}
-            <View style={styles.headerBrandRow}>
-              <Image
-                source={require('@/assets/images/Shared-Logo.jpeg')}
-                style={styles.headerLogo}
-                resizeMode="contain"
-              />
-              <Text style={styles.logoText}>{t.signUp.brand}</Text>
-            </View>
-
-            {/* Right controls */}
-            <View style={styles.headerRight}>
-              <View style={styles.langToggle}>
-                <Pressable
-                  style={[styles.langTab, lang === 'en' && styles.langTabActive]}
-                  onPress={() => setLang('en')}
-                  accessibilityLabel="Switch to English"
-                >
-                  <Text style={[styles.langTabText, lang === 'en' && styles.langTabTextActive]}>EN</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.langTab, lang === 'fr' && styles.langTabActive]}
-                  onPress={() => setLang('fr')}
-                  accessibilityLabel="Passer au français"
-                >
-                  <Text style={[styles.langTabText, lang === 'fr' && styles.langTabTextActive]}>FR</Text>
-                </Pressable>
-              </View>
-            </View>
-          </View>
 
           {/* ── Welcome hero card ── */}
           <View style={[styles.heroCard, Shadows.sm]}>
@@ -374,7 +377,11 @@ export default function SignUpScreen() {
             <View style={styles.heroContent}>
               <View style={{ flex: 1, gap: Spacing.sm }}>
                 <View style={styles.pillBadge}>
-                  <Text style={{ fontSize: 10 }}>✨</Text>
+                  <Image
+                    source={require('@/assets/images/icons/sparkle.png')}
+                    style={{ width: 12, height: 12 }}
+                    resizeMode="contain"
+                  />
                   <Text style={styles.pillBadgeText}>Quick 2-Minute Setup</Text>
                 </View>
                 <Text style={styles.heroTitle}>{t.signUp.title}</Text>
@@ -389,31 +396,6 @@ export default function SignUpScreen() {
               </View>
             </View>
           </View>
-
-          {/* ── Social SSO grid with fully rounded logos ── */}
-          <View style={styles.ssoGrid}>
-            <Pressable
-              style={[styles.ssoBtn, Shadows.sm]}
-              onPress={() => handleSSO('oauth_google')}
-              disabled={isSubmitting}
-              accessibilityLabel={`Sign up with ${t.signUp.google}`}
-            >
-              <Image source={require('@/assets/images/google.png')} style={styles.ssoLogo} />
-              <Text style={styles.ssoBtnText}>{t.signUp.google}</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.ssoBtn, Shadows.sm]}
-              onPress={() => handleSSO('oauth_facebook')}
-              disabled={isSubmitting}
-              accessibilityLabel={`Sign up with ${t.signUp.facebook}`}
-            >
-              <Image source={require('@/assets/images/facebook.png')} style={styles.ssoLogo} />
-              <Text style={styles.ssoBtnText}>{t.signUp.facebook}</Text>
-            </Pressable>
-          </View>
-
-          {/* ── Or divider ── */}
-          <OrDivider label={t.signUp.orContinueWith} />
 
           {/* ── Form Card ── */}
           <View style={[styles.formCard, Shadows.sm]}>
@@ -533,7 +515,13 @@ export default function SignUpScreen() {
               accessibilityLabel="Agree to terms and privacy policy"
             >
               <View style={[styles.checkbox, agreeTerms && styles.checkboxChecked]}>
-                {agreeTerms && <Text style={{ color: Colors.ON_PRIMARY, fontSize: 10, fontWeight: '700' }}>✓</Text>}
+                {agreeTerms && (
+                  <Image
+                    source={require('@/assets/images/icons/check.png')}
+                    style={{ width: 10, height: 10 }}
+                    resizeMode="contain"
+                  />
+                )}
               </View>
               <Text style={styles.termsText}>
                 {t.signUp.termsAgreement}{' '}
@@ -556,12 +544,41 @@ export default function SignUpScreen() {
                     ⏳
                   </Animated.Text>
                 ) : (
-                  <>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                     <Text style={styles.signUpBtnText}>{t.signUp.createAccountBtn}</Text>
-                    <Text style={{ color: Colors.ON_PRIMARY, fontSize: 18 }}> →</Text>
-                  </>
+                    <Image
+                      source={require('@/assets/images/icons/arrow-right.png')}
+                      style={{ width: 16, height: 16, marginLeft: 8 }}
+                      resizeMode="contain"
+                    />
+                  </View>
                 )}
               </Animated.View>
+            </Pressable>
+          </View>
+
+          {/* ── Or divider (Moved to Bottom) ── */}
+          <OrDivider label={t.signUp.orContinueWith} />
+
+          {/* ── Social SSO grid at Bottom with fully rounded logos ── */}
+          <View style={styles.ssoGrid}>
+            <Pressable
+              style={[styles.ssoBtn, Shadows.sm]}
+              onPress={() => handleSSO('oauth_google')}
+              disabled={isSubmitting}
+              accessibilityLabel={`Sign up with ${t.signUp.google}`}
+            >
+              <Image source={require('@/assets/images/google.png')} style={styles.ssoLogo} />
+              <Text style={styles.ssoBtnText}>{t.signUp.google}</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.ssoBtn, Shadows.sm]}
+              onPress={() => handleSSO('oauth_facebook')}
+              disabled={isSubmitting}
+              accessibilityLabel={`Sign up with ${t.signUp.facebook}`}
+            >
+              <Image source={require('@/assets/images/facebook.png')} style={styles.ssoLogo} />
+              <Text style={styles.ssoBtnText}>{t.signUp.facebook}</Text>
             </Pressable>
           </View>
 
@@ -576,7 +593,19 @@ export default function SignUpScreen() {
             </Pressable>
           </View>
 
-          {/* ── Clerk Captcha mount point ── */}
+          {/* ── Anonymous Security Trust footer ── */}
+          <View style={styles.trustFooter}>
+            <View style={[styles.securityPill, Shadows.sm]}>
+              <Image
+                source={require('@/assets/images/icons/shield-check.png')}
+                style={{ width: 14, height: 14, marginRight: 6 }}
+                resizeMode="contain"
+              />
+              <Text style={styles.securityText}>{t.common.securedBy} 256-bit Encryption</Text>
+            </View>
+          </View>
+
+          {/* ── Captcha mount point ── */}
           <View nativeID="clerk-captcha" />
         </ScrollView>
 
@@ -603,8 +632,13 @@ const styles = StyleSheet.create({
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
-    gap: Spacing.sm,
+    backgroundColor: Colors.SURFACE,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.SURFACE_HIGH,
+    zIndex: 10,
   },
   backBtn: {
     width: 44,
@@ -887,6 +921,24 @@ const styles = StyleSheet.create({
   signInLink: {
     ...Typography.labelLg,
     color: Colors.PRIMARY,
+  },
+  // ── Trust footer ──────────────────────────────────────────────────────────
+  trustFooter: {
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+  },
+  securityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.SURFACE_LOW,
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+  },
+  securityText: {
+    ...Typography.labelSm,
+    color: Colors.ON_SURFACE_VARIANT,
   },
   // ── Toast ─────────────────────────────────────────────────────────────────
   toast: {

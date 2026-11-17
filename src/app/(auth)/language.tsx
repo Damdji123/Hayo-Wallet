@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -82,7 +83,13 @@ function LangCard({ flag, name, pill, pillBg, sub, footer, selected, onSelect, a
 
           {/* Check indicator */}
           <View style={[styles.checkCircle, { backgroundColor: selected ? Colors.PRIMARY : Colors.SURFACE_CONTAINER }]}>
-            <Text style={{ color: selected ? Colors.ON_PRIMARY : 'transparent', fontSize: 14, fontWeight: '700' }}>✓</Text>
+            {selected && (
+              <Image
+                source={require('@/assets/images/icons/check.png')}
+                style={{ width: 12, height: 12 }}
+                resizeMode="contain"
+              />
+            )}
           </View>
         </View>
 
@@ -135,10 +142,18 @@ export default function LanguageScreen() {
         {/* Language icon badge */}
         <View style={styles.langIconWrap}>
           <View style={styles.langIconCircle}>
-            <Text style={{ fontSize: 28 }}>🌐</Text>
+            <Image
+              source={require('@/assets/images/icons/globe.png')}
+              style={{ width: 36, height: 36 }}
+              resizeMode="contain"
+            />
           </View>
           <View style={styles.langIconBadge}>
-            <Text style={{ fontSize: 14 }}>🔄</Text>
+            <Image
+              source={require('@/assets/images/icons/refresh.png')}
+              style={{ width: 14, height: 14 }}
+              resizeMode="contain"
+            />
           </View>
         </View>
 
@@ -197,14 +212,22 @@ export default function LanguageScreen() {
       {/*  Feature chips  */}
       <View style={styles.chipsGrid}>
         <View style={[styles.chip, Shadows.sm]}>
-          <Text style={styles.chipIcon}>☁️</Text>
+          <Image
+            source={require('@/assets/images/icons/offline.png')}
+            style={{ width: 22, height: 22, marginRight: 8 }}
+            resizeMode="contain"
+          />
           <View>
             <Text style={[styles.chipTitle, { color: Colors.SECONDARY }]}>{t.language.offlineReady}</Text>
             <Text style={styles.chipSub}>{t.language.offlineSub}</Text>
           </View>
         </View>
         <View style={[styles.chip, Shadows.sm]}>
-          <Text style={styles.chipIcon}>🧮</Text>
+          <Image
+            source={require('@/assets/images/icons/shield-check.png')}
+            style={{ width: 22, height: 22, marginRight: 8 }}
+            resizeMode="contain"
+          />
           <View>
             <Text style={[styles.chipTitle, { color: Colors.PRIMARY }]}>{t.language.multiCurrency}</Text>
             <Text style={styles.chipSub}>{t.language.multiCurrencySub}</Text>
@@ -222,10 +245,16 @@ export default function LanguageScreen() {
             onPress={handleContinue}
             accessibilityLabel={t.language.continueBtn}
           >
-            <Text style={styles.ctaButtonText}>
-              {t.language.continueBtn}
-            </Text>
-            <Text style={{ color: Colors.ON_PRIMARY, fontSize: 18 }}> →</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Text style={styles.ctaButtonText}>
+                {t.language.continueBtn}
+              </Text>
+              <Image
+                source={require('@/assets/images/icons/arrow-right.png')}
+                style={{ width: 16, height: 16, marginLeft: 8 }}
+                resizeMode="contain"
+              />
+            </View>
           </Pressable>
         </Animated.View>
 

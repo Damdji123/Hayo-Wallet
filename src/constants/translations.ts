@@ -806,7 +806,7 @@ export const translations: Record<SupportedLanguage, TranslationSchema> = {
       multiCurrency: 'Multi-Currency',
       multiCurrencySub: 'Auto UGX / XOF / EUR',
       continueBtn: 'Continue in English',
-      offlineFooter: '⚡ Offline-first sync ready • Prêt pour le mode hors-ligne',
+      offlineFooter: 'Offline-first sync ready • Prêt pour le mode hors-ligne',
     },
     signIn: {
       backAria: 'Go back',
@@ -894,7 +894,7 @@ export const translations: Record<SupportedLanguage, TranslationSchema> = {
       toastInvalidCode: 'Invalid or expired code. Please try again.',
       toastResent: 'A fresh verification code has been sent.',
       rateLimitLocked: 'Security Lockout: Too many failed code attempts. Wait {seconds}s.',
-      securityHint: '🔒 End-to-end encrypted session • 6-digit one-time passcode',
+      securityHint: 'End-to-end encrypted session • 6-digit one-time passcode',
     },
     forgotPassword: {
       backAria: 'Go back',
@@ -1568,7 +1568,7 @@ export const translations: Record<SupportedLanguage, TranslationSchema> = {
       multiCurrency: 'Multi-Devises',
       multiCurrencySub: 'Auto UGX / XOF / EUR',
       continueBtn: 'Continuer en Français',
-      offlineFooter: '⚡ Prêt pour le mode hors-ligne • Offline-first sync ready',
+      offlineFooter: 'Prêt pour le mode hors-ligne • Offline-first sync ready',
     },
     signIn: {
       backAria: 'Retour',
@@ -1656,7 +1656,7 @@ export const translations: Record<SupportedLanguage, TranslationSchema> = {
       toastInvalidCode: 'Code invalide ou expiré. Veuillez réessayer.',
       toastResent: 'Un nouveau code de vérification a été envoyé.',
       rateLimitLocked: 'Verrouillage de sécurité : Trop d’essais de code. Attendez {seconds}s.',
-      securityHint: '🔒 Session chiffrée de bout en bout • Code unique à 6 chiffres',
+      securityHint: 'Session chiffrée de bout en bout • Code unique à 6 chiffres',
     },
     forgotPassword: {
       backAria: 'Retour',

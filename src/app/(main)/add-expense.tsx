@@ -44,7 +44,7 @@ const GROUPS = [
 export default function AddExpenseScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { lang, t } = useLanguage();
+  const { lang, setLang, t } = useLanguage();
   const { user } = useUser();
   const { currency, formatAmount, openCurrencySelector } = useCurrency();
 
@@ -142,7 +142,11 @@ export default function AddExpenseScreen() {
           onPress={() => router.back()}
           accessibilityLabel={t.addExpense.backAria}
         >
-          <Text style={{ fontSize: 18, color: Colors.ON_SURFACE }}>←</Text>
+          <Image
+            source={require('@/assets/images/icons/arrow-left.png')}
+            style={{ width: 16, height: 16 }}
+            resizeMode="contain"
+          />
         </Pressable>
 
         <View style={styles.headerTitleRow}>
@@ -154,18 +158,24 @@ export default function AddExpenseScreen() {
           <Text style={styles.headerTitle}>{t.addExpense.title}</Text>
         </View>
 
-        <Pressable
-          style={styles.avatarBtn}
-          onPress={() => router.push('/(main)/profile' as any)}
-        >
-          {user?.imageUrl ? (
-            <Image source={{ uri: user.imageUrl }} style={styles.avatarImg} />
-          ) : (
-            <View style={styles.avatarFallback}>
-              <Text style={{ fontSize: 14 }}>👤</Text>
-            </View>
-          )}
-        </Pressable>
+        <View style={styles.headerRight}>
+          <View style={styles.langToggle}>
+            <Pressable
+              style={[styles.langTab, lang === 'en' && styles.langTabActive]}
+              onPress={() => setLang('en')}
+              accessibilityLabel="Switch to English"
+            >
+              <Text style={[styles.langTabText, lang === 'en' && styles.langTabTextActive]}>EN</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.langTab, lang === 'fr' && styles.langTabActive]}
+              onPress={() => setLang('fr')}
+              accessibilityLabel="Passer au français"
+            >
+              <Text style={[styles.langTabText, lang === 'fr' && styles.langTabTextActive]}>FR</Text>
+            </Pressable>
+          </View>
+        </View>
       </View>
 
       <KeyboardAvoidingView
@@ -527,6 +537,38 @@ const styles = StyleSheet.create({
   headerTitle: {
     ...Typography.headlineSm,
     color: Colors.ON_SURFACE,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  langToggle: {
+    flexDirection: 'row',
+    backgroundColor: Colors.SURFACE_LOW,
+    borderRadius: Radius.full,
+    padding: 2,
+  },
+  langTab: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.full,
+    minHeight: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  langTabActive: {
+    backgroundColor: Colors.SURFACE_LOWEST,
+    ...Shadows.sm,
+  },
+  langTabText: {
+    ...Typography.labelSm,
+    fontSize: 11,
+    color: Colors.ON_SURFACE_VARIANT,
+  },
+  langTabTextActive: {
+    color: Colors.PRIMARY,
+    fontWeight: '700',
   },
   avatarBtn: {
     width: 36,

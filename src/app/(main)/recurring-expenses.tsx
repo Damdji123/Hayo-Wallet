@@ -16,6 +16,7 @@ import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme'
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { BottomNav } from '@/components/bottom-nav';
 
 type FilterTab = 'all' | 'dueSoon' | 'active' | 'paused';
 type Frequency = 'weekly' | 'monthly' | 'yearly';
@@ -200,7 +201,11 @@ export default function RecurringExpensesScreen() {
             onPress={() => router.back()}
             accessibilityLabel={t.recurringExpensesScreen.backAria}
           >
-            <Text style={styles.backBtnIcon}>←</Text>
+            <Image
+              source={require('@/assets/images/icons/arrow-left.png')}
+              style={{ width: 16, height: 16 }}
+              resizeMode="contain"
+            />
           </Pressable>
           <Image
             source={require('@/assets/images/Shared-Logo.jpeg')}
@@ -441,6 +446,9 @@ export default function RecurringExpensesScreen() {
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
+
+      {/* ── Standard 5-Tab Bottom Navigation Bar ── */}
+      <BottomNav activeTab="profile" />
     </SafeAreaView>
   );
 }

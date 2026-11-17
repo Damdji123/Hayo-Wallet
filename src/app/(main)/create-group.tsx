@@ -146,7 +146,11 @@ export default function CreateGroupScreen() {
             onPress={() => router.back()}
             accessibilityLabel={t.createGroupScreen.backAria}
           >
-            <Text style={styles.backBtnIcon}>←</Text>
+            <Image
+              source={require('@/assets/images/icons/arrow-left.png')}
+              style={{ width: 16, height: 16 }}
+              resizeMode="contain"
+            />
           </Pressable>
           <Image
             source={require('@/assets/images/Shared-Logo.jpeg')}

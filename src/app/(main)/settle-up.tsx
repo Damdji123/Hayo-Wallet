@@ -131,7 +131,11 @@ export default function SettleUpScreen() {
               onPress={() => router.back()}
               accessibilityLabel={t.settleUp.backAria}
             >
-              <Text style={{ fontSize: 18, color: Colors.ON_SURFACE }}>←</Text>
+              <Image
+                source={require('@/assets/images/icons/arrow-left.png')}
+                style={{ width: 16, height: 16 }}
+                resizeMode="contain"
+              />
             </Pressable>
 
             <View style={styles.headerTitleCol}>
@@ -166,16 +170,6 @@ export default function SettleUpScreen() {
                 <Text style={[styles.langTabText, lang === 'fr' && styles.langTabTextActive]}>FR</Text>
               </Pressable>
             </View>
-
-            {/* User Profile Avatar */}
-            <Pressable
-              style={styles.profileAvatar}
-              onPress={() => router.push('/(main)/profile' as any)}
-            >
-              <Text style={styles.profileAvatarText}>
-                {user?.firstName?.charAt(0) || 'A'}
-              </Text>
-            </Pressable>
           </View>
         </View>
 
