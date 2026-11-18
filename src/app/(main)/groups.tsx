@@ -94,7 +94,11 @@ export default function GroupsScreen() {
             accessibilityLabel="Notifications"
             accessibilityRole="button"
           >
-            <Text style={{ fontSize: 18 }}>🔔</Text>
+            <Image
+              source={require('@/assets/images/notification.jpg')}
+              style={{ width: 20, height: 20, borderRadius: Radius.full }}
+              resizeMode="contain"
+            />
             <View style={styles.notificationDot} />
           </Pressable>
 
@@ -107,9 +111,11 @@ export default function GroupsScreen() {
             {user?.imageUrl ? (
               <Image source={{ uri: user.imageUrl }} style={styles.avatarImg} />
             ) : (
-              <View style={styles.avatarFallback}>
-                <Text style={{ fontSize: 14 }}>👤</Text>
-              </View>
+              <Image
+                source={require('@/assets/images/profile.jpeg')}
+                style={styles.avatarImg}
+                resizeMode="cover"
+              />
             )}
           </Pressable>
         </View>
@@ -156,14 +162,17 @@ export default function GroupsScreen() {
         >
           <View style={styles.invitePromptLeft}>
             <View style={styles.inviteKeyIconWrap}>
-              <Text style={{ fontSize: 18 }}>🔑</Text>
+              <Image
+                source={require('@/assets/images/key.jpeg')}
+                style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                resizeMode="contain"
+              />
             </View>
             <View style={styles.invitePromptTextCol}>
               <Text style={styles.invitePromptTitle}>{t.groups.inviteCodeTitle}</Text>
               <Text style={styles.invitePromptSub}>{t.groups.inviteCodeSub}</Text>
             </View>
           </View>
-          <Text style={{ color: Colors.PRIMARY, fontSize: 18, fontWeight: '700' }}>→</Text>
         </Pressable>
 
         {/* ── Groups Listing ── */}
@@ -173,7 +182,11 @@ export default function GroupsScreen() {
             <View style={styles.cardHeaderRow}>
               <View style={styles.cardHeaderLeft}>
                 <View style={[styles.cardIconBox, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                  <Text style={{ fontSize: 22 }}>🏡</Text>
+                  <Image
+                    source={require('@/assets/images/house.jpeg')}
+                    style={{ width: 28, height: 28, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View>
                   <View style={styles.titleWithBadge}>
@@ -215,10 +228,18 @@ export default function GroupsScreen() {
             <View style={styles.cardFooterRow}>
               <View style={styles.avatarStack}>
                 <View style={[styles.stackAvatar, { backgroundColor: '#FFDDB8', zIndex: 3 }]}>
-                  <Text style={{ fontSize: 12 }}>👨</Text>
+                  <Image
+                    source={require('@/assets/images/profile.jpeg')}
+                    style={{ width: 28, height: 28, borderRadius: Radius.full }}
+                    resizeMode="cover"
+                  />
                 </View>
                 <View style={[styles.stackAvatar, { backgroundColor: '#D3E4FE', left: 22, zIndex: 2 }]}>
-                  <Text style={{ fontSize: 12 }}>👩</Text>
+                  <Image
+                    source={require('@/assets/images/profile.jpeg')}
+                    style={{ width: 28, height: 28, borderRadius: Radius.full }}
+                    resizeMode="cover"
+                  />
                 </View>
                 <View style={[styles.stackAvatar, { backgroundColor: '#C7C4D9', left: 44, zIndex: 1 }]}>
                   <Text style={{ fontSize: 10, fontWeight: '700' }}>+2</Text>
@@ -237,7 +258,11 @@ export default function GroupsScreen() {
             <View style={styles.cardHeaderRow}>
               <View style={styles.cardHeaderLeft}>
                 <View style={[styles.cardIconBox, { backgroundColor: '#7CF994' }]}>
-                  <Text style={{ fontSize: 22 }}>✈️</Text>
+                  <Image
+                    source={require('@/assets/images/trip.jpeg')}
+                    style={{ width: 28, height: 28, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View>
                   <View style={styles.titleWithBadge}>
@@ -261,7 +286,6 @@ export default function GroupsScreen() {
               </View>
 
               <View style={styles.settlementBadge}>
-                <Text style={{ fontSize: 12 }}>⏱️</Text>
                 <Text style={styles.settlementText}>{t.groups.settlementIn}</Text>
               </View>
             </View>
@@ -269,7 +293,11 @@ export default function GroupsScreen() {
             <View style={styles.cardFooterRow}>
               <View style={styles.avatarStack}>
                 <View style={[styles.stackAvatar, { backgroundColor: '#EFF4FF', zIndex: 2 }]}>
-                  <Text style={{ fontSize: 12 }}>👱</Text>
+                  <Image
+                    source={require('@/assets/images/profile.jpeg')}
+                    style={{ width: 28, height: 28, borderRadius: Radius.full }}
+                    resizeMode="cover"
+                  />
                 </View>
                 <View style={[styles.stackAvatar, { backgroundColor: '#C7C4D9', left: 22, zIndex: 1 }]}>
                   <Text style={{ fontSize: 10, fontWeight: '700' }}>+4</Text>
@@ -280,7 +308,7 @@ export default function GroupsScreen() {
                 style={styles.viewLedgerBtn}
                 onPress={() => router.push('/(main)/group-details' as any)}
               >
-                <Text style={styles.viewLedgerText}>{t.groups.viewLedger} →</Text>
+                <Text style={styles.viewLedgerText}>{t.groups.viewLedger}</Text>
               </Pressable>
             </View>
           </View>
@@ -290,7 +318,11 @@ export default function GroupsScreen() {
             <View style={styles.cardHeaderRow}>
               <View style={styles.cardHeaderLeft}>
                 <View style={[styles.cardIconBox, { backgroundColor: '#FFDDB8' }]}>
-                  <Text style={{ fontSize: 22 }}>🎉</Text>
+                  <Image
+                    source={require('@/assets/images/friends circle.jpeg')}
+                    style={{ width: 28, height: 28, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View>
                   <View style={styles.titleWithBadge}>
@@ -314,7 +346,7 @@ export default function GroupsScreen() {
               </View>
 
               <View style={styles.settledBadge}>
-                <Text style={{ fontSize: 12, color: Colors.SECONDARY }}>✓</Text>
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.SECONDARY }} />
                 <Text style={styles.settledText}>{t.groups.allSettledUp}</Text>
               </View>
             </View>
@@ -322,7 +354,11 @@ export default function GroupsScreen() {
             <View style={styles.cardFooterRow}>
               <View style={styles.avatarStack}>
                 <View style={[styles.stackAvatar, { backgroundColor: '#E5EEFF', zIndex: 2 }]}>
-                  <Text style={{ fontSize: 12 }}>🧑</Text>
+                  <Image
+                    source={require('@/assets/images/profile.jpeg')}
+                    style={{ width: 28, height: 28, borderRadius: Radius.full }}
+                    resizeMode="cover"
+                  />
                 </View>
                 <View style={[styles.stackAvatar, { backgroundColor: '#C7C4D9', left: 22, zIndex: 1 }]}>
                   <Text style={{ fontSize: 10, fontWeight: '700' }}>+5</Text>
@@ -333,7 +369,7 @@ export default function GroupsScreen() {
                 style={styles.viewLedgerBtn}
                 onPress={() => router.push('/(main)/group-details' as any)}
               >
-                <Text style={styles.viewLedgerText}>{t.groups.manage} →</Text>
+                <Text style={styles.viewLedgerText}>{t.groups.manage}</Text>
               </Pressable>
             </View>
           </View>
@@ -345,7 +381,11 @@ export default function GroupsScreen() {
           onPress={() => router.push('/(main)/create-group' as any)}
           accessibilityLabel={t.groups.createGroupBtn}
         >
-          <Text style={{ fontSize: 18, color: Colors.ON_PRIMARY }}>👥</Text>
+          <Image
+            source={require('@/assets/images/group.jpeg')}
+            style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+            resizeMode="contain"
+          />
           <Text style={styles.createGroupBtnText}>{t.groups.createGroupBtn}</Text>
         </Pressable>
       </ScrollView>

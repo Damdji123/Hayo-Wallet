@@ -223,11 +223,7 @@ export default function AuditLogScreen() {
             onPress={() => router.back()}
             accessibilityLabel={t.auditLogScreen.backAria}
           >
-            <Image
-              source={require('@/assets/images/icons/arrow-left.png')}
-              style={{ width: 16, height: 16 }}
-              resizeMode="contain"
-            />
+            <Text style={styles.backBtnText}>{t.common.back}</Text>
           </Pressable>
           <Image
             source={require('@/assets/images/Shared-Logo.jpeg')}
@@ -279,7 +275,11 @@ export default function AuditLogScreen() {
         <View style={[styles.securityBanner, Shadows.sm]}>
           <View style={styles.securityHeaderRow}>
             <View style={styles.integrityBadge}>
-              <Text style={styles.integrityBadgeIcon}>🛡️</Text>
+              <Image
+                source={require('@/assets/images/padlock.jpeg')}
+                style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
+                resizeMode="cover"
+              />
               <Text style={styles.integrityBadgeText}>{t.auditLogScreen.integrityBadge}</Text>
             </View>
             <Text style={styles.recordsCountText}>{t.auditLogScreen.recordsCount}</Text>
@@ -302,14 +302,18 @@ export default function AuditLogScreen() {
             disabled={isVerifying}
           >
             <Text style={styles.verifyBtnText}>
-              {isVerifying ? '⏳ Checking Chain...' : `🔐 ${t.auditLogScreen.verifyIntegrityBtn}`}
+              {isVerifying ? 'Checking Chain...' : t.auditLogScreen.verifyIntegrityBtn}
             </Text>
           </Pressable>
         </View>
 
         {/* ── Search & Filter Controls ── */}
         <View style={[styles.searchBox, Shadows.sm]}>
-          <Text style={styles.searchIcon}>🔍</Text>
+          <Image
+            source={require('@/assets/images/Shared-Logo.jpeg')}
+            style={{ width: 16, height: 16, borderRadius: 8, marginRight: 8 }}
+            resizeMode="cover"
+          />
           <TextInput
             style={styles.searchInput}
             value={searchQuery}
@@ -320,7 +324,7 @@ export default function AuditLogScreen() {
           />
           {searchQuery.length > 0 && (
             <Pressable onPress={() => setSearchQuery('')}>
-              <Text style={styles.clearSearch}>✕</Text>
+              <Text style={styles.clearSearch}>Clear</Text>
             </Pressable>
           )}
         </View>
@@ -345,7 +349,7 @@ export default function AuditLogScreen() {
             onPress={() => setFilter('expenses')}
           >
             <Text style={[styles.filterText, filter === 'expenses' && styles.filterTextActive]}>
-              🛒 {t.auditLogScreen.filterExpenses}
+              {t.auditLogScreen.filterExpenses}
             </Text>
           </Pressable>
 
@@ -354,7 +358,7 @@ export default function AuditLogScreen() {
             onPress={() => setFilter('budgets')}
           >
             <Text style={[styles.filterText, filter === 'budgets' && styles.filterTextActive]}>
-              📊 {t.auditLogScreen.filterBudgets}
+              {t.auditLogScreen.filterBudgets}
             </Text>
           </Pressable>
 
@@ -363,7 +367,7 @@ export default function AuditLogScreen() {
             onPress={() => setFilter('settlements')}
           >
             <Text style={[styles.filterText, filter === 'settlements' && styles.filterTextActive]}>
-              💰 {t.auditLogScreen.filterSettlements}
+              {t.auditLogScreen.filterSettlements}
             </Text>
           </Pressable>
 
@@ -372,7 +376,7 @@ export default function AuditLogScreen() {
             onPress={() => setFilter('members')}
           >
             <Text style={[styles.filterText, filter === 'members' && styles.filterTextActive]}>
-              👥 {t.auditLogScreen.filterMembers}
+              {t.auditLogScreen.filterMembers}
             </Text>
           </Pressable>
         </ScrollView>
@@ -403,7 +407,11 @@ export default function AuditLogScreen() {
                 {/* Actor & Action Description */}
                 <View style={styles.actorRow}>
                   <View style={styles.actorAvatar}>
-                    <Text style={{ fontSize: 13 }}>👤</Text>
+                    <Image
+                      source={require('@/assets/images/profile.jpeg')}
+                      style={{ width: 24, height: 24, borderRadius: Radius.full }}
+                      resizeMode="cover"
+                    />
                   </View>
                   <View style={{ flex: 1 }}>
                     <View style={styles.actorNameRow}>
@@ -455,11 +463,11 @@ export default function AuditLogScreen() {
         {/* ── Export Actions (Section 21 & Section 28) ── */}
         <View style={styles.exportActionsRow}>
           <Pressable style={[styles.exportBtn, styles.exportBtnCsv]} onPress={handleExportCsv}>
-            <Text style={styles.exportBtnCsvText}>📊 {t.auditLogScreen.exportCsvBtn}</Text>
+            <Text style={styles.exportBtnCsvText}>{t.auditLogScreen.exportCsvBtn}</Text>
           </Pressable>
 
           <Pressable style={[styles.exportBtn, styles.exportBtnPdf]} onPress={handleExportPdf}>
-            <Text style={styles.exportBtnPdfText}>📜 {t.auditLogScreen.exportPdfBtn}</Text>
+            <Text style={styles.exportBtnPdfText}>{t.auditLogScreen.exportPdfBtn}</Text>
           </Pressable>
         </View>
       </ScrollView>
@@ -498,16 +506,16 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   backBtn: {
-    width: 36,
-    height: 36,
+    paddingHorizontal: 10,
+    height: 32,
     borderRadius: Radius.full,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.SURFACE_LOW,
   },
-  backBtnIcon: {
-    fontSize: 20,
-    color: Colors.ON_SURFACE,
+  backBtnText: {
+    fontSize: 12,
+    color: Colors.PRIMARY,
     fontWeight: '700',
   },
   headerLogo: {

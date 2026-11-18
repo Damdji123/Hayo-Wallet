@@ -107,6 +107,7 @@ export const Spacing = {
 
 // Border Radius
 export const Radius = {
+  xs: 4,
   sm: 4,
   DEFAULT: 8,
   md: 12,

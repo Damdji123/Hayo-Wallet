@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   FlatList,
+  Image,
   Modal,
   Pressable,
   StyleSheet,
@@ -68,7 +69,7 @@ export function CurrencySelectorModal() {
 
         {isSelected && (
           <View style={styles.checkBadge}>
-            <Text style={styles.checkText}>✓</Text>
+            <Text style={styles.checkText}>●</Text>
           </View>
         )}
       </Pressable>
@@ -101,13 +102,17 @@ export function CurrencySelectorModal() {
               onPress={closeCurrencySelector}
               accessibilityLabel="Close"
             >
-              <Text style={{ fontSize: 18, color: Colors.ON_SURFACE }}>✕</Text>
+              <Text style={{ fontSize: 13, color: Colors.PRIMARY, fontWeight: '700' }}>Close</Text>
             </Pressable>
           </View>
 
           {/* Search Box */}
           <View style={styles.searchBox}>
-            <Text style={{ fontSize: 16 }}>🔍</Text>
+            <Image
+              source={require('@/assets/images/Shared-Logo.jpeg')}
+              style={{ width: 16, height: 16, borderRadius: 8 }}
+              resizeMode="cover"
+            />
             <TextInput
               style={styles.searchInput}
               placeholder={lang === 'fr' ? 'Rechercher par code, nom ou pays...' : 'Search by code, name, or country...'}

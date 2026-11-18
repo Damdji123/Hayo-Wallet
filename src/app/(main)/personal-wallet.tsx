@@ -25,7 +25,8 @@ interface PersonalTx {
   category: string;
   amount: number;
   date: string;
-  icon: string;
+  image?: any;
+  icon?: string;
 }
 
 const INITIAL_TRANSACTIONS: PersonalTx[] = [
@@ -36,7 +37,7 @@ const INITIAL_TRANSACTIONS: PersonalTx[] = [
     category: 'Salary',
     amount: 3500000,
     date: 'Nov 01, 2026',
-    icon: '💼',
+    image: require('@/assets/images/salaire.jpeg'),
   },
   {
     id: 'pt-2',
@@ -45,7 +46,7 @@ const INITIAL_TRANSACTIONS: PersonalTx[] = [
     category: 'Housing',
     amount: 850000,
     date: 'Nov 02, 2026',
-    icon: '🏠',
+    image: require('@/assets/images/house.jpeg'),
   },
   {
     id: 'pt-3',
@@ -54,7 +55,7 @@ const INITIAL_TRANSACTIONS: PersonalTx[] = [
     category: 'Food',
     amount: 180000,
     date: 'Nov 08, 2026',
-    icon: '🛒',
+    image: require('@/assets/images/cart.jpeg'),
   },
   {
     id: 'pt-4',
@@ -63,7 +64,7 @@ const INITIAL_TRANSACTIONS: PersonalTx[] = [
     category: 'Freelance',
     amount: 600000,
     date: 'Nov 10, 2026',
-    icon: '🎨',
+    image: require('@/assets/images/add revenu.jpeg'),
   },
   {
     id: 'pt-5',
@@ -72,7 +73,7 @@ const INITIAL_TRANSACTIONS: PersonalTx[] = [
     category: 'Health',
     amount: 45000,
     date: 'Nov 12, 2026',
-    icon: '💊',
+    image: require('@/assets/images/depense.png'),
   },
 ];
 
@@ -133,7 +134,7 @@ export default function PersonalWalletScreen() {
       category: 'Inflow',
       amount: amountNum,
       date: 'Today',
-      icon: '💵',
+      image: require('@/assets/images/add revenu.jpeg'),
     };
 
     setTransactions((prev) => [newTx, ...prev]);
@@ -153,11 +154,7 @@ export default function PersonalWalletScreen() {
             onPress={() => router.back()}
             accessibilityLabel={t.personalWalletScreen.backAria}
           >
-            <Image
-              source={require('@/assets/images/icons/arrow-left.png')}
-              style={{ width: 16, height: 16 }}
-              resizeMode="contain"
-            />
+            <Text style={styles.backBtnText}>{t.common.back}</Text>
           </Pressable>
           <Image
             source={require('@/assets/images/Shared-Logo.jpeg')}
@@ -204,7 +201,11 @@ export default function PersonalWalletScreen() {
       >
         {/* ── Privacy Guarantee Banner (Section 20) ── */}
         <View style={styles.privacyBanner}>
-          <Text style={{ fontSize: 16 }}>🔒</Text>
+          <Image
+            source={require('@/assets/images/padlock.jpeg')}
+            style={{ width: 16, height: 16, marginRight: 6 }}
+            resizeMode="contain"
+          />
           <Text style={styles.privacyBannerText}>
             {t.personalWalletScreen.privacyNotice}
           </Text>
@@ -276,7 +277,7 @@ export default function PersonalWalletScreen() {
             onPress={() => router.push('/(main)/recurring-expenses' as any)}
           >
             <Text style={[styles.actionBtnText, { color: Colors.ON_SURFACE }]}>
-              ⏱️ {t.recurringExpensesScreen.title}
+              {t.recurringExpensesScreen.title}
             </Text>
           </Pressable>
         </View>
@@ -287,7 +288,14 @@ export default function PersonalWalletScreen() {
 
           <View style={styles.categoryBarRow}>
             <View style={styles.catInfo}>
-              <Text style={styles.catName}>🏠 Housing & Rent</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Image
+                  source={require('@/assets/images/house.jpeg')}
+                  style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
+                  resizeMode="contain"
+                />
+                <Text style={styles.catName}>Housing & Rent</Text>
+              </View>
               <Text style={styles.catAmount}>{formatAmount(850000)}</Text>
             </View>
             <View style={styles.catBarBg}>
@@ -297,7 +305,14 @@ export default function PersonalWalletScreen() {
 
           <View style={styles.categoryBarRow}>
             <View style={styles.catInfo}>
-              <Text style={styles.catName}>🛒 Food & Groceries</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Image
+                  source={require('@/assets/images/cart.jpeg')}
+                  style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
+                  resizeMode="contain"
+                />
+                <Text style={styles.catName}>Food & Groceries</Text>
+              </View>
               <Text style={styles.catAmount}>{formatAmount(180000)}</Text>
             </View>
             <View style={styles.catBarBg}>
@@ -307,7 +322,14 @@ export default function PersonalWalletScreen() {
 
           <View style={styles.categoryBarRow}>
             <View style={styles.catInfo}>
-              <Text style={styles.catName}>💊 Health & Pharmacy</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Image
+                  source={require('@/assets/images/depense.png')}
+                  style={{ width: 14, height: 14, marginRight: 4 }}
+                  resizeMode="contain"
+                />
+                <Text style={styles.catName}>Health & Pharmacy</Text>
+              </View>
               <Text style={styles.catAmount}>{formatAmount(45000)}</Text>
             </View>
             <View style={styles.catBarBg}>
@@ -324,7 +346,15 @@ export default function PersonalWalletScreen() {
             {transactions.map((tx) => (
               <View key={tx.id} style={[styles.txCard, Shadows.sm]}>
                 <View style={styles.txIconWrap}>
-                  <Text style={{ fontSize: 18 }}>{tx.icon}</Text>
+                  {tx.image ? (
+                    <Image
+                      source={tx.image}
+                      style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <Text style={{ fontSize: 18 }}>{tx.icon}</Text>
+                  )}
                 </View>
 
                 <View style={{ flex: 1 }}>
@@ -433,16 +463,16 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   backBtn: {
-    width: 36,
-    height: 36,
+    paddingHorizontal: 10,
+    height: 32,
     borderRadius: Radius.full,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.SURFACE_LOW,
   },
-  backBtnIcon: {
-    fontSize: 20,
-    color: Colors.ON_SURFACE,
+  backBtnText: {
+    fontSize: 12,
+    color: Colors.PRIMARY,
     fontWeight: '700',
   },
   headerLogo: {

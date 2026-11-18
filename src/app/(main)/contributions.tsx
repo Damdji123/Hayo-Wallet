@@ -244,11 +244,7 @@ export default function ContributionsScreen() {
             onPress={() => router.back()}
             accessibilityLabel={t.contributionsScreen.backAria}
           >
-            <Image
-              source={require('@/assets/images/icons/arrow-left.png')}
-              style={{ width: 16, height: 16 }}
-              resizeMode="contain"
-            />
+            <Text style={styles.backBtnText}>{t.common.back}</Text>
           </Pressable>
           <Image
             source={require('@/assets/images/Shared-Logo.jpeg')}
@@ -257,7 +253,14 @@ export default function ContributionsScreen() {
           />
           <View>
             <Text style={styles.headerTitle}>{t.contributionsScreen.title}</Text>
-            <Text style={styles.headerSub}>Kampala Apartment Pool 🏡</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Image
+                source={require('@/assets/images/house.jpeg')}
+                style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
+                resizeMode="contain"
+              />
+              <Text style={styles.headerSub}>Kampala Apartment Pool</Text>
+            </View>
           </View>
         </View>
 
@@ -328,7 +331,12 @@ export default function ContributionsScreen() {
 
           {/* Core Principle Alert Note from Section 6 */}
           <View style={styles.bufferNoteBox}>
-            <Text style={styles.bufferNoteText}>💡 {t.contributionsScreen.cashBufferNote}</Text>
+            <Image
+              source={require('@/assets/images/salaire.jpeg')}
+              style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
+              resizeMode="cover"
+            />
+            <Text style={styles.bufferNoteText}>{t.contributionsScreen.cashBufferNote}</Text>
           </View>
         </View>
 
@@ -344,9 +352,9 @@ export default function ContributionsScreen() {
               >
                 <Text style={[styles.filterTabText, isActive && styles.filterTabTextActive]}>
                   {tab === 'all' && t.contributionsScreen.tabAll}
-                  {tab === 'paid' && `✓ ${t.contributionsScreen.tabPaid}`}
-                  {tab === 'partial' && `⏱️ ${t.contributionsScreen.tabPartial}`}
-                  {tab === 'overdue' && `⚠️ ${t.contributionsScreen.tabOverdue}`}
+                  {tab === 'paid' && t.contributionsScreen.tabPaid}
+                  {tab === 'partial' && t.contributionsScreen.tabPartial}
+                  {tab === 'overdue' && t.contributionsScreen.tabOverdue}
                 </Text>
               </Pressable>
             );
@@ -418,24 +426,38 @@ export default function ContributionsScreen() {
                         style={styles.recordPaymentBtn}
                         onPress={() => handleOpenRecordModal(item)}
                       >
-                        <Text style={styles.recordPaymentBtnText}>
-                          💳 {t.contributionsScreen.recordPaymentBtn}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <Image
+                            source={require('@/assets/images/Reglement.jpeg')}
+                            style={{ width: 14, height: 14, borderRadius: Radius.xs, marginRight: 4 }}
+                            resizeMode="contain"
+                          />
+                          <Text style={styles.recordPaymentBtnText}>
+                            {t.contributionsScreen.recordPaymentBtn}
+                          </Text>
+                        </View>
                       </Pressable>
 
                       <Pressable
                         style={styles.remindBtn}
                         onPress={() => handleSendReminder(item)}
                       >
-                        <Text style={styles.remindBtnText}>
-                          🔔 {t.contributionsScreen.remindBtn}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <Image
+                            source={require('@/assets/images/notification.jpg')}
+                            style={{ width: 14, height: 14, borderRadius: Radius.full, marginRight: 4 }}
+                            resizeMode="cover"
+                          />
+                          <Text style={styles.remindBtnText}>
+                            {t.contributionsScreen.remindBtn}
+                          </Text>
+                        </View>
                       </Pressable>
                     </>
                   ) : (
                     <View style={styles.settledRow}>
                       <Text style={styles.settledText}>
-                        ✓ {lang === 'fr' ? 'Quote-part réglée' : 'Quota fully satisfied'}
+                        {lang === 'fr' ? 'Quote-part réglée' : 'Quota fully satisfied'}
                       </Text>
                     </View>
                   )}
@@ -514,9 +536,9 @@ export default function ContributionsScreen() {
                         isSelected && styles.methodChoiceTextActive,
                       ]}
                     >
-                      {m === 'cash' && `💵 ${t.contributionsScreen.methodCash}`}
-                      {m === 'momo' && `📱 ${t.contributionsScreen.methodMomo}`}
-                      {m === 'bank' && `🏦 ${t.contributionsScreen.methodBank}`}
+                      {m === 'cash' && t.contributionsScreen.methodCash}
+                      {m === 'momo' && t.contributionsScreen.methodMomo}
+                      {m === 'bank' && t.contributionsScreen.methodBank}
                     </Text>
                   </Pressable>
                 );
@@ -583,16 +605,16 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   backBtn: {
-    width: 36,
-    height: 36,
+    paddingHorizontal: 10,
+    height: 32,
     borderRadius: Radius.full,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.SURFACE_LOW,
   },
-  backBtnIcon: {
-    fontSize: 20,
-    color: Colors.ON_SURFACE,
+  backBtnText: {
+    fontSize: 12,
+    color: Colors.PRIMARY,
     fontWeight: '700',
   },
   headerLogo: {

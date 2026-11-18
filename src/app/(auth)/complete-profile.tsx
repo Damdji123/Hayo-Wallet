@@ -77,7 +77,11 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
       ]}
       pointerEvents="none"
     >
-      <Text style={{ fontSize: 16, color: Colors.ON_SECONDARY_CONTAINER }}>✓</Text>
+      <Image
+        source={require('@/assets/images/padlock.jpeg')}
+        style={{ width: 16, height: 16, borderRadius: 8 }}
+        resizeMode="cover"
+      />
       <Text style={styles.toastText}>{message}</Text>
     </Animated.View>
   );
@@ -230,11 +234,7 @@ export default function CompleteProfileScreen() {
           accessibilityLabel={t.completeProfile.backAria}
           accessibilityRole="button"
         >
-          <Image
-            source={require('@/assets/images/icons/arrow-left.png')}
-            style={{ width: 18, height: 18 }}
-            resizeMode="contain"
-          />
+          <Text style={styles.backBtnText}>{t.common.back}</Text>
         </Pressable>
 
         {/* Logo and Brand with fully rounded logo */}
@@ -300,7 +300,11 @@ export default function CompleteProfileScreen() {
                   <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
                 ) : (
                   <View style={styles.avatarPlaceholder}>
-                    <Text style={{ fontSize: 38 }}>👤</Text>
+                    <Image
+                      source={require('@/assets/images/profile.jpeg')}
+                      style={styles.avatarPlaceholderImage}
+                      resizeMode="cover"
+                    />
                   </View>
                 )}
               </Pressable>
@@ -312,9 +316,9 @@ export default function CompleteProfileScreen() {
                 accessibilityRole="button"
               >
                 <Image
-                  source={require('@/assets/images/icons/camera.png')}
-                  style={{ width: 16, height: 16, tintColor: Colors.SURFACE_LOWEST }}
-                  resizeMode="contain"
+                  source={require('@/assets/images/profile.jpeg')}
+                  style={{ width: 18, height: 18, borderRadius: 9 }}
+                  resizeMode="cover"
                 />
               </Pressable>
             </View>
@@ -415,7 +419,7 @@ export default function CompleteProfileScreen() {
                         {item.name} ({item.code})
                       </Text>
                       {countryCode.code === item.code && (
-                        <Text style={{ color: Colors.PRIMARY, fontWeight: '700' }}>✓</Text>
+                        <Text style={{ color: Colors.PRIMARY, fontWeight: '700' }}>●</Text>
                       )}
                     </Pressable>
                   ))}
@@ -442,18 +446,14 @@ export default function CompleteProfileScreen() {
                   </View>
 
                   <View style={styles.currencyCheckBadge}>
-                    <Image
-                      source={require('@/assets/images/icons/check.png')}
-                      style={{ width: 10, height: 10 }}
-                      resizeMode="contain"
-                    />
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.PRIMARY }} />
                   </View>
                 </View>
 
                 <View style={styles.currencyDivider} />
 
                 <View style={styles.currencyBottomRow}>
-                  <Text style={styles.currencyNoteText}>ℹ️ {t.completeProfile.currencyNote}</Text>
+                  <Text style={styles.currencyNoteText}>{t.completeProfile.currencyNote}</Text>
                   <Pressable
                     onPress={() => setShowCurrencyPicker(v => !v)}
                     accessibilityLabel={t.completeProfile.changeBtn}
@@ -487,11 +487,7 @@ export default function CompleteProfileScreen() {
                         {cur.code} • {lang === 'fr' ? cur.nameFr : cur.nameEn}
                       </Text>
                       {selectedCurrency.code === cur.code && (
-                        <Image
-                          source={require('@/assets/images/icons/check.png')}
-                          style={{ width: 12, height: 12, tintColor: Colors.PRIMARY }}
-                          resizeMode="contain"
-                        />
+                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.PRIMARY }} />
                       )}
                     </Pressable>
                   ))}
@@ -502,9 +498,9 @@ export default function CompleteProfileScreen() {
             {/* Community Trust Score Card */}
             <View style={styles.trustCard}>
               <Image
-                source={require('@/assets/images/icons/shield-check.png')}
-                style={{ width: 22, height: 22, marginRight: Spacing.sm }}
-                resizeMode="contain"
+                source={require('@/assets/images/padlock.jpeg')}
+                style={{ width: 22, height: 22, borderRadius: 11, marginRight: Spacing.sm }}
+                resizeMode="cover"
               />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.trustTitle}>{t.completeProfile.trustTitle}</Text>
@@ -521,16 +517,9 @@ export default function CompleteProfileScreen() {
                 accessibilityLabel={t.completeProfile.saveBtn}
                 accessibilityRole="button"
               >
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <Text style={styles.saveBtnText}>
-                    {isSaving ? t.completeProfile.savingBtn : t.completeProfile.saveBtn}
-                  </Text>
-                  <Image
-                    source={require('@/assets/images/icons/arrow-right.png')}
-                    style={{ width: 16, height: 16, marginLeft: 8 }}
-                    resizeMode="contain"
-                  />
-                </View>
+                <Text style={styles.saveBtnText}>
+                  {isSaving ? t.completeProfile.savingBtn : t.completeProfile.saveBtn}
+                </Text>
               </Pressable>
 
               <Pressable
@@ -583,12 +572,17 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   backBtn: {
-    width: 44,
-    height: 44,
+    paddingHorizontal: 12,
+    height: 36,
     borderRadius: Radius.full,
     backgroundColor: Colors.SURFACE_CONTAINER + '80',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backBtnText: {
+    ...Typography.labelMd,
+    color: Colors.PRIMARY,
+    fontWeight: '700',
   },
   headerBrandRow: {
     flexDirection: 'row',
@@ -696,6 +690,11 @@ const styles = StyleSheet.create({
   avatarPlaceholder: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  avatarPlaceholderImage: {
+    width: 96,
+    height: 96,
+    borderRadius: Radius.full,
   },
   cameraBtn: {
     position: 'absolute',

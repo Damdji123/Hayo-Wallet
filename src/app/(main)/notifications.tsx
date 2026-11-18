@@ -177,11 +177,7 @@ export default function NotificationsScreen() {
             onPress={() => router.back()}
             accessibilityLabel={t.notificationsScreen.backAria}
           >
-            <Image
-              source={require('@/assets/images/icons/arrow-left.png')}
-              style={{ width: 16, height: 16 }}
-              resizeMode="contain"
-            />
+            <Text style={styles.backBtnText}>{t.common.back}</Text>
           </Pressable>
           <Image
             source={require('@/assets/images/Shared-Logo.jpeg')}
@@ -256,7 +252,7 @@ export default function NotificationsScreen() {
                 activeTab === 'approvals' && styles.segmentLabelActive,
               ]}
             >
-              ⚖️ {t.notificationsScreen.tabApprovals}
+              {t.notificationsScreen.tabApprovals}
             </Text>
           </Pressable>
 
@@ -270,7 +266,7 @@ export default function NotificationsScreen() {
                 activeTab === 'budgets' && styles.segmentLabelActive,
               ]}
             >
-              ⚠️ {t.notificationsScreen.tabBudgets}
+              {t.notificationsScreen.tabBudgets}
             </Text>
           </Pressable>
 
@@ -284,14 +280,14 @@ export default function NotificationsScreen() {
                 activeTab === 'settlements' && styles.segmentLabelActive,
               ]}
             >
-              💰 {t.notificationsScreen.tabSettlements}
+              {t.notificationsScreen.tabSettlements}
             </Text>
           </Pressable>
         </ScrollView>
 
         {unreadCount > 0 && (
           <Pressable style={styles.markReadBtn} onPress={handleMarkAllRead}>
-            <Text style={styles.markReadText}>✓ {t.notificationsScreen.markAllRead}</Text>
+            <Text style={styles.markReadText}>{t.notificationsScreen.markAllRead}</Text>
           </Pressable>
         )}
       </View>
@@ -304,7 +300,11 @@ export default function NotificationsScreen() {
       >
         {filteredNotifications.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Text style={{ fontSize: 44 }}>🎉</Text>
+            <Image
+              source={require('@/assets/images/Shared-Logo.jpeg')}
+              style={{ width: 44, height: 44, borderRadius: Radius.full, marginBottom: 8 }}
+              resizeMode="contain"
+            />
             <Text style={styles.emptyTitle}>{t.notificationsScreen.emptyTitle}</Text>
             <Text style={styles.emptySub}>{t.notificationsScreen.emptySub}</Text>
           </View>
@@ -337,12 +337,34 @@ export default function NotificationsScreen() {
                         item.type === 'invite' && { backgroundColor: '#E3F2FD' },
                       ]}
                     >
-                      <Text style={{ fontSize: 18 }}>
-                        {item.type === 'approval' && '⚖️'}
-                        {item.type === 'budget' && '⚠️'}
-                        {item.type === 'settlement' && '💰'}
-                        {item.type === 'invite' && '✉️'}
-                      </Text>
+                      {item.type === 'approval' && (
+                        <Image
+                          source={require('@/assets/images/Reglement.jpeg')}
+                          style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                          resizeMode="contain"
+                        />
+                      )}
+                      {item.type === 'budget' && (
+                        <Image
+                          source={require('@/assets/images/depense.png')}
+                          style={{ width: 20, height: 20 }}
+                          resizeMode="contain"
+                        />
+                      )}
+                      {item.type === 'settlement' && (
+                        <Image
+                          source={require('@/assets/images/salaire.jpeg')}
+                          style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                          resizeMode="contain"
+                        />
+                      )}
+                      {item.type === 'invite' && (
+                        <Image
+                          source={require('@/assets/images/invite.jpeg')}
+                          style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                          resizeMode="contain"
+                        />
+                      )}
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.cardTitle, isUnread && styles.cardTitleBold]}>
@@ -358,7 +380,7 @@ export default function NotificationsScreen() {
                     hitSlop={8}
                     accessibilityLabel={t.notificationsScreen.dismiss}
                   >
-                    <Text style={styles.dismissText}>✕</Text>
+                    <Text style={styles.dismissText}>Dismiss</Text>
                   </Pressable>
                 </View>
 
@@ -374,7 +396,7 @@ export default function NotificationsScreen() {
                         onPress={() => handleAction(item)}
                       >
                         <Text style={styles.primaryActionText}>
-                          {t.notificationsScreen.reviewExpense} →
+                          {t.notificationsScreen.reviewExpense}
                         </Text>
                       </Pressable>
                       <Pressable
@@ -382,7 +404,7 @@ export default function NotificationsScreen() {
                         onPress={() => handleQuickApprove(item.id)}
                       >
                         <Text style={styles.secondaryActionText}>
-                          ✓ {t.notificationsScreen.quickApprove}
+                          {t.notificationsScreen.quickApprove}
                         </Text>
                       </Pressable>
                     </>
@@ -394,7 +416,7 @@ export default function NotificationsScreen() {
                       onPress={() => handleAction(item)}
                     >
                       <Text style={styles.primaryActionText}>
-                        📊 {t.notificationsScreen.viewBudget} →
+                        {t.notificationsScreen.viewBudget}
                       </Text>
                     </Pressable>
                   )}
@@ -405,7 +427,7 @@ export default function NotificationsScreen() {
                       onPress={() => handleAction(item)}
                     >
                       <Text style={styles.primaryActionText}>
-                        💸 {t.notificationsScreen.settleNow} →
+                        {t.notificationsScreen.settleNow}
                       </Text>
                     </Pressable>
                   )}
@@ -416,7 +438,7 @@ export default function NotificationsScreen() {
                       onPress={() => handleAction(item)}
                     >
                       <Text style={styles.primaryActionText}>
-                        🤝 {t.notificationsScreen.acceptInvite}
+                        {t.notificationsScreen.acceptInvite}
                       </Text>
                     </Pressable>
                   )}
@@ -428,7 +450,14 @@ export default function NotificationsScreen() {
 
         {/* ── Notification Preferences Card (Section 27) ── */}
         <View style={[styles.preferencesCard, Shadows.sm]}>
-          <Text style={styles.prefsTitle}>🔔 {t.profile.approvals}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.xs }}>
+            <Image
+              source={require('@/assets/images/notification.jpg')}
+              style={{ width: 18, height: 18, borderRadius: Radius.full, marginRight: 6 }}
+              resizeMode="cover"
+            />
+            <Text style={styles.prefsTitle}>{t.profile.approvals}</Text>
+          </View>
           <Text style={styles.prefsSub}>
             {lang === 'fr'
               ? 'Configurez vos alertes push pour les finances partagées'
@@ -516,16 +545,16 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   backBtn: {
-    width: 36,
-    height: 36,
+    paddingHorizontal: 10,
+    height: 32,
     borderRadius: Radius.full,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.SURFACE_LOW,
   },
-  backBtnIcon: {
-    fontSize: 20,
-    color: Colors.ON_SURFACE,
+  backBtnText: {
+    fontSize: 12,
+    color: Colors.PRIMARY,
     fontWeight: '700',
   },
   headerLogo: {

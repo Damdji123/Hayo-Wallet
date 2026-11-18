@@ -113,7 +113,11 @@ export default function ProfileScreen() {
             onPress={() => router.push('/(main)/approvals' as any)}
             accessibilityLabel="Notifications"
           >
-            <Text style={{ fontSize: 18 }}>🔔</Text>
+            <Image
+              source={require('@/assets/images/notification.jpg')}
+              style={{ width: 20, height: 20, borderRadius: Radius.full }}
+              resizeMode="cover"
+            />
             <View style={styles.notifBadge} />
           </Pressable>
 
@@ -127,7 +131,11 @@ export default function ProfileScreen() {
       {/* ── Toast Notification Banner ── */}
       {toastVisible && (
         <View style={[styles.toastBanner, Shadows.lg]}>
-          <Text style={styles.toastIcon}>✓</Text>
+          <Image
+            source={require('@/assets/images/padlock.jpeg')}
+            style={{ width: 14, height: 14, borderRadius: 7 }}
+            resizeMode="cover"
+          />
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
@@ -160,7 +168,11 @@ export default function ProfileScreen() {
               onPress={handleEditPhoto}
               accessibilityLabel="Edit profile picture"
             >
-              <Text style={styles.cameraIcon}>📷</Text>
+              <Image
+                source={require('@/assets/images/profile.jpeg')}
+                style={{ width: 16, height: 16, borderRadius: 8 }}
+                resizeMode="cover"
+              />
             </Pressable>
           </View>
 
@@ -168,7 +180,11 @@ export default function ProfileScreen() {
           <View style={styles.identityRow}>
             <Text style={styles.heroName}>{userName}</Text>
             <View style={styles.verifiedBadge}>
-              <Text style={styles.verifiedIcon}>✓</Text>
+              <Image
+                source={require('@/assets/images/padlock.jpeg')}
+                style={{ width: 12, height: 12, borderRadius: 6 }}
+                resizeMode="cover"
+              />
             </View>
           </View>
 
@@ -179,7 +195,11 @@ export default function ProfileScreen() {
 
           {/* Group Role Pill */}
           <View style={styles.rolePill}>
-            <Text style={{ fontSize: 12 }}>👥</Text>
+            <Image
+              source={require('@/assets/images/group.jpeg')}
+              style={{ width: 12, height: 12, borderRadius: 2, marginRight: 4 }}
+              resizeMode="contain"
+            />
             <Text style={styles.rolePillText}>{t.profile.activeInGroups}</Text>
           </View>
 
@@ -223,7 +243,11 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                  <Text style={{ fontSize: 16 }}>🪪</Text>
+                  <Image
+                    source={require('@/assets/images/profile.jpeg')}
+                    style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                    resizeMode="cover"
+                  />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.personalInfo}</Text>
@@ -242,7 +266,11 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                  <Text style={{ fontSize: 16 }}>🌐</Text>
+                  <Image
+                    source={require('@/assets/images/Shared-Logo.jpeg')}
+                    style={{ width: 20, height: 20, borderRadius: 10 }}
+                    resizeMode="cover"
+                  />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <View style={styles.langItemTitleRow}>
@@ -269,7 +297,11 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SECONDARY_FIXED }]}>
-                  <Text style={{ fontSize: 16 }}>💰</Text>
+                  <Image
+                    source={require('@/assets/images/salaire.jpeg')}
+                    style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.defaultCurrency}</Text>
@@ -296,7 +328,11 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                  <Text style={{ fontSize: 16 }}>💼</Text>
+                  <Image
+                    source={require('@/assets/images/add revenu.jpeg')}
+                    style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.personalWallet}</Text>
@@ -316,7 +352,11 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.TERTIARY_FIXED }]}>
-                  <Text style={{ fontSize: 16 }}>🔁</Text>
+                  <Image
+                    source={require('@/assets/images/depense.png')}
+                    style={{ width: 20, height: 20 }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.recurringBills}</Text>
@@ -343,7 +383,11 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                  <Text style={{ fontSize: 16 }}>✅</Text>
+                  <Image
+                    source={require('@/assets/images/Reglement.jpeg')}
+                    style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.approvals}</Text>
@@ -359,7 +403,11 @@ export default function ProfileScreen() {
             <View style={styles.menuItem}>
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SECONDARY_CONTAINER }]}>
-                  <Text style={{ fontSize: 16 }}>🔄</Text>
+                  <Image
+                    source={require('@/assets/images/cloud.jpeg')}
+                    style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <View style={styles.langItemTitleRow}>
@@ -371,7 +419,7 @@ export default function ProfileScreen() {
                   <Text style={styles.menuItemDesc}>{t.profile.offlineModeSub}</Text>
                 </View>
               </View>
-              <Text style={{ fontSize: 16, color: Colors.SECONDARY }}>✓</Text>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.SECONDARY }} />
             </View>
           </View>
         </View>
@@ -391,14 +439,17 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                  <Text style={{ fontSize: 16 }}>❓</Text>
+                  <Image
+                    source={require('@/assets/images/Shared-Logo.jpeg')}
+                    style={{ width: 20, height: 20, borderRadius: 10 }}
+                    resizeMode="cover"
+                  />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.helpSupport}</Text>
                   <Text style={styles.menuItemDesc}>{t.profile.helpSupportSub}</Text>
                 </View>
               </View>
-              <Text style={styles.chevron}>›</Text>
             </Pressable>
 
             <View style={styles.menuDivider} />
@@ -410,7 +461,11 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                  <Text style={{ fontSize: 16 }}>🛡️</Text>
+                  <Image
+                    source={require('@/assets/images/padlock.jpeg')}
+                    style={{ width: 20, height: 20, borderRadius: 10 }}
+                    resizeMode="cover"
+                  />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.privacyData}</Text>
@@ -429,7 +484,11 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                  <Text style={{ fontSize: 16 }}>ℹ️</Text>
+                  <Image
+                    source={require('@/assets/images/Shared-Logo.jpeg')}
+                    style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.aboutApp}</Text>
@@ -452,10 +511,7 @@ export default function ProfileScreen() {
             {loggingOut ? (
               <ActivityIndicator color={Colors.ON_ERROR_CONTAINER} size="small" />
             ) : (
-              <>
-                <Text style={{ fontSize: 16 }}>🚪</Text>
-                <Text style={styles.logoutBtnText}>{t.profile.logout}</Text>
-              </>
+              <Text style={styles.logoutBtnText}>{t.profile.logout}</Text>
             )}
           </Pressable>
 

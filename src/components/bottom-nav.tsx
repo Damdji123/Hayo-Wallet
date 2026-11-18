@@ -42,7 +42,7 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
       ]}
       accessibilityRole="tablist"
     >
-      {/* ── Tab 1: Home ── */}
+      {/* ── Tab 1: Home (house.jpeg) ── */}
       <Pressable
         style={styles.tabBtn}
         onPress={() => navigateTo('/(main)/dashboard')}
@@ -51,12 +51,12 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         accessibilityState={{ selected: activeTab === 'home' }}
       >
         <Image
-          source={require('@/assets/images/icons/tab-home.png')}
+          source={require('@/assets/images/house.jpeg')}
           style={[
             styles.tabIcon,
-            { tintColor: activeTab === 'home' ? Colors.PRIMARY : Colors.OUTLINE },
+            activeTab === 'home' && styles.tabIconActive,
           ]}
-          resizeMode="contain"
+          resizeMode="cover"
         />
         <Text
           style={[
@@ -68,7 +68,7 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         </Text>
       </Pressable>
 
-      {/* ── Tab 2: Groups ── */}
+      {/* ── Tab 2: Groups (group.jpeg) ── */}
       <Pressable
         style={styles.tabBtn}
         onPress={() => navigateTo('/(main)/groups')}
@@ -77,12 +77,12 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         accessibilityState={{ selected: activeTab === 'groups' }}
       >
         <Image
-          source={require('@/assets/images/icons/tab-groups.png')}
+          source={require('@/assets/images/group.jpeg')}
           style={[
             styles.tabIcon,
-            { tintColor: activeTab === 'groups' ? Colors.PRIMARY : Colors.OUTLINE },
+            activeTab === 'groups' && styles.tabIconActive,
           ]}
-          resizeMode="contain"
+          resizeMode="cover"
         />
         <Text
           style={[
@@ -94,23 +94,23 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         </Text>
       </Pressable>
 
-      {/* ── Center FAB (+) ── */}
+      {/* ── Center FAB (depense.png) ── */}
       <View style={styles.fabWrap}>
         <Pressable
           style={[styles.fabBtn, Shadows.md]}
           onPress={() => navigateTo('/(main)/add-expense')}
           accessibilityRole="button"
-          accessibilityLabel="Add new expense or transaction"
+          accessibilityLabel="Add new expense"
         >
           <Image
-            source={require('@/assets/images/icons/tab-plus.png')}
+            source={require('@/assets/images/depense.png')}
             style={styles.fabIcon}
-            resizeMode="contain"
+            resizeMode="cover"
           />
         </Pressable>
       </View>
 
-      {/* ── Tab 4: Activity ── */}
+      {/* ── Tab 4: Activity (Reglement.jpeg) ── */}
       <Pressable
         style={styles.tabBtn}
         onPress={() => navigateTo('/(main)/activity')}
@@ -119,12 +119,12 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         accessibilityState={{ selected: activeTab === 'activity' }}
       >
         <Image
-          source={require('@/assets/images/icons/tab-activity.png')}
+          source={require('@/assets/images/Reglement.jpeg')}
           style={[
             styles.tabIcon,
-            { tintColor: activeTab === 'activity' ? Colors.PRIMARY : Colors.OUTLINE },
+            activeTab === 'activity' && styles.tabIconActive,
           ]}
-          resizeMode="contain"
+          resizeMode="cover"
         />
         <Text
           style={[
@@ -136,7 +136,7 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         </Text>
       </Pressable>
 
-      {/* ── Tab 5: Profile ── */}
+      {/* ── Tab 5: Profile (profile.jpeg) ── */}
       <Pressable
         style={styles.tabBtn}
         onPress={() => navigateTo('/(main)/profile')}
@@ -145,12 +145,12 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         accessibilityState={{ selected: activeTab === 'profile' }}
       >
         <Image
-          source={require('@/assets/images/icons/tab-profile.png')}
+          source={require('@/assets/images/profile.jpeg')}
           style={[
             styles.tabIcon,
-            { tintColor: activeTab === 'profile' ? Colors.PRIMARY : Colors.OUTLINE },
+            activeTab === 'profile' && styles.tabIconActive,
           ]}
-          resizeMode="contain"
+          resizeMode="cover"
         />
         <Text
           style={[
@@ -188,8 +188,13 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   tabIcon: {
-    width: 22,
-    height: 22,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+  },
+  tabIconActive: {
+    borderWidth: 2,
+    borderColor: Colors.PRIMARY,
   },
   tabLabel: {
     ...Typography.labelSm,
@@ -216,9 +221,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 3,
     borderColor: Colors.SURFACE_LOWEST,
+    overflow: 'hidden',
   },
   fabIcon: {
-    width: 24,
-    height: 24,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
   },
 });

@@ -70,11 +70,7 @@ export default function ExpenseDetailsScreen() {
           onPress={() => router.back()}
           accessibilityLabel={t.expenseDetails.backAria}
         >
-          <Image
-            source={require('@/assets/images/icons/arrow-left.png')}
-            style={{ width: 16, height: 16 }}
-            resizeMode="contain"
-          />
+          <Text style={styles.backBtnText}>{t.common.back}</Text>
         </Pressable>
 
         <View style={styles.headerTitleRow}>
@@ -111,7 +107,11 @@ export default function ExpenseDetailsScreen() {
               <Image source={{ uri: user.imageUrl }} style={styles.avatarImg} />
             ) : (
               <View style={styles.avatarFallback}>
-                <Text style={{ fontSize: 14 }}>👤</Text>
+                <Image
+                  source={require('@/assets/images/profile.jpeg')}
+                  style={{ width: 32, height: 32, borderRadius: Radius.full }}
+                  resizeMode="cover"
+                />
               </View>
             )}
           </Pressable>
@@ -128,7 +128,11 @@ export default function ExpenseDetailsScreen() {
         <View style={[styles.statusBanner, Shadows.sm]}>
           <View style={styles.statusBannerHeader}>
             <View style={styles.statusIconWrap}>
-              <Text style={{ fontSize: 16 }}>💬</Text>
+              <Image
+                source={require('@/assets/images/notification.jpg')}
+                style={{ width: 18, height: 18, borderRadius: Radius.full }}
+                resizeMode="cover"
+              />
             </View>
             <Text style={styles.statusBannerTitle}>{t.expenseDetails.actionRequired}</Text>
             <View style={styles.pendingBadge}>
@@ -143,7 +147,11 @@ export default function ExpenseDetailsScreen() {
         {/* ── Expense Hero Card ── */}
         <View style={[styles.expenseHeroCard, Shadows.sm]}>
           <View style={styles.groupPill}>
-            <Text style={{ fontSize: 12 }}>👥</Text>
+            <Image
+              source={require('@/assets/images/group.jpeg')}
+              style={{ width: 14, height: 14, borderRadius: Radius.xs, marginRight: 4 }}
+              resizeMode="contain"
+            />
             <Text style={styles.groupPillText}>Family • Famille</Text>
           </View>
 
@@ -161,7 +169,11 @@ export default function ExpenseDetailsScreen() {
           </View>
 
           <View style={styles.dateRow}>
-            <Text style={{ fontSize: 13 }}>🕒</Text>
+            <Image
+              source={require('@/assets/images/depense.png')}
+              style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
+              resizeMode="cover"
+            />
             <Text style={styles.dateText}>Wednesday, May 20, 2025 • 11:30 AM (UTC+3)</Text>
           </View>
         </View>
@@ -170,7 +182,11 @@ export default function ExpenseDetailsScreen() {
         <View style={[styles.categoryCard, Shadows.sm]}>
           <View style={styles.categoryLeft}>
             <View style={styles.categoryIconCircle}>
-              <Text style={{ fontSize: 20 }}>🛒</Text>
+              <Image
+                source={require('@/assets/images/cart.jpeg')}
+                style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                resizeMode="contain"
+              />
             </View>
             <View>
               <Text style={styles.cardSectionLabel}>CATEGORY / CATÉGORIE</Text>
@@ -185,7 +201,11 @@ export default function ExpenseDetailsScreen() {
         {/* ── Merchant & Notes Card ── */}
         <View style={[styles.notesCard, Shadows.sm]}>
           <View style={styles.notesHeader}>
-            <Text style={{ fontSize: 14 }}>📄</Text>
+            <Image
+              source={require('@/assets/images/depense.png')}
+              style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
+              resizeMode="cover"
+            />
             <Text style={styles.cardSectionLabel}>{t.expenseDetails.merchantNote}</Text>
           </View>
           <Text style={styles.notesText}>
@@ -202,7 +222,11 @@ export default function ExpenseDetailsScreen() {
                 {t.expenseDetails.splitSub} / {formatAmount(20000)}
               </Text>
             </View>
-            <Text style={{ fontSize: 20 }}>📊</Text>
+            <Image
+              source={require('@/assets/images/Reglement.jpeg')}
+              style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+              resizeMode="contain"
+            />
           </View>
 
           {/* Member 1: Jane Doe (Payer) */}
@@ -223,7 +247,7 @@ export default function ExpenseDetailsScreen() {
             </View>
             <View style={styles.splitMemberRight}>
               <Text style={styles.memberAmount}>{formatAmount(80000)}</Text>
-              <Text style={styles.paidCheckText}>✓ {t.expenseDetails.paid}</Text>
+              <Text style={styles.paidCheckText}>{t.expenseDetails.paid}</Text>
             </View>
           </View>
 
@@ -248,7 +272,7 @@ export default function ExpenseDetailsScreen() {
             <View style={styles.splitMemberRight}>
               <Text style={[styles.memberAmount, { color: Colors.PRIMARY }]}>{formatAmount(20000)}</Text>
               <Text style={styles.needsReviewText}>
-                {isApproved ? '✓ Approved' : isRejected ? '✕ Rejected' : `⏱ ${t.expenseDetails.needsReview}`}
+                {isApproved ? 'Approved' : isRejected ? 'Rejected' : t.expenseDetails.needsReview}
               </Text>
             </View>
           </View>
@@ -268,7 +292,7 @@ export default function ExpenseDetailsScreen() {
             </View>
             <View style={styles.splitMemberRight}>
               <Text style={styles.memberAmount}>{formatAmount(20000)}</Text>
-              <Text style={styles.approvedCheckText}>✓ {t.expenseDetails.approved}</Text>
+              <Text style={styles.approvedCheckText}>{t.expenseDetails.approved}</Text>
             </View>
           </View>
 
@@ -287,7 +311,7 @@ export default function ExpenseDetailsScreen() {
             </View>
             <View style={styles.splitMemberRight}>
               <Text style={styles.memberAmount}>{formatAmount(20000)}</Text>
-              <Text style={styles.pendingText}>⏱ {t.expenseDetails.pending}</Text>
+              <Text style={styles.pendingText}>{t.expenseDetails.pending}</Text>
             </View>
           </View>
         </View>
@@ -306,7 +330,11 @@ export default function ExpenseDetailsScreen() {
 
           <View style={styles.receiptProofBody}>
             <View style={styles.receiptThumbSmall}>
-              <Text style={{ fontSize: 22 }}>🧾</Text>
+              <Image
+                source={require('@/assets/images/depense.png')}
+                style={{ width: 24, height: 24 }}
+                resizeMode="contain"
+              />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={styles.receiptFileName}>Receipt_0520.jpg</Text>
@@ -319,7 +347,14 @@ export default function ExpenseDetailsScreen() {
               onPress={() => setReceiptModalVisible(true)}
               accessibilityLabel={t.expenseDetails.viewBtn}
             >
-              <Text style={styles.viewProofBtnText}>👁️ {t.expenseDetails.viewBtn}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Image
+                  source={require('@/assets/images/yeux.jpeg')}
+                  style={{ width: 14, height: 14, marginRight: 4 }}
+                  resizeMode="contain"
+                />
+                <Text style={styles.viewProofBtnText}>{t.expenseDetails.viewBtn}</Text>
+              </View>
             </Pressable>
           </View>
         </View>
@@ -327,7 +362,11 @@ export default function ExpenseDetailsScreen() {
         {/* ── Audit Trail & Idempotency ── */}
         <View style={styles.auditCard}>
           <View style={styles.auditHeader}>
-            <Text style={{ fontSize: 14 }}>☁️</Text>
+            <Image
+              source={require('@/assets/images/cloud.jpeg')}
+              style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 6 }}
+              resizeMode="contain"
+            />
             <Text style={styles.auditTitle}>{t.expenseDetails.auditTrail}</Text>
           </View>
 
@@ -355,7 +394,7 @@ export default function ExpenseDetailsScreen() {
           onPress={handleReject}
           accessibilityLabel={t.expenseDetails.rejectBtn}
         >
-          <Text style={styles.rejectBtnText}>✕ {t.expenseDetails.rejectBtn}</Text>
+          <Text style={styles.rejectBtnText}>{t.expenseDetails.rejectBtn}</Text>
         </Pressable>
 
         <Pressable
@@ -364,7 +403,7 @@ export default function ExpenseDetailsScreen() {
           accessibilityLabel={t.expenseDetails.approveBtn}
         >
           <Text style={styles.approveBtnText}>
-            ✓ {t.expenseDetails.approveBtn} {formatAmount(20000)}
+            {t.expenseDetails.approveBtn} {formatAmount(20000)}
           </Text>
         </Pressable>
       </View>
@@ -381,12 +420,16 @@ export default function ExpenseDetailsScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Receipt_0520.jpg</Text>
               <Pressable onPress={() => setReceiptModalVisible(false)}>
-                <Text style={{ fontSize: 18, color: Colors.ON_SURFACE }}>✕</Text>
+                <Text style={{ fontSize: 13, color: Colors.PRIMARY, fontWeight: '700' }}>Close</Text>
               </Pressable>
             </View>
 
             <View style={styles.receiptMockView}>
-              <Text style={{ fontSize: 48 }}>🧾</Text>
+              <Image
+                source={require('@/assets/images/depense.png')}
+                style={{ width: 48, height: 48, marginBottom: 8 }}
+                resizeMode="contain"
+              />
               <Text style={styles.mockReceiptTitle}>CARREFOUR METRO</Text>
               <Text style={styles.mockReceiptTotal}>TOTAL: {formatAmount(80000)}</Text>
               <Text style={styles.mockReceiptDate}>20/05/2025 • 11:30</Text>
@@ -425,12 +468,17 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.SURFACE_HIGH,
   },
   backBtn: {
-    width: 36,
-    height: 36,
+    paddingHorizontal: 10,
+    height: 32,
     borderRadius: Radius.full,
     backgroundColor: Colors.SURFACE_LOW,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backBtnText: {
+    fontSize: 12,
+    color: Colors.PRIMARY,
+    fontWeight: '700',
   },
   headerTitleRow: {
     flexDirection: 'row',

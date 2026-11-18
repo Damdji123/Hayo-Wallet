@@ -84,11 +84,7 @@ function LangCard({ flag, name, pill, pillBg, sub, footer, selected, onSelect, a
           {/* Check indicator */}
           <View style={[styles.checkCircle, { backgroundColor: selected ? Colors.PRIMARY : Colors.SURFACE_CONTAINER }]}>
             {selected && (
-              <Image
-                source={require('@/assets/images/icons/check.png')}
-                style={{ width: 12, height: 12 }}
-                resizeMode="contain"
-              />
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.ON_PRIMARY }} />
             )}
           </View>
         </View>
@@ -143,16 +139,9 @@ export default function LanguageScreen() {
         <View style={styles.langIconWrap}>
           <View style={styles.langIconCircle}>
             <Image
-              source={require('@/assets/images/icons/globe.png')}
-              style={{ width: 36, height: 36 }}
-              resizeMode="contain"
-            />
-          </View>
-          <View style={styles.langIconBadge}>
-            <Image
-              source={require('@/assets/images/icons/refresh.png')}
-              style={{ width: 14, height: 14 }}
-              resizeMode="contain"
+              source={require('@/assets/images/Shared-Logo.jpeg')}
+              style={{ width: 44, height: 44, borderRadius: 22 }}
+              resizeMode="cover"
             />
           </View>
         </View>
@@ -198,24 +187,25 @@ export default function LanguageScreen() {
       {/*  Device auto-detect banner */}
       <View style={[styles.detectBanner, Shadows.sm]}>
         <View style={styles.detectIconWrap}>
-          <Text style={{ fontSize: 16 }}>📱</Text>
+          <Image
+            source={require('@/assets/images/Shared-Logo.jpeg')}
+            style={{ width: 20, height: 20, borderRadius: 10 }}
+            resizeMode="cover"
+          />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.detectLabel}>{t.language.deviceDetected}</Text>
           <Text style={styles.detectValue}>{t.language.deviceValue}</Text>
         </View>
-        <Pressable accessibilityLabel="Auto-detect language">
-          <Text style={{ fontSize: 18, color: Colors.PRIMARY }}>✨</Text>
-        </Pressable>
       </View>
 
-      {/*  Feature chips  */}
+      {/* Feature chips */}
       <View style={styles.chipsGrid}>
         <View style={[styles.chip, Shadows.sm]}>
           <Image
-            source={require('@/assets/images/icons/offline.png')}
-            style={{ width: 22, height: 22, marginRight: 8 }}
-            resizeMode="contain"
+            source={require('@/assets/images/cloud.jpeg')}
+            style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8 }}
+            resizeMode="cover"
           />
           <View>
             <Text style={[styles.chipTitle, { color: Colors.SECONDARY }]}>{t.language.offlineReady}</Text>
@@ -224,9 +214,9 @@ export default function LanguageScreen() {
         </View>
         <View style={[styles.chip, Shadows.sm]}>
           <Image
-            source={require('@/assets/images/icons/shield-check.png')}
-            style={{ width: 22, height: 22, marginRight: 8 }}
-            resizeMode="contain"
+            source={require('@/assets/images/padlock.jpeg')}
+            style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8 }}
+            resizeMode="cover"
           />
           <View>
             <Text style={[styles.chipTitle, { color: Colors.PRIMARY }]}>{t.language.multiCurrency}</Text>
@@ -245,16 +235,9 @@ export default function LanguageScreen() {
             onPress={handleContinue}
             accessibilityLabel={t.language.continueBtn}
           >
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={styles.ctaButtonText}>
-                {t.language.continueBtn}
-              </Text>
-              <Image
-                source={require('@/assets/images/icons/arrow-right.png')}
-                style={{ width: 16, height: 16, marginLeft: 8 }}
-                resizeMode="contain"
-              />
-            </View>
+            <Text style={styles.ctaButtonText}>
+              {t.language.continueBtn}
+            </Text>
           </Pressable>
         </Animated.View>
 

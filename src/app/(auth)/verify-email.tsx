@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Image,
   KeyboardAvoidingView,
@@ -46,7 +47,11 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
       ]}
       pointerEvents="none"
     >
-      <Text style={{ fontSize: 16, color: Colors.ON_SECONDARY_CONTAINER }}>✓</Text>
+      <Image
+        source={require('@/assets/images/padlock.jpeg')}
+        style={{ width: 16, height: 16, borderRadius: 8 }}
+        resizeMode="cover"
+      />
       <Text style={styles.toastText}>{message}</Text>
     </Animated.View>
   );
@@ -235,11 +240,7 @@ export default function VerifyEmailScreen() {
           accessibilityLabel={t.common.back}
           accessibilityRole="button"
         >
-          <Image
-            source={require('@/assets/images/icons/arrow-left.png')}
-            style={{ width: 18, height: 18 }}
-            resizeMode="contain"
-          />
+          <Text style={styles.backBtnText}>{t.common.back}</Text>
         </Pressable>
 
         <View style={styles.headerBrandRow}>
@@ -285,17 +286,13 @@ export default function VerifyEmailScreen() {
             <View style={styles.heroIconContainer}>
               <View style={styles.heroIconInner}>
                 <Image
-                  source={require('@/assets/images/icons/mail.png')}
-                  style={{ width: 44, height: 44 }}
-                  resizeMode="contain"
+                  source={require('@/assets/images/key.jpeg')}
+                  style={{ width: 44, height: 44, borderRadius: 22 }}
+                  resizeMode="cover"
                 />
               </View>
               <View style={styles.badgeIndicator}>
-                <Image
-                  source={require('@/assets/images/icons/check.png')}
-                  style={{ width: 10, height: 10 }}
-                  resizeMode="contain"
-                />
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.SECONDARY }} />
               </View>
             </View>
 
@@ -312,7 +309,7 @@ export default function VerifyEmailScreen() {
                 accessibilityLabel="Edit email address"
                 style={styles.editEmailBtn}
               >
-                <Text style={styles.editEmailBtnText}>✏️</Text>
+                <Text style={{ color: Colors.PRIMARY, fontSize: 12, fontWeight: '700' }}>Edit</Text>
               </Pressable>
             </View>
           </View>
@@ -375,9 +372,9 @@ export default function VerifyEmailScreen() {
             {/* Helper Security Hint */}
             <View style={styles.hintRow}>
               <Image
-                source={require('@/assets/images/icons/shield-check.png')}
-                style={{ width: 14, height: 14, marginRight: 6 }}
-                resizeMode="contain"
+                source={require('@/assets/images/padlock.jpeg')}
+                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
+                resizeMode="cover"
               />
               <Text style={styles.hintText}>{t.verifyEmail.securityHint}</Text>
             </View>
@@ -398,18 +395,9 @@ export default function VerifyEmailScreen() {
                 ]}
               >
                 {isSubmitting ? (
-                  <Animated.Text style={[styles.verifyBtnText, { transform: [{ rotate: spinInterpolate }] }]}>
-                    ⏳
-                  </Animated.Text>
+                  <ActivityIndicator size="small" color={Colors.ON_PRIMARY} />
                 ) : (
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Text style={styles.verifyBtnText}>{t.verifyEmail.verifyBtn}</Text>
-                    <Image
-                      source={require('@/assets/images/icons/arrow-right.png')}
-                      style={{ width: 16, height: 16, marginLeft: 8 }}
-                      resizeMode="contain"
-                    />
-                  </View>
+                  <Text style={styles.verifyBtnText}>{t.verifyEmail.verifyBtn}</Text>
                 )}
               </Animated.View>
             </Pressable>
@@ -443,9 +431,9 @@ export default function VerifyEmailScreen() {
           <View style={styles.trustFooter}>
             <View style={styles.trustBadge}>
               <Image
-                source={require('@/assets/images/icons/shield-check.png')}
-                style={{ width: 14, height: 14, marginRight: 6 }}
-                resizeMode="contain"
+                source={require('@/assets/images/padlock.jpeg')}
+                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
+                resizeMode="cover"
               />
               <Text style={styles.trustBadgeText}>
                 {t.common.securedBy} <Text style={{ fontWeight: '700' }}>256-bit SSL / TLS</Text>
@@ -486,12 +474,17 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   backBtn: {
-    width: 44,
-    height: 44,
+    paddingHorizontal: 12,
+    height: 36,
     borderRadius: Radius.full,
     backgroundColor: Colors.SURFACE_CONTAINER + '80',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backBtnText: {
+    ...Typography.labelMd,
+    color: Colors.PRIMARY,
+    fontWeight: '700',
   },
   headerBrandRow: {
     flexDirection: 'row',

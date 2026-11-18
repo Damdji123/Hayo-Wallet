@@ -29,7 +29,8 @@ interface ApprovalItem {
   groupName: string;
   groupType: 'Family' | 'Vacation Trip' | 'Friends';
   category: string;
-  categoryIcon: string;
+  categoryImage?: any;
+  categoryIcon?: string;
   note: string;
   splitInfo: string;
   totalAmountUgx: number;
@@ -52,7 +53,7 @@ const INITIAL_APPROVALS: ApprovalItem[] = [
     groupName: 'Family',
     groupType: 'Family',
     category: 'Food & Groceries',
-    categoryIcon: '🛒',
+    categoryImage: require('@/assets/images/cart.jpeg'),
     note: 'Supermarket shopping - weekly staples',
     splitInfo: '4-way split',
     totalAmountUgx: 80000,
@@ -73,7 +74,7 @@ const INITIAL_APPROVALS: ApprovalItem[] = [
     groupName: 'Vacation Trip',
     groupType: 'Vacation Trip',
     category: 'Transport & Fuel',
-    categoryIcon: '🚗',
+    categoryImage: require('@/assets/images/transport.jpeg'),
     note: 'Fuel for Mombasa highway road trip',
     splitInfo: '6-way split',
     totalAmountUgx: 60000,
@@ -92,7 +93,7 @@ const INITIAL_APPROVALS: ApprovalItem[] = [
     groupName: 'Family',
     groupType: 'Family',
     category: 'Utilities / Électricité',
-    categoryIcon: '⚡',
+    categoryImage: require('@/assets/images/depense.png'),
     note: 'Prepaid electricity token refill',
     splitInfo: '4-way split',
     totalAmountUgx: 45000,
@@ -109,7 +110,7 @@ const HISTORY_ITEMS = [
     time: 'May 16, 2025',
     groupName: 'Family',
     category: 'Internet / Wi-Fi',
-    categoryIcon: '📶',
+    categoryImage: require('@/assets/images/cloud.jpeg'),
     totalAmountUgx: 55000,
     userShareUgx: 13750,
     status: 'approved',
@@ -120,7 +121,7 @@ const HISTORY_ITEMS = [
     time: 'May 14, 2025',
     groupName: 'Vacation Trip',
     category: 'Beach Resort Hotel',
-    categoryIcon: '🏖️',
+    categoryImage: require('@/assets/images/trip.jpeg'),
     totalAmountUgx: 320000,
     userShareUgx: 53333,
     status: 'approved',
@@ -131,7 +132,7 @@ const HISTORY_ITEMS = [
     time: 'May 10, 2025',
     groupName: 'Family',
     category: 'Water Utility Bill',
-    categoryIcon: '💧',
+    categoryImage: require('@/assets/images/house.jpeg'),
     totalAmountUgx: 30000,
     userShareUgx: 7500,
     status: 'approved',
@@ -294,9 +295,7 @@ export default function ApprovalsScreen() {
             Shadows.lg,
           ]}
         >
-          <Text style={styles.toastIcon}>
-            {toastType === 'error' ? '✕' : '✓'}
-          </Text>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: toastType === 'error' ? Colors.ERROR : Colors.SECONDARY, marginRight: 6 }} />
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
@@ -453,7 +452,11 @@ export default function ApprovalsScreen() {
               <View style={[styles.tallyCard, Shadows.sm]}>
                 <View style={styles.tallyLeft}>
                   <View style={styles.tallyIconCircle}>
-                    <Text style={{ fontSize: 20 }}>🏛️</Text>
+                    <Image
+                      source={require('@/assets/images/Reglement.jpeg')}
+                      style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                      resizeMode="contain"
+                    />
                   </View>
                   <View>
                     <Text style={styles.tallyLabel}>
@@ -509,7 +512,11 @@ export default function ApprovalsScreen() {
                               <Text style={styles.userHandle}>{item.handle}</Text>
                             </View>
                             <View style={styles.timeRow}>
-                              <Text style={styles.timeIcon}>🕒</Text>
+                              <Image
+                                source={require('@/assets/images/depense.png')}
+                                style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
+                                resizeMode="cover"
+                              />
                               <Text style={styles.timeText}>{item.time}</Text>
                             </View>
                           </View>
@@ -517,7 +524,11 @@ export default function ApprovalsScreen() {
 
                         <View style={styles.groupBadgeCol}>
                           <View style={styles.groupBadge}>
-                            <Text style={styles.groupBadgeIcon}>👥</Text>
+                            <Image
+                              source={require('@/assets/images/group.jpeg')}
+                              style={{ width: 14, height: 14, borderRadius: Radius.xs, marginRight: 4 }}
+                              resizeMode="contain"
+                            />
                             <Text style={styles.groupBadgeText}>{item.groupName}</Text>
                           </View>
                           <Text style={styles.pendingReviewTag}>
@@ -530,7 +541,15 @@ export default function ApprovalsScreen() {
                       <View style={styles.cardBody}>
                         <View style={styles.categoryLeft}>
                           <View style={styles.categoryIconCircle}>
-                            <Text style={{ fontSize: 18 }}>{item.categoryIcon}</Text>
+                            {item.categoryImage ? (
+                              <Image
+                                source={item.categoryImage}
+                                style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                                resizeMode="contain"
+                              />
+                            ) : item.categoryIcon ? (
+                              <Text style={{ fontSize: 18 }}>{item.categoryIcon}</Text>
+                            ) : null}
                           </View>
                           <View style={styles.categoryTextCol}>
                             <Text style={styles.categoryTitle}>{item.category}</Text>
@@ -556,7 +575,11 @@ export default function ApprovalsScreen() {
                       {item.hasReceipt && (
                         <View style={styles.receiptWidget}>
                           <View style={styles.receiptLeft}>
-                            <Text style={{ fontSize: 16 }}>🧾</Text>
+                            <Image
+                              source={require('@/assets/images/depense.png')}
+                              style={{ width: 16, height: 16, marginRight: 6 }}
+                              resizeMode="contain"
+                            />
                             <Text style={styles.receiptFileName}>
                               {item.receiptFileName}
                             </Text>
@@ -575,7 +598,6 @@ export default function ApprovalsScreen() {
                             <Text style={styles.viewReceiptText}>
                               {t.approvals.viewReceipt}
                             </Text>
-                            <Text style={styles.viewReceiptIcon}>↗</Text>
                           </Pressable>
                         </View>
                       )}
@@ -586,7 +608,11 @@ export default function ApprovalsScreen() {
                           style={styles.viewDetailLink}
                           onPress={() => router.push('/(main)/expense-details' as any)}
                         >
-                          <Text style={{ fontSize: 14 }}>ℹ️</Text>
+                          <Image
+                            source={require('@/assets/images/Reglement.jpeg')}
+                            style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
+                            resizeMode="cover"
+                          />
                           <Text style={styles.viewDetailLinkText}>
                             {lang === 'en' ? 'View Details / Détails' : 'Détails de la Dépense'}
                           </Text>
@@ -600,7 +626,6 @@ export default function ApprovalsScreen() {
                           onPress={() => handleReject(item.id, item.creatorName, formattedTotal)}
                           accessibilityLabel={`${t.approvals.reject} expense`}
                         >
-                          <Text style={styles.rejectBtnIcon}>✕</Text>
                           <Text style={styles.rejectBtnText}>{t.approvals.reject}</Text>
                           <Text style={styles.bilingualSub}>
                             {lang === 'en' ? '/ Rejeter' : '/ Reject'}
@@ -612,7 +637,6 @@ export default function ApprovalsScreen() {
                           onPress={() => handleApprove(item.id, item.creatorName, formattedTotal)}
                           accessibilityLabel={`${t.approvals.approve} expense`}
                         >
-                          <Text style={styles.approveBtnIcon}>✓</Text>
                           <Text style={styles.approveBtnText}>{t.approvals.approve}</Text>
                           <Text style={styles.bilingualSubLight}>
                             {lang === 'en' ? '/ Valider' : '/ Approve'}
@@ -627,7 +651,11 @@ export default function ApprovalsScreen() {
               /* ── Dynamic Empty State ── */
               <View style={[styles.emptyStateCard, Shadows.sm]}>
                 <View style={styles.emptyIconCircle}>
-                  <Text style={{ fontSize: 32 }}>🎉</Text>
+                  <Image
+                    source={require('@/assets/images/Shared-Logo.jpeg')}
+                    style={{ width: 36, height: 36, borderRadius: Radius.full }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <Text style={styles.emptyTitle}>
                   {lang === 'en' ? 'All caught up!' : 'Tout est à jour !'}
@@ -651,7 +679,11 @@ export default function ApprovalsScreen() {
               <View style={[styles.batchDock, Shadows.sm]}>
                 <View style={styles.batchDockLeft}>
                   <View style={styles.batchDockIconCircle}>
-                    <Text style={styles.batchDockIcon}>✓✓</Text>
+                    <Image
+                      source={require('@/assets/images/Reglement.jpeg')}
+                      style={{ width: 22, height: 22, borderRadius: 11 }}
+                      resizeMode="cover"
+                    />
                   </View>
                   <View>
                     <Text style={styles.batchDockTitle}>
@@ -669,7 +701,6 @@ export default function ApprovalsScreen() {
                   accessibilityLabel="Approve all eligible expenses"
                 >
                   <Text style={styles.batchApproveBtnText}>{t.approvals.approveAll}</Text>
-                  <Text style={styles.batchApproveBtnArrow}>→</Text>
                 </Pressable>
               </View>
             )}
@@ -681,7 +712,13 @@ export default function ApprovalsScreen() {
               <View key={item.id} style={[styles.historyCard, Shadows.sm]}>
                 <View style={styles.historyLeft}>
                   <View style={styles.historyIconCircle}>
-                    <Text style={{ fontSize: 18 }}>{item.categoryIcon}</Text>
+                    {item.categoryImage && (
+                      <Image
+                        source={item.categoryImage}
+                        style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                        resizeMode="contain"
+                      />
+                    )}
                   </View>
                   <View>
                     <Text style={styles.historyCategory}>{item.category}</Text>
@@ -696,7 +733,7 @@ export default function ApprovalsScreen() {
                     {formatAmount(item.totalAmountUgx)}
                   </Text>
                   <View style={styles.settledPill}>
-                    <Text style={styles.settledPillText}>✓ Settled</Text>
+                    <Text style={styles.settledPillText}>Settled</Text>
                   </View>
                 </View>
               </View>
@@ -730,7 +767,7 @@ export default function ApprovalsScreen() {
                 style={styles.receiptCloseBtn}
                 onPress={() => setReceiptModalVisible(false)}
               >
-                <Text style={styles.receiptCloseText}>✕</Text>
+                <Text style={styles.receiptCloseText}>Close</Text>
               </Pressable>
             </View>
 

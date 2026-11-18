@@ -54,7 +54,7 @@ export interface CurrencyContextType {
 const ALL_CURRENCIES: CurrencyInfo[] = (currencyCodes.data || []).map((item: any) => {
   const meta = POPULAR_CURRENCY_SYMBOLS[item.code] || {
     symbol: item.code,
-    flag: '🌐',
+    flag: '',
   };
   return {
     code: item.code,

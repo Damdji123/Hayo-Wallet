@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Image,
   KeyboardAvoidingView,
@@ -49,7 +50,11 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
       ]}
       pointerEvents="none"
     >
-      <Text style={{ fontSize: 16, color: Colors.ON_SECONDARY_CONTAINER }}>✓</Text>
+      <Image
+        source={require('@/assets/images/padlock.jpeg')}
+        style={{ width: 16, height: 16, borderRadius: 8 }}
+        resizeMode="cover"
+      />
       <Text style={styles.toastText}>{message}</Text>
     </Animated.View>
   );
@@ -313,13 +318,10 @@ export default function SignInScreen() {
         <Pressable
           style={styles.backBtn}
           onPress={() => router.back()}
+          accessibilityRole="button"
           accessibilityLabel={t.signIn.backAria}
         >
-          <Image
-            source={require('@/assets/images/icons/arrow-left.png')}
-            style={{ width: 18, height: 18 }}
-            resizeMode="contain"
-          />
+          <Text style={styles.backBtnText}>{t.common.back}</Text>
         </Pressable>
 
         {/* Logo and Brand */}
@@ -372,9 +374,9 @@ export default function SignInScreen() {
                 {/* Encrypted pill */}
                 <View style={styles.encryptedPill}>
                   <Image
-                    source={require('@/assets/images/icons/lock.png')}
-                    style={{ width: 12, height: 12 }}
-                    resizeMode="contain"
+                    source={require('@/assets/images/padlock.jpeg')}
+                    style={{ width: 14, height: 14, borderRadius: 7 }}
+                    resizeMode="cover"
                   />
                   <Text style={styles.encryptedText}>{t.signIn.encryptedSession}</Text>
                 </View>
@@ -423,9 +425,9 @@ export default function SignInScreen() {
               <Text style={styles.fieldLabel}>{t.signIn.passwordLabel}</Text>
               <View style={[styles.inputWrap, passwordFocused && styles.inputWrapFocused]}>
                 <Image
-                  source={require('@/assets/images/icons/key.png')}
-                  style={{ width: 16, height: 16, tintColor: Colors.OUTLINE }}
-                  resizeMode="contain"
+                  source={require('@/assets/images/key.jpeg')}
+                  style={{ width: 16, height: 16, borderRadius: 8 }}
+                  resizeMode="cover"
                 />
                 <TextInput
                   style={styles.input}
@@ -443,7 +445,11 @@ export default function SignInScreen() {
                   onPress={() => setSecureText(v => !v)}
                   accessibilityLabel={secureText ? t.signIn.showPassword : t.signIn.hidePassword}
                 >
-                  <Text style={{ fontSize: 18 }}>{secureText ? '👁' : '🙈'}</Text>
+                  <Image
+                    source={require('@/assets/images/yeux.jpeg')}
+                    style={[styles.eyeIconImage, !secureText && { opacity: 0.4 }]}
+                    resizeMode="contain"
+                  />
                 </Pressable>
               </View>
             </View>
@@ -457,11 +463,7 @@ export default function SignInScreen() {
               >
                 <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
                   {rememberMe && (
-                    <Image
-                      source={require('@/assets/images/icons/check.png')}
-                      style={{ width: 10, height: 10 }}
-                      resizeMode="contain"
-                    />
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.ON_PRIMARY }} />
                   )}
                 </View>
                 <Text style={styles.rememberText}>{t.signIn.rememberMe}</Text>
@@ -484,18 +486,9 @@ export default function SignInScreen() {
             >
               <Animated.View style={[styles.signInBtn, { transform: [{ scale: signInScale }] }]}>
                 {isSubmitting ? (
-                  <Animated.Text style={[styles.signInBtnText, { transform: [{ rotate: spinInterpolate }] }]}>
-                    ⏳
-                  </Animated.Text>
+                  <ActivityIndicator size="small" color={Colors.ON_PRIMARY} />
                 ) : (
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Text style={styles.signInBtnText}>{t.signIn.signInBtn}</Text>
-                    <Image
-                      source={require('@/assets/images/icons/arrow-right.png')}
-                      style={{ width: 16, height: 16, marginLeft: 8 }}
-                      resizeMode="contain"
-                    />
-                  </View>
+                  <Text style={styles.signInBtnText}>{t.signIn.signInBtn}</Text>
                 )}
               </Animated.View>
             </Pressable>
@@ -541,9 +534,9 @@ export default function SignInScreen() {
           <View style={styles.trustFooter}>
             <View style={[styles.securityPill, Shadows.sm]}>
               <Image
-                source={require('@/assets/images/icons/shield-check.png')}
-                style={{ width: 14, height: 14, marginRight: 6 }}
-                resizeMode="contain"
+                source={require('@/assets/images/padlock.jpeg')}
+                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
+                resizeMode="cover"
               />
               <Text style={styles.securityText}>{t.common.securedBy} 256-bit Encryption</Text>
             </View>
@@ -586,12 +579,17 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   backBtn: {
-    width: 44,
-    height: 44,
+    paddingHorizontal: 12,
+    height: 36,
     borderRadius: Radius.full,
     backgroundColor: Colors.SURFACE_CONTAINER + '80',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backBtnText: {
+    ...Typography.labelMd,
+    color: Colors.PRIMARY,
+    fontWeight: '700',
   },
   headerBrandRow: {
     flexDirection: 'row',
@@ -759,6 +757,11 @@ const styles = StyleSheet.create({
   },
   eyeToggle: {
     padding: Spacing.xs,
+  },
+  eyeIconImage: {
+    width: 22,
+    height: 22,
+    borderRadius: Radius.full,
   },
   // ── Remember row ──────────────────────────────────────────────────────────
   rememberRow: {

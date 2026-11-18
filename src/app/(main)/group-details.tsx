@@ -181,11 +181,7 @@ export default function GroupDetailsScreen() {
             onPress={() => router.back()}
             accessibilityLabel={t.groupDetailsScreen.backAria}
           >
-            <Image
-              source={require('@/assets/images/icons/arrow-left.png')}
-              style={{ width: 16, height: 16 }}
-              resizeMode="contain"
-            />
+            <Text style={styles.backBtnText}>{t.common.back}</Text>
           </Pressable>
           <Image
             source={require('@/assets/images/Shared-Logo.jpeg')}
@@ -194,7 +190,14 @@ export default function GroupDetailsScreen() {
           />
           <View>
             <Text style={styles.headerTitle}>{t.groupDetailsScreen.title}</Text>
-            <Text style={styles.headerSub}>Kampala Apartment 🏢</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Image
+                source={require('@/assets/images/house.jpeg')}
+                style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
+                resizeMode="contain"
+              />
+              <Text style={styles.headerSub}>Kampala Apartment</Text>
+            </View>
           </View>
         </View>
 
@@ -243,7 +246,7 @@ export default function GroupDetailsScreen() {
 
           <Text style={styles.groupHeroName}>Kampala Apartment</Text>
           <Text style={styles.groupHeroCategory}>
-            🏢 {t.createGroupScreen.catRoommates} • 4 {t.groupDetailsScreen.tabMembers}
+            {t.createGroupScreen.catRoommates} • 4 {t.groupDetailsScreen.tabMembers}
           </Text>
 
           <View style={styles.budgetGaugeBox}>
@@ -272,7 +275,11 @@ export default function GroupDetailsScreen() {
               style={styles.shortcutBtn}
               onPress={() => router.push('/(main)/contributions' as any)}
             >
-              <Text style={styles.shortcutIcon}>💰</Text>
+              <Image
+                source={require('@/assets/images/salaire.jpeg')}
+                style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                resizeMode="contain"
+              />
               <Text style={styles.shortcutText}>{t.contributionsScreen.title}</Text>
             </Pressable>
 
@@ -280,7 +287,11 @@ export default function GroupDetailsScreen() {
               style={styles.shortcutBtn}
               onPress={() => router.push('/(main)/add-expense' as any)}
             >
-              <Text style={styles.shortcutIcon}>🛒</Text>
+              <Image
+                source={require('@/assets/images/cart.jpeg')}
+                style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                resizeMode="contain"
+              />
               <Text style={styles.shortcutText}>{t.addExpense.title}</Text>
             </Pressable>
 
@@ -288,7 +299,11 @@ export default function GroupDetailsScreen() {
               style={styles.shortcutBtn}
               onPress={() => router.push('/(main)/balances' as any)}
             >
-              <Text style={styles.shortcutIcon}>⚖️</Text>
+              <Image
+                source={require('@/assets/images/Reglement.jpeg')}
+                style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                resizeMode="contain"
+              />
               <Text style={styles.shortcutText}>{t.balances.title}</Text>
             </Pressable>
           </View>
@@ -301,7 +316,7 @@ export default function GroupDetailsScreen() {
             onPress={() => setActiveTab('members')}
           >
             <Text style={[styles.tabBtnText, activeTab === 'members' && styles.tabBtnTextActive]}>
-              👥 {t.groupDetailsScreen.tabMembers} ({members.length})
+              {t.groupDetailsScreen.tabMembers} ({members.length})
             </Text>
           </Pressable>
 
@@ -310,7 +325,7 @@ export default function GroupDetailsScreen() {
             onPress={() => setActiveTab('invitations')}
           >
             <Text style={[styles.tabBtnText, activeTab === 'invitations' && styles.tabBtnTextActive]}>
-              ✉️ {t.groupDetailsScreen.tabInvitations}
+              {t.groupDetailsScreen.tabInvitations}
             </Text>
           </Pressable>
 
@@ -319,7 +334,7 @@ export default function GroupDetailsScreen() {
             onPress={() => setActiveTab('settings')}
           >
             <Text style={[styles.tabBtnText, activeTab === 'settings' && styles.tabBtnTextActive]}>
-              ⚙️ {t.groupDetailsScreen.tabSettings}
+              {t.groupDetailsScreen.tabSettings}
             </Text>
           </Pressable>
         </View>
@@ -365,13 +380,17 @@ export default function GroupDetailsScreen() {
                           style={styles.actionChip}
                           onPress={() => handleOpenRoleModal(member)}
                         >
-                          <Text style={styles.actionChipText}>⚙️</Text>
+                          <Image
+                            source={require('@/assets/images/group.jpeg')}
+                            style={{ width: 14, height: 14, borderRadius: 7 }}
+                            resizeMode="cover"
+                          />
                         </Pressable>
                         <Pressable
                           style={[styles.actionChip, { backgroundColor: '#FFEBEE' }]}
                           onPress={() => handleRemoveMember(member)}
                         >
-                          <Text style={[styles.actionChipText, { color: '#C62828' }]}>✕</Text>
+                          <Text style={[styles.actionChipText, { color: '#C62828', fontWeight: '700' }]}>-</Text>
                         </Pressable>
                       </View>
                     )}
@@ -393,21 +412,39 @@ export default function GroupDetailsScreen() {
                 <Text style={styles.codeText}>{inviteCode}</Text>
                 <View style={styles.codeBtnsRow}>
                   <Pressable style={styles.codeBtn} onPress={handleCopyCode}>
-                    <Text style={styles.codeBtnText}>📋 {t.groupDetailsScreen.copyCode}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Image
+                        source={require('@/assets/images/key.jpeg')}
+                        style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
+                        resizeMode="cover"
+                      />
+                      <Text style={styles.codeBtnText}>{t.groupDetailsScreen.copyCode}</Text>
+                    </View>
                   </Pressable>
                   <Pressable
                     style={[styles.codeBtn, { backgroundColor: Colors.PRIMARY }]}
                     onPress={handleShareInvite}
                   >
-                    <Text style={[styles.codeBtnText, { color: Colors.ON_PRIMARY }]}>
-                      🔗 {t.groupDetailsScreen.shareLink}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Image
+                        source={require('@/assets/images/invite.jpeg')}
+                        style={{ width: 14, height: 14, borderRadius: Radius.xs, marginRight: 4 }}
+                        resizeMode="contain"
+                      />
+                      <Text style={[styles.codeBtnText, { color: Colors.ON_PRIMARY }]}>
+                        {t.groupDetailsScreen.shareLink}
+                      </Text>
+                    </View>
                   </Pressable>
                 </View>
               </View>
 
               <View style={styles.qrRepresentation}>
-                <Text style={{ fontSize: 32 }}>🏁</Text>
+                <Image
+                  source={require('@/assets/images/key.jpeg')}
+                  style={{ width: 32, height: 32, borderRadius: Radius.xs }}
+                  resizeMode="contain"
+                />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.qrTitle}>{t.createGroupScreen.qrScanTitle}</Text>
                   <Text style={styles.qrSub}>
@@ -450,7 +487,7 @@ export default function GroupDetailsScreen() {
                 onPress={() => setBudgetModalVisible(true)}
               >
                 <Text style={styles.actionBtnOutlineText}>
-                  ✏️ {t.groupDetailsScreen.editBudgetBtn}
+                  {t.groupDetailsScreen.editBudgetBtn}
                 </Text>
               </Pressable>
             </View>
@@ -465,7 +502,7 @@ export default function GroupDetailsScreen() {
                 onPress={() => showToast(lang === 'fr' ? 'Règlement requis avant de quitter' : 'Settle balance before departure')}
               >
                 <Text style={[styles.actionBtnOutlineText, { color: '#E53935' }]}>
-                  🚪 {t.groupDetailsScreen.leaveGroup}
+                  {t.groupDetailsScreen.leaveGroup}
                 </Text>
               </Pressable>
             </View>
@@ -562,16 +599,16 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   backBtn: {
-    width: 36,
-    height: 36,
+    paddingHorizontal: 10,
+    height: 32,
     borderRadius: Radius.full,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.SURFACE_LOW,
   },
-  backBtnIcon: {
-    fontSize: 20,
-    color: Colors.ON_SURFACE,
+  backBtnText: {
+    fontSize: 12,
+    color: Colors.PRIMARY,
     fontWeight: '700',
   },
   headerLogo: {

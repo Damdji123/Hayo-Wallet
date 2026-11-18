@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Image,
   KeyboardAvoidingView,
@@ -48,7 +49,11 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
       ]}
       pointerEvents="none"
     >
-      <Text style={{ fontSize: 16, color: Colors.ON_SECONDARY_CONTAINER }}>✓</Text>
+      <Image
+        source={require('@/assets/images/padlock.jpeg')}
+        style={{ width: 16, height: 16, borderRadius: 8 }}
+        resizeMode="cover"
+      />
       <Text style={styles.toastText}>{message}</Text>
     </Animated.View>
   );
@@ -322,13 +327,10 @@ export default function SignUpScreen() {
         <Pressable
           style={styles.backBtn}
           onPress={() => router.back()}
+          accessibilityRole="button"
           accessibilityLabel={t.signUp.backAria}
         >
-          <Image
-            source={require('@/assets/images/icons/arrow-left.png')}
-            style={{ width: 18, height: 18 }}
-            resizeMode="contain"
-          />
+          <Text style={styles.backBtnText}>{t.common.back}</Text>
         </Pressable>
 
         {/* Logo and Brand with fully rounded logo */}
@@ -378,9 +380,9 @@ export default function SignUpScreen() {
               <View style={{ flex: 1, gap: Spacing.sm }}>
                 <View style={styles.pillBadge}>
                   <Image
-                    source={require('@/assets/images/icons/sparkle.png')}
-                    style={{ width: 12, height: 12 }}
-                    resizeMode="contain"
+                    source={require('@/assets/images/Shared-Logo.jpeg')}
+                    style={{ width: 14, height: 14, borderRadius: 7 }}
+                    resizeMode="cover"
                   />
                   <Text style={styles.pillBadgeText}>Quick 2-Minute Setup</Text>
                 </View>
@@ -467,7 +469,11 @@ export default function SignUpScreen() {
                 )}
               </View>
               <View style={[styles.inputWrap, passwordFocused && styles.inputWrapFocused]}>
-                <Text style={styles.inputIcon}>🔑</Text>
+                <Image
+                  source={require('@/assets/images/key.jpeg')}
+                  style={styles.inputFieldIcon}
+                  resizeMode="contain"
+                />
                 <TextInput
                   style={styles.input}
                   value={password}
@@ -484,7 +490,11 @@ export default function SignUpScreen() {
                   onPress={() => setSecureText(v => !v)}
                   accessibilityLabel="Toggle password visibility"
                 >
-                  <Text style={{ fontSize: 18 }}>{secureText ? '👁' : '🙈'}</Text>
+                  <Image
+                    source={require('@/assets/images/yeux.jpeg')}
+                    style={[styles.eyeIconImage, !secureText && { opacity: 0.4 }]}
+                    resizeMode="contain"
+                  />
                 </Pressable>
               </View>
             </View>
@@ -493,7 +503,11 @@ export default function SignUpScreen() {
             <View style={styles.fieldBlock}>
               <Text style={styles.fieldLabel}>{t.signUp.confirmPasswordLabel}</Text>
               <View style={[styles.inputWrap, confirmPasswordFocused && styles.inputWrapFocused]}>
-                <Text style={styles.inputIcon}>🔒</Text>
+                <Image
+                  source={require('@/assets/images/padlock.jpeg')}
+                  style={styles.inputFieldIcon}
+                  resizeMode="contain"
+                />
                 <TextInput
                   style={styles.input}
                   value={confirmPassword}
@@ -516,11 +530,7 @@ export default function SignUpScreen() {
             >
               <View style={[styles.checkbox, agreeTerms && styles.checkboxChecked]}>
                 {agreeTerms && (
-                  <Image
-                    source={require('@/assets/images/icons/check.png')}
-                    style={{ width: 10, height: 10 }}
-                    resizeMode="contain"
-                  />
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.ON_PRIMARY }} />
                 )}
               </View>
               <Text style={styles.termsText}>
@@ -540,18 +550,9 @@ export default function SignUpScreen() {
             >
               <Animated.View style={[styles.signUpBtn, { transform: [{ scale: signUpScale }] }]}>
                 {isSubmitting ? (
-                  <Animated.Text style={[styles.signUpBtnText, { transform: [{ rotate: spinInterpolate }] }]}>
-                    ⏳
-                  </Animated.Text>
+                  <ActivityIndicator size="small" color={Colors.ON_PRIMARY} />
                 ) : (
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Text style={styles.signUpBtnText}>{t.signUp.createAccountBtn}</Text>
-                    <Image
-                      source={require('@/assets/images/icons/arrow-right.png')}
-                      style={{ width: 16, height: 16, marginLeft: 8 }}
-                      resizeMode="contain"
-                    />
-                  </View>
+                  <Text style={styles.signUpBtnText}>{t.signUp.createAccountBtn}</Text>
                 )}
               </Animated.View>
             </Pressable>
@@ -597,16 +598,16 @@ export default function SignUpScreen() {
           <View style={styles.trustFooter}>
             <View style={[styles.securityPill, Shadows.sm]}>
               <Image
-                source={require('@/assets/images/icons/shield-check.png')}
-                style={{ width: 14, height: 14, marginRight: 6 }}
-                resizeMode="contain"
+                source={require('@/assets/images/padlock.jpeg')}
+                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
+                resizeMode="cover"
               />
               <Text style={styles.securityText}>{t.common.securedBy} 256-bit Encryption</Text>
             </View>
           </View>
 
           {/* ── Captcha mount point ── */}
-          <View nativeID="clerk-captcha" />
+          <View nativeID="auth-captcha" />
         </ScrollView>
 
         <Toast message={toastMsg} visible={toastVisible} />
@@ -641,12 +642,17 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   backBtn: {
-    width: 44,
-    height: 44,
+    paddingHorizontal: 12,
+    height: 36,
     borderRadius: Radius.full,
     backgroundColor: Colors.SURFACE_CONTAINER + '80',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backBtnText: {
+    ...Typography.labelMd,
+    color: Colors.PRIMARY,
+    fontWeight: '700',
   },
   headerBrandRow: {
     flexDirection: 'row',
@@ -851,6 +857,17 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: Colors.ON_SURFACE_VARIANT,
     marginRight: Spacing.sm,
+  },
+  inputFieldIcon: {
+    width: 20,
+    height: 20,
+    marginRight: Spacing.sm,
+    borderRadius: Radius.xs,
+  },
+  eyeIconImage: {
+    width: 22,
+    height: 22,
+    borderRadius: Radius.full,
   },
   input: {
     flex: 1,

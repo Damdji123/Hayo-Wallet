@@ -136,7 +136,11 @@ export default function TrendsScreen() {
       {/* ── Toast Notification Banner ── */}
       {toastVisible && (
         <View style={[styles.toastBanner, Shadows.lg]}>
-          <Text style={styles.toastIcon}>✓</Text>
+          <Image
+            source={require('@/assets/images/padlock.jpeg')}
+            style={{ width: 14, height: 14, borderRadius: 7 }}
+            resizeMode="cover"
+          />
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
@@ -329,7 +333,11 @@ export default function TrendsScreen() {
 
           {/* Section 18 Intelligent Alert Notice */}
           <View style={styles.alertNoticeBox}>
-            <Text style={styles.alertNoticeIcon}>🛡️</Text>
+            <Image
+              source={require('@/assets/images/padlock.jpeg')}
+              style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
+              resizeMode="cover"
+            />
             <Text style={styles.alertNoticeText}>{t.trends.safeBufferAlert}</Text>
           </View>
         </View>
@@ -342,7 +350,11 @@ export default function TrendsScreen() {
             {/* Insight 1 */}
             <View style={styles.insightItem}>
               <View style={[styles.insightIconBox, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                <Text style={{ fontSize: 18 }}>🛒</Text>
+                <Image
+                  source={require('@/assets/images/cart.jpeg')}
+                  style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                  resizeMode="contain"
+                />
               </View>
               <View style={styles.insightInfo}>
                 <Text style={styles.insightTitle}>{t.trends.insightFood}</Text>
@@ -354,7 +366,11 @@ export default function TrendsScreen() {
             {/* Insight 2 */}
             <View style={styles.insightItem}>
               <View style={[styles.insightIconBox, { backgroundColor: Colors.TERTIARY_FIXED }]}>
-                <Text style={{ fontSize: 18 }}>✈️</Text>
+                <Image
+                  source={require('@/assets/images/trip.jpeg')}
+                  style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                  resizeMode="contain"
+                />
               </View>
               <View style={styles.insightInfo}>
                 <Text style={styles.insightTitle}>{t.trends.insightSingle}</Text>
@@ -366,7 +382,11 @@ export default function TrendsScreen() {
             {/* Insight 3 */}
             <View style={styles.insightItem}>
               <View style={[styles.insightIconBox, { backgroundColor: Colors.SECONDARY_FIXED }]}>
-                <Text style={{ fontSize: 18 }}>📉</Text>
+                <Image
+                  source={require('@/assets/images/depense.png')}
+                  style={{ width: 22, height: 22 }}
+                  resizeMode="contain"
+                />
               </View>
               <View style={styles.insightInfo}>
                 <Text style={styles.insightTitle}>{t.trends.insightChange}</Text>
@@ -429,7 +449,6 @@ export default function TrendsScreen() {
             onPress={handleCompare}
             accessibilityLabel={t.trends.compareBtn}
           >
-            <Text style={{ fontSize: 16 }}>📊</Text>
             <Text style={styles.compareBtnText}>{t.trends.compareBtn}</Text>
           </Pressable>
 
@@ -438,7 +457,6 @@ export default function TrendsScreen() {
             onPress={handleExport}
             accessibilityLabel={t.trends.exportBtn}
           >
-            <Text style={{ fontSize: 16 }}>📥</Text>
             <Text style={styles.exportBtnText}>{t.trends.exportBtn}</Text>
           </Pressable>
         </View>

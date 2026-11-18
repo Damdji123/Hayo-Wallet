@@ -131,11 +131,7 @@ export default function SettleUpScreen() {
               onPress={() => router.back()}
               accessibilityLabel={t.settleUp.backAria}
             >
-              <Image
-                source={require('@/assets/images/icons/arrow-left.png')}
-                style={{ width: 16, height: 16 }}
-                resizeMode="contain"
-              />
+              <Text style={styles.backBtnText}>{t.common.back}</Text>
             </Pressable>
 
             <View style={styles.headerTitleCol}>
@@ -176,7 +172,11 @@ export default function SettleUpScreen() {
         {/* ── Feedback Toast ── */}
         {toastVisible && (
           <View style={[styles.toastBanner, Shadows.lg]}>
-            <Text style={styles.toastIcon}>✓</Text>
+            <Image
+              source={require('@/assets/images/padlock.jpeg')}
+              style={{ width: 14, height: 14, borderRadius: 7 }}
+              resizeMode="cover"
+            />
             <Text style={styles.toastText}>{toastMsg}</Text>
           </View>
         )}
@@ -221,7 +221,11 @@ export default function SettleUpScreen() {
             <View style={styles.debtBannerTop}>
               <View style={styles.debtTitleGroup}>
                 <View style={styles.debtIconCircle}>
-                  <Text style={{ fontSize: 14, color: Colors.ON_PRIMARY }}>↗</Text>
+                  <Image
+                    source={require('@/assets/images/Reglement.jpeg')}
+                    style={{ width: 18, height: 18, borderRadius: 9 }}
+                    resizeMode="cover"
+                  />
                 </View>
                 <Text style={styles.debtTitle}>
                   {t.settleUp.youOweUser.replace('{name}', 'Mike')}
@@ -232,7 +236,11 @@ export default function SettleUpScreen() {
 
             <View style={styles.debtBannerBottom}>
               <View style={styles.debtMetaRow}>
-                <Text style={{ fontSize: 14 }}>🧾</Text>
+                <Image
+                  source={require('@/assets/images/depense.png')}
+                  style={{ width: 14, height: 14, marginRight: 6 }}
+                  resizeMode="contain"
+                />
                 <Text style={styles.debtMetaText}>Food & Groceries • May 20, 2025</Text>
               </View>
               <Pressable onPress={() => router.push('/(main)/expense-details' as any)}>
@@ -269,7 +277,7 @@ export default function SettleUpScreen() {
                     style={styles.clearBtn}
                     onPress={() => setRawAmount('')}
                   >
-                    <Text style={{ fontSize: 16, color: Colors.OUTLINE }}>✕</Text>
+                    <Text style={{ fontSize: 13, color: Colors.OUTLINE, fontWeight: '700' }}>Clear</Text>
                   </Pressable>
                 )}
               </View>
@@ -348,7 +356,11 @@ export default function SettleUpScreen() {
                   ]}
                   onPress={() => setPaymentMethod('cash')}
                 >
-                  <Text style={{ fontSize: 20 }}>💵</Text>
+                  <Image
+                    source={require('@/assets/images/salaire.jpeg')}
+                    style={{ width: 22, height: 22, borderRadius: Radius.xs, marginBottom: 4 }}
+                    resizeMode="contain"
+                  />
                   <Text
                     style={[
                       styles.methodTileText,
@@ -366,7 +378,11 @@ export default function SettleUpScreen() {
                   ]}
                   onPress={() => setPaymentMethod('momo')}
                 >
-                  <Text style={{ fontSize: 20 }}>📱</Text>
+                  <Image
+                    source={require('@/assets/images/Reglement.jpeg')}
+                    style={{ width: 22, height: 22, borderRadius: Radius.xs, marginBottom: 4 }}
+                    resizeMode="contain"
+                  />
                   <Text
                     style={[
                       styles.methodTileText,
@@ -384,7 +400,11 @@ export default function SettleUpScreen() {
                   ]}
                   onPress={() => setPaymentMethod('bank')}
                 >
-                  <Text style={{ fontSize: 20 }}>🏛️</Text>
+                  <Image
+                    source={require('@/assets/images/house.jpeg')}
+                    style={{ width: 22, height: 22, borderRadius: 2, marginBottom: 4 }}
+                    resizeMode="contain"
+                  />
                   <Text
                     style={[
                       styles.methodTileText,
@@ -401,7 +421,11 @@ export default function SettleUpScreen() {
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>{t.settleUp.dateTime}</Text>
               <View style={styles.datePickerFake}>
-                <Text style={{ fontSize: 16 }}>📅</Text>
+                <Image
+                  source={require('@/assets/images/Reglement.jpeg')}
+                  style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
+                  resizeMode="cover"
+                />
                 <Text style={styles.datePickerFakeText}>
                   May 20, 2025 • Today, 11:45 AM
                 </Text>
@@ -432,7 +456,11 @@ export default function SettleUpScreen() {
                 onPress={handlePickReceipt}
               >
                 <View style={styles.receiptThumb}>
-                  <Text style={{ fontSize: 20 }}>🧾</Text>
+                  <Image
+                    source={require('@/assets/images/depense.png')}
+                    style={{ width: 24, height: 24 }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.receiptMetaCol}>
                   <Text style={styles.receiptFileName} numberOfLines={1}>
@@ -455,9 +483,7 @@ export default function SettleUpScreen() {
           <View style={[styles.previewCard, Shadows.sm]}>
             <View style={styles.previewLeft}>
               <View style={styles.previewCheckCircle}>
-                <Text style={{ fontSize: 16, color: Colors.ON_PRIMARY, fontWeight: '700' }}>
-                  ✓
-                </Text>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.ON_PRIMARY }} />
               </View>
               <View>
                 <Text style={styles.previewTitle}>{t.settleUp.afterSettlement}</Text>
@@ -476,7 +502,11 @@ export default function SettleUpScreen() {
 
           {/* ── Notice Disclaimer ── */}
           <View style={styles.disclaimerBox}>
-            <Text style={{ fontSize: 18 }}>ℹ️</Text>
+            <Image
+              source={require('@/assets/images/padlock.jpeg')}
+              style={{ width: 18, height: 18, marginRight: 8 }}
+              resizeMode="contain"
+            />
             <Text style={styles.disclaimerText}>{t.settleUp.disclaimer}</Text>
           </View>
 
@@ -487,9 +517,6 @@ export default function SettleUpScreen() {
               onPress={handleSubmit}
               disabled={isSubmitting}
             >
-              <Text style={{ fontSize: 18, color: Colors.ON_PRIMARY, fontWeight: '700' }}>
-                ✓
-              </Text>
               <Text style={styles.markAsPaidBtnText}>
                 {isSubmitting
                   ? t.settleUp.markingAsPaid
@@ -536,12 +563,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   backBtn: {
-    width: 36,
-    height: 36,
+    paddingHorizontal: 10,
+    height: 32,
     borderRadius: Radius.full,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.SURFACE_CONTAINER,
+  },
+  backBtnText: {
+    fontSize: 12,
+    color: Colors.PRIMARY,
+    fontWeight: '700',
   },
   headerTitleCol: {
     flex: 1,

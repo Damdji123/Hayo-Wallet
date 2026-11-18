@@ -93,10 +93,10 @@ export default function ReportsScreen() {
 
   // Category shares
   const categories = [
-    { key: 'food', name: t.reports.categoryFood, icon: '🛒', pct: 38, amount: 931000, color: Colors.PRIMARY },
-    { key: 'housing', name: t.reports.categoryHousing, icon: '🏠', pct: 28, amount: 686000, color: Colors.SECONDARY },
-    { key: 'transport', name: t.reports.categoryTransport, icon: '🚗', pct: 18, amount: 441000, color: Colors.TERTIARY },
-    { key: 'leisure', name: t.reports.categoryLeisure, icon: '🍽️', pct: 16, amount: 392000, color: Colors.OUTLINE },
+    { key: 'food', name: t.reports.categoryFood, image: require('@/assets/images/cart.jpeg'), pct: 38, amount: 931000, color: Colors.PRIMARY },
+    { key: 'housing', name: t.reports.categoryHousing, image: require('@/assets/images/house.jpeg'), pct: 28, amount: 686000, color: Colors.SECONDARY },
+    { key: 'transport', name: t.reports.categoryTransport, image: require('@/assets/images/transport.jpeg'), pct: 18, amount: 441000, color: Colors.TERTIARY },
+    { key: 'leisure', name: t.reports.categoryLeisure, image: require('@/assets/images/trip.jpeg'), pct: 16, amount: 392000, color: Colors.OUTLINE },
   ];
 
   const showToast = (msg: string) => {
@@ -192,7 +192,11 @@ export default function ReportsScreen() {
       {/* ── Toast Notification Banner ── */}
       {toastVisible && (
         <View style={[styles.toastBanner, Shadows.lg]}>
-          <Text style={styles.toastIcon}>✓</Text>
+          <Image
+            source={require('@/assets/images/padlock.jpeg')}
+            style={{ width: 14, height: 14, borderRadius: 7 }}
+            resizeMode="cover"
+          />
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
@@ -227,7 +231,11 @@ export default function ReportsScreen() {
               )
             }
           >
-            <Text style={{ fontSize: 14 }}>👥</Text>
+            <Image
+              source={require('@/assets/images/group.jpeg')}
+              style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
+              resizeMode="contain"
+            />
             <Text style={styles.filterChipText}>
               {selectedGroup === 'all'
                 ? t.reports.allGroups
@@ -239,7 +247,11 @@ export default function ReportsScreen() {
           </Pressable>
 
           <View style={styles.filterChip}>
-            <Text style={{ fontSize: 14 }}>📅</Text>
+            <Image
+              source={require('@/assets/images/salaire.jpeg')}
+              style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
+              resizeMode="cover"
+            />
             <Text style={styles.filterChipText}>{t.reports.thisMonth}</Text>
             <Text style={styles.filterChipArrow}>▾</Text>
           </View>
@@ -319,7 +331,11 @@ export default function ReportsScreen() {
           </View>
 
           <View style={styles.gaugeBufferRow}>
-            <Text style={styles.gaugeBufferIcon}>🛡️</Text>
+            <Image
+              source={require('@/assets/images/padlock.jpeg')}
+              style={{ width: 16, height: 16, borderRadius: 8, marginRight: 4 }}
+              resizeMode="cover"
+            />
             <Text style={styles.gaugeBufferText}>
               {t.reports.remainingBuffer.replace('{amount}', formatAmount(remainingBufferUGX))}
             </Text>
@@ -352,7 +368,11 @@ export default function ReportsScreen() {
               <View key={cat.key} style={styles.categoryRow}>
                 <View style={styles.categoryLeft}>
                   <View style={[styles.catIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER_LOW }]}>
-                    <Text style={{ fontSize: 16 }}>{cat.icon}</Text>
+                    <Image
+                      source={cat.image}
+                      style={{ width: 18, height: 18, borderRadius: Radius.xs }}
+                      resizeMode="contain"
+                    />
                   </View>
                   <View>
                     <Text style={styles.catName}>{cat.name}</Text>
@@ -411,7 +431,11 @@ export default function ReportsScreen() {
 
         {/* ── Idempotent Offline Sync Notice ── */}
         <View style={styles.syncNoticeBox}>
-          <Text style={{ fontSize: 16 }}>☁️</Text>
+          <Image
+            source={require('@/assets/images/cloud.jpeg')}
+            style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 6 }}
+            resizeMode="contain"
+          />
           <Text style={styles.syncNoticeText}>{t.reports.offlineSyncNotice}</Text>
           <View style={styles.syncActiveDot} />
         </View>
@@ -423,7 +447,11 @@ export default function ReportsScreen() {
             onPress={() => router.push('/(main)/audit-log' as any)}
             accessibilityLabel={t.reports.viewDetailedAudit}
           >
-            <Text style={{ fontSize: 18 }}>📋</Text>
+            <Image
+              source={require('@/assets/images/padlock.jpeg')}
+              style={{ width: 18, height: 18, borderRadius: 9, marginRight: 6 }}
+              resizeMode="cover"
+            />
             <Text style={styles.detailedAuditBtnText}>{t.reports.viewDetailedAudit}</Text>
           </Pressable>
 
@@ -433,7 +461,6 @@ export default function ReportsScreen() {
               onPress={handleExportPdf}
               accessibilityLabel={t.reports.exportPdf}
             >
-              <Text style={{ fontSize: 16 }}>📄</Text>
               <Text style={styles.exportFileBtnText}>{t.reports.exportPdf}</Text>
             </Pressable>
 
@@ -442,7 +469,6 @@ export default function ReportsScreen() {
               onPress={handleExportCsv}
               accessibilityLabel={t.reports.exportCsv}
             >
-              <Text style={{ fontSize: 16 }}>📊</Text>
               <Text style={styles.exportFileBtnText}>{t.reports.exportCsv}</Text>
             </Pressable>
           </View>

@@ -23,16 +23,16 @@ import { RateLimiter } from '@/utils/rate-limiter';
 interface CategoryItem {
   id: string;
   nameKey: 'foodGroc' | 'transport' | 'utilities' | 'housing' | 'leisure' | 'other';
-  icon: string;
+  image: any;
 }
 
 const CATEGORIES: CategoryItem[] = [
-  { id: 'groceries', nameKey: 'foodGroc', icon: '🛒' },
-  { id: 'transport', nameKey: 'transport', icon: '🚗' },
-  { id: 'utilities', nameKey: 'utilities', icon: '⚡' },
-  { id: 'housing', nameKey: 'housing', icon: '🏠' },
-  { id: 'leisure', nameKey: 'leisure', icon: '🎬' },
-  { id: 'other', nameKey: 'other', icon: '⋯' },
+  { id: 'groceries', nameKey: 'foodGroc', image: require('@/assets/images/cart.jpeg') },
+  { id: 'transport', nameKey: 'transport', image: require('@/assets/images/transport.jpeg') },
+  { id: 'utilities', nameKey: 'utilities', image: require('@/assets/images/depense.png') },
+  { id: 'housing', nameKey: 'housing', image: require('@/assets/images/house.jpeg') },
+  { id: 'leisure', nameKey: 'leisure', image: require('@/assets/images/trip.jpeg') },
+  { id: 'other', nameKey: 'other', image: require('@/assets/images/padlock.jpeg') },
 ];
 
 const GROUPS = [
@@ -142,11 +142,7 @@ export default function AddExpenseScreen() {
           onPress={() => router.back()}
           accessibilityLabel={t.addExpense.backAria}
         >
-          <Image
-            source={require('@/assets/images/icons/arrow-left.png')}
-            style={{ width: 16, height: 16 }}
-            resizeMode="contain"
-          />
+          <Text style={styles.backBtnText}>{t.common.back}</Text>
         </Pressable>
 
         <View style={styles.headerTitleRow}>
@@ -192,7 +188,11 @@ export default function AddExpenseScreen() {
           <View style={styles.titleBanner}>
             <View>
               <View style={styles.badgePill}>
-                <Text style={{ fontSize: 10 }}>🧾</Text>
+                <Image
+                  source={require('@/assets/images/depense.png')}
+                  style={{ width: 12, height: 12, marginRight: 4 }}
+                  resizeMode="contain"
+                />
                 <Text style={styles.badgePillText}>{t.addExpense.badge}</Text>
               </View>
               <Text style={styles.bannerHeading}>
@@ -200,7 +200,7 @@ export default function AddExpenseScreen() {
               </Text>
             </View>
             <Pressable style={styles.closeIconBtn} onPress={() => router.back()}>
-              <Text style={{ fontSize: 16, color: Colors.ON_SURFACE }}>✕</Text>
+              <Text style={{ fontSize: 13, color: Colors.PRIMARY, fontWeight: '700' }}>Close</Text>
             </Pressable>
           </View>
 
@@ -235,7 +235,7 @@ export default function AddExpenseScreen() {
               />
               {rawAmount.length > 0 && (
                 <Pressable onPress={() => setRawAmount('')} style={styles.clearBtn}>
-                  <Text style={{ fontSize: 14, color: Colors.ON_SURFACE_VARIANT }}>✕</Text>
+                  <Text style={{ fontSize: 13, color: Colors.OUTLINE, fontWeight: '700' }}>Clear</Text>
                 </Pressable>
               )}
             </View>
@@ -264,7 +264,11 @@ export default function AddExpenseScreen() {
             >
               <View style={styles.groupCardLeft}>
                 <View style={styles.groupIconCircle}>
-                  <Text style={{ fontSize: 16 }}>👥</Text>
+                  <Image
+                    source={require('@/assets/images/group.jpeg')}
+                    style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View>
                   <Text style={styles.groupNameText}>{selectedGroup.name}</Text>
@@ -288,7 +292,7 @@ export default function AddExpenseScreen() {
                   >
                     <Text style={styles.dropdownItemText}>{g.name}</Text>
                     {selectedGroup.id === g.id && (
-                      <Text style={{ color: Colors.PRIMARY, fontWeight: '700' }}>✓</Text>
+                      <Text style={{ color: Colors.PRIMARY, fontWeight: '700' }}>●</Text>
                     )}
                   </Pressable>
                 ))}
@@ -314,7 +318,11 @@ export default function AddExpenseScreen() {
                     style={[styles.categoryTile, isSelected && styles.categoryTileActive, Shadows.sm]}
                     onPress={() => setSelectedCategory(cat)}
                   >
-                    <Text style={styles.categoryIcon}>{cat.icon}</Text>
+                    <Image
+                      source={cat.image}
+                      style={{ width: 28, height: 28, borderRadius: Radius.xs, marginBottom: Spacing.xs }}
+                      resizeMode="contain"
+                    />
                     <Text style={[styles.categoryLabel, isSelected && styles.categoryLabelActive]}>
                       {t.addExpense[cat.nameKey]}
                     </Text>
@@ -333,7 +341,11 @@ export default function AddExpenseScreen() {
                 <Text style={styles.todayPill}>{t.addExpense.today}</Text>
               </View>
               <View style={styles.twoColValueRow}>
-                <Text style={{ fontSize: 14 }}>📅</Text>
+                <Image
+                  source={require('@/assets/images/depense.png')}
+                  style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
+                  resizeMode="cover"
+                />
                 <Text style={styles.twoColValueText}>May 20, 2025</Text>
               </View>
             </View>
@@ -345,7 +357,11 @@ export default function AddExpenseScreen() {
               </View>
               <View style={styles.twoColValueRow}>
                 <View style={styles.miniAvatar}>
-                  <Text style={{ fontSize: 10 }}>👨</Text>
+                  <Image
+                    source={require('@/assets/images/profile.jpeg')}
+                    style={{ width: 18, height: 18, borderRadius: Radius.full }}
+                    resizeMode="cover"
+                  />
                 </View>
                 <Text style={styles.twoColValueText}>John (You)</Text>
               </View>
@@ -357,7 +373,7 @@ export default function AddExpenseScreen() {
             <View style={styles.splitHeaderRow}>
               <Text style={styles.fieldLabel}>{t.addExpense.splitAllocation}</Text>
               <View style={styles.splitBadge}>
-                <Text style={{ color: Colors.SECONDARY, fontSize: 11, fontWeight: '700' }}>✓</Text>
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.SECONDARY, marginRight: 4 }} />
                 <Text style={styles.splitBadgeText}>{t.addExpense.fourWayEqual}</Text>
               </View>
             </View>
@@ -385,17 +401,33 @@ export default function AddExpenseScreen() {
             {/* Member Stack & Per-person Amount */}
             <View style={styles.splitCalculatedRow}>
               <View style={styles.memberAvatarStack}>
-                <View style={[styles.stackCircle, { backgroundColor: '#FFDDB8', zIndex: 4 }]}>
-                  <Text style={{ fontSize: 10 }}>👨</Text>
+                <View style={[styles.stackCircle, { zIndex: 4 }]}>
+                  <Image
+                    source={require('@/assets/images/profile.jpeg')}
+                    style={{ width: 22, height: 22, borderRadius: Radius.full }}
+                    resizeMode="cover"
+                  />
                 </View>
-                <View style={[styles.stackCircle, { backgroundColor: '#D3E4FE', left: 18, zIndex: 3 }]}>
-                  <Text style={{ fontSize: 10 }}>👩</Text>
+                <View style={[styles.stackCircle, { left: 18, zIndex: 3 }]}>
+                  <Image
+                    source={require('@/assets/images/profile.jpeg')}
+                    style={{ width: 22, height: 22, borderRadius: Radius.full }}
+                    resizeMode="cover"
+                  />
                 </View>
-                <View style={[styles.stackCircle, { backgroundColor: '#7CF994', left: 36, zIndex: 2 }]}>
-                  <Text style={{ fontSize: 10 }}>🧑</Text>
+                <View style={[styles.stackCircle, { left: 36, zIndex: 2 }]}>
+                  <Image
+                    source={require('@/assets/images/profile.jpeg')}
+                    style={{ width: 22, height: 22, borderRadius: Radius.full }}
+                    resizeMode="cover"
+                  />
                 </View>
-                <View style={[styles.stackCircle, { backgroundColor: '#C7C4D9', left: 54, zIndex: 1 }]}>
-                  <Text style={{ fontSize: 10 }}>👧</Text>
+                <View style={[styles.stackCircle, { left: 54, zIndex: 1 }]}>
+                  <Image
+                    source={require('@/assets/images/profile.jpeg')}
+                    style={{ width: 22, height: 22, borderRadius: Radius.full }}
+                    resizeMode="cover"
+                  />
                 </View>
               </View>
 
@@ -410,7 +442,11 @@ export default function AddExpenseScreen() {
           <View style={styles.fieldBlock}>
             <Text style={styles.fieldLabel}>{t.addExpense.noteLabel}</Text>
             <View style={[styles.noteInputWrap, Shadows.sm]}>
-              <Text style={{ fontSize: 16 }}>🏪</Text>
+              <Image
+                source={require('@/assets/images/depense.png')}
+                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 8 }}
+                resizeMode="cover"
+              />
               <TextInput
                 style={styles.noteInput}
                 value={note}
@@ -426,7 +462,11 @@ export default function AddExpenseScreen() {
             <View style={styles.receiptHeaderRow}>
               <Text style={styles.fieldLabel}>{t.addExpense.receiptLabel}</Text>
               <View style={styles.fileReadyPill}>
-                <Text style={{ fontSize: 10 }}>☁️</Text>
+                <Image
+                  source={require('@/assets/images/cloud.jpeg')}
+                  style={{ width: 14, height: 14, borderRadius: Radius.xs, marginRight: 4 }}
+                  resizeMode="contain"
+                />
                 <Text style={styles.fileReadyText}>{t.addExpense.fileReady}</Text>
               </View>
             </View>
@@ -437,7 +477,11 @@ export default function AddExpenseScreen() {
                   <Image source={{ uri: receiptUri }} style={styles.receiptThumb} />
                 ) : (
                   <View style={styles.receiptThumbFallback}>
-                    <Text style={{ fontSize: 18 }}>🧾</Text>
+                    <Image
+                      source={require('@/assets/images/depense.png')}
+                      style={{ width: 24, height: 24 }}
+                      resizeMode="contain"
+                    />
                   </View>
                 )}
                 <View style={{ flex: 1 }}>
@@ -450,7 +494,11 @@ export default function AddExpenseScreen() {
 
               <View style={styles.receiptActions}>
                 <Pressable style={styles.receiptActionBtn} onPress={pickReceiptImage}>
-                  <Text style={{ fontSize: 16 }}>📷</Text>
+                  <Image
+                    source={require('@/assets/images/depense.png')}
+                    style={{ width: 18, height: 18, borderRadius: 9 }}
+                    resizeMode="cover"
+                  />
                 </Pressable>
                 {receiptUri && (
                   <Pressable
@@ -461,7 +509,7 @@ export default function AddExpenseScreen() {
                       setReceiptSizeKb(150);
                     }}
                   >
-                    <Text style={{ fontSize: 16 }}>🗑️</Text>
+                    <Text style={{ color: Colors.ERROR, fontSize: 12, fontWeight: '700' }}>Reset</Text>
                   </Pressable>
                 )}
               </View>
@@ -483,7 +531,6 @@ export default function AddExpenseScreen() {
             accessibilityLabel={t.addExpense.saveBtn}
             accessibilityRole="button"
           >
-            <Text style={{ color: Colors.ON_PRIMARY, fontSize: 18, fontWeight: '700' }}>✓</Text>
             <Text style={styles.saveExpenseBtnText}>
               {isSubmitting ? t.addExpense.saving : `${t.addExpense.saveBtn} / Enregistrer la dépense`}
             </Text>
@@ -517,12 +564,17 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.SURFACE_HIGH,
   },
   backBtn: {
-    width: 36,
-    height: 36,
+    paddingHorizontal: 10,
+    height: 32,
     borderRadius: Radius.full,
     backgroundColor: Colors.SURFACE_LOW,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backBtnText: {
+    fontSize: 12,
+    color: Colors.PRIMARY,
+    fontWeight: '700',
   },
   headerTitleRow: {
     flexDirection: 'row',

@@ -30,7 +30,8 @@ interface RecurringBill {
   daysUntilDue: number;
   walletName: string;
   category: string;
-  categoryIcon: string;
+  categoryImage?: any;
+  categoryIcon?: string;
   isActive: boolean;
   responsibleMember: string;
 }
@@ -45,7 +46,7 @@ const INITIAL_RECURRING: RecurringBill[] = [
     daysUntilDue: 3,
     walletName: 'Kampala Apartment',
     category: 'Utilities',
-    categoryIcon: '⚡',
+    categoryImage: require('@/assets/images/cloud.jpeg'),
     isActive: true,
     responsibleMember: 'Sarah Nakato',
   },
@@ -58,7 +59,7 @@ const INITIAL_RECURRING: RecurringBill[] = [
     daysUntilDue: 0,
     walletName: 'Kampala Apartment',
     category: 'Utilities',
-    categoryIcon: '💧',
+    categoryImage: require('@/assets/images/house.jpeg'),
     isActive: true,
     responsibleMember: 'Ahmed Mukasa',
   },
@@ -71,7 +72,7 @@ const INITIAL_RECURRING: RecurringBill[] = [
     daysUntilDue: 15,
     walletName: 'Friends Circle',
     category: 'Leisure',
-    categoryIcon: '🎬',
+    categoryImage: require('@/assets/images/friends circle.jpeg'),
     isActive: true,
     responsibleMember: 'Mike Okello',
   },
@@ -84,7 +85,7 @@ const INITIAL_RECURRING: RecurringBill[] = [
     daysUntilDue: 2,
     walletName: 'Kampala Apartment',
     category: 'Services',
-    categoryIcon: '🧹',
+    categoryImage: require('@/assets/images/depense.png'),
     isActive: false,
     responsibleMember: 'Jane Doe',
   },
@@ -179,7 +180,7 @@ export default function RecurringExpensesScreen() {
       daysUntilDue: 14,
       walletName: 'Kampala Apartment',
       category: 'Utilities',
-      categoryIcon: '⚡',
+      categoryImage: require('@/assets/images/depense.png'),
       isActive: true,
       responsibleMember: 'You',
     };
@@ -201,11 +202,7 @@ export default function RecurringExpensesScreen() {
             onPress={() => router.back()}
             accessibilityLabel={t.recurringExpensesScreen.backAria}
           >
-            <Image
-              source={require('@/assets/images/icons/arrow-left.png')}
-              style={{ width: 16, height: 16 }}
-              resizeMode="contain"
-            />
+            <Text style={styles.backBtnText}>{t.common.back}</Text>
           </Pressable>
           <Image
             source={require('@/assets/images/Shared-Logo.jpeg')}
@@ -278,9 +275,9 @@ export default function RecurringExpensesScreen() {
               >
                 <Text style={[styles.filterTabText, isActive && styles.filterTabTextActive]}>
                   {tab === 'all' && t.recurringExpensesScreen.tabAll}
-                  {tab === 'dueSoon' && `⏱️ ${t.recurringExpensesScreen.tabDueSoon}`}
-                  {tab === 'active' && `✓ ${t.recurringExpensesScreen.tabActive}`}
-                  {tab === 'paused' && `⏸️ ${t.recurringExpensesScreen.tabPaused}`}
+                  {tab === 'dueSoon' && t.recurringExpensesScreen.tabDueSoon}
+                  {tab === 'active' && t.recurringExpensesScreen.tabActive}
+                  {tab === 'paused' && t.recurringExpensesScreen.tabPaused}
                 </Text>
               </Pressable>
             );
@@ -304,7 +301,15 @@ export default function RecurringExpensesScreen() {
               >
                 <View style={styles.cardTopRow}>
                   <View style={styles.categoryIconCircle}>
-                    <Text style={{ fontSize: 18 }}>{item.categoryIcon}</Text>
+                    {item.categoryImage ? (
+                      <Image
+                        source={item.categoryImage}
+                        style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                        resizeMode="contain"
+                      />
+                    ) : item.categoryIcon ? (
+                      <Text style={{ fontSize: 18 }}>{item.categoryIcon}</Text>
+                    ) : null}
                   </View>
 
                   <View style={{ flex: 1 }}>
@@ -319,9 +324,16 @@ export default function RecurringExpensesScreen() {
                       </View>
                     </View>
 
-                    <Text style={styles.billWallet}>
-                      🏢 {item.walletName} • Responsible: {item.responsibleMember}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Image
+                        source={require('@/assets/images/house.jpeg')}
+                        style={{ width: 12, height: 12, borderRadius: 2, marginRight: 4 }}
+                        resizeMode="contain"
+                      />
+                      <Text style={styles.billWallet}>
+                        {item.walletName} • Responsible: {item.responsibleMember}
+                      </Text>
+                    </View>
 
                     {/* Due Notice */}
                     <View style={styles.dueRow}>
@@ -332,11 +344,11 @@ export default function RecurringExpensesScreen() {
                         ]}
                       >
                         {isDueToday
-                          ? `⚠️ ${t.recurringExpensesScreen.dueToday}`
-                          : `⏱️ ${t.recurringExpensesScreen.dueInDays.replace(
+                          ? t.recurringExpensesScreen.dueToday
+                          : t.recurringExpensesScreen.dueInDays.replace(
                               '{days}',
                               String(item.daysUntilDue)
-                            )}`}
+                            )}
                       </Text>
                     </View>
                   </View>
@@ -351,7 +363,7 @@ export default function RecurringExpensesScreen() {
                     onPress={() => handleLogExpenseNow(item)}
                   >
                     <Text style={styles.logNowBtnText}>
-                      ✓ {t.recurringExpensesScreen.logExpenseNow}
+                      {t.recurringExpensesScreen.logExpenseNow}
                     </Text>
                   </Pressable>
 
@@ -361,8 +373,8 @@ export default function RecurringExpensesScreen() {
                   >
                     <Text style={styles.pauseBtnText}>
                       {item.isActive
-                        ? `⏸️ ${t.recurringExpensesScreen.pauseSchedule}`
-                        : `▶️ ${t.recurringExpensesScreen.resumeSchedule}`}
+                        ? t.recurringExpensesScreen.pauseSchedule
+                        : t.recurringExpensesScreen.resumeSchedule}
                     </Text>
                   </Pressable>
                 </View>
@@ -474,16 +486,16 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   backBtn: {
-    width: 36,
-    height: 36,
+    paddingHorizontal: 10,
+    height: 32,
     borderRadius: Radius.full,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.SURFACE_LOW,
   },
-  backBtnIcon: {
-    fontSize: 20,
-    color: Colors.ON_SURFACE,
+  backBtnText: {
+    fontSize: 12,
+    color: Colors.PRIMARY,
     fontWeight: '700',
   },
   headerLogo: {

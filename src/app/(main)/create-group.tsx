@@ -23,16 +23,16 @@ import { RateLimiter } from '@/utils/rate-limiter';
 interface GroupCategory {
   id: string;
   key: 'catRoommates' | 'catFamily' | 'catTrip' | 'catProject' | 'catCouple' | 'catOther';
-  icon: string;
+  image: any;
 }
 
 const CATEGORIES: GroupCategory[] = [
-  { id: 'family', key: 'catFamily', icon: '🏡' },
-  { id: 'roommates', key: 'catRoommates', icon: '🏢' },
-  { id: 'trip', key: 'catTrip', icon: '✈️' },
-  { id: 'project', key: 'catProject', icon: '💼' },
-  { id: 'couple', key: 'catCouple', icon: '💑' },
-  { id: 'other', key: 'catOther', icon: '🏷️' },
+  { id: 'family', key: 'catFamily', image: require('@/assets/images/house.jpeg') },
+  { id: 'roommates', key: 'catRoommates', image: require('@/assets/images/group.jpeg') },
+  { id: 'trip', key: 'catTrip', image: require('@/assets/images/trip.jpeg') },
+  { id: 'project', key: 'catProject', image: require('@/assets/images/salaire.jpeg') },
+  { id: 'couple', key: 'catCouple', image: require('@/assets/images/friends circle.jpeg') },
+  { id: 'other', key: 'catOther', image: require('@/assets/images/padlock.jpeg') },
 ];
 
 export default function CreateGroupScreen() {
@@ -146,11 +146,7 @@ export default function CreateGroupScreen() {
             onPress={() => router.back()}
             accessibilityLabel={t.createGroupScreen.backAria}
           >
-            <Image
-              source={require('@/assets/images/icons/arrow-left.png')}
-              style={{ width: 16, height: 16 }}
-              resizeMode="contain"
-            />
+            <Text style={styles.backBtnText}>{t.common.back}</Text>
           </Pressable>
           <Image
             source={require('@/assets/images/Shared-Logo.jpeg')}
@@ -208,7 +204,12 @@ export default function CreateGroupScreen() {
                 <Text style={styles.heroBadgeText}>{t.createGroupScreen.badge}</Text>
               </View>
               <View style={styles.activeSecBadge}>
-                <Text style={styles.activeSecText}>🔒 AES-256</Text>
+                <Image
+                  source={require('@/assets/images/padlock.jpeg')}
+                  style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
+                  resizeMode="cover"
+                />
+                <Text style={styles.activeSecText}>AES-256</Text>
               </View>
             </View>
             <Text style={styles.heroTitle}>{t.createGroupScreen.title}</Text>
@@ -240,7 +241,11 @@ export default function CreateGroupScreen() {
                     style={[styles.categoryChip, isSelected && styles.categoryChipActive]}
                     onPress={() => setSelectedCategory(cat)}
                   >
-                    <Text style={styles.categoryIcon}>{cat.icon}</Text>
+                    <Image
+                      source={cat.image}
+                      style={{ width: 24, height: 24, borderRadius: Radius.xs, marginBottom: 4 }}
+                      resizeMode="contain"
+                    />
                     <Text
                       style={[
                         styles.categoryText,
@@ -305,7 +310,7 @@ export default function CreateGroupScreen() {
               />
             </View>
             <Text style={styles.budgetNote}>
-              💡 {t.createGroupScreen.budgetNote} ({formatAmount(numericBudget)})
+              {t.createGroupScreen.budgetNote} ({formatAmount(numericBudget)})
             </Text>
           </View>
 
@@ -389,15 +394,29 @@ export default function CreateGroupScreen() {
 
               <View style={styles.inviteActionBtns}>
                 <Pressable style={styles.inviteActionChip} onPress={handleCopyCode}>
-                  <Text style={styles.inviteActionChipText}>📋 {t.createGroupScreen.copyCode}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Image
+                      source={require('@/assets/images/key.jpeg')}
+                      style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
+                      resizeMode="cover"
+                    />
+                    <Text style={styles.inviteActionChipText}>{t.createGroupScreen.copyCode}</Text>
+                  </View>
                 </Pressable>
                 <Pressable
                   style={[styles.inviteActionChip, { backgroundColor: Colors.PRIMARY }]}
                   onPress={handleShareInvite}
                 >
-                  <Text style={[styles.inviteActionChipText, { color: Colors.ON_PRIMARY }]}>
-                    🔗 {t.createGroupScreen.shareLink}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Image
+                      source={require('@/assets/images/invite.jpeg')}
+                      style={{ width: 14, height: 14, borderRadius: Radius.xs, marginRight: 4 }}
+                      resizeMode="contain"
+                    />
+                    <Text style={[styles.inviteActionChipText, { color: Colors.ON_PRIMARY }]}>
+                      {t.createGroupScreen.shareLink}
+                    </Text>
+                  </View>
                 </Pressable>
               </View>
             </View>
@@ -405,7 +424,11 @@ export default function CreateGroupScreen() {
             {/* QR Preview Representation */}
             <View style={styles.qrRepresentationRow}>
               <View style={styles.qrMockIcon}>
-                <Text style={{ fontSize: 28 }}>🏁</Text>
+                <Image
+                  source={require('@/assets/images/key.jpeg')}
+                  style={{ width: 28, height: 28, borderRadius: Radius.xs }}
+                  resizeMode="contain"
+                />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.qrTitle}>{t.createGroupScreen.qrScanTitle}</Text>
@@ -435,13 +458,18 @@ export default function CreateGroupScreen() {
             <View style={styles.emailTagsList}>
               {invitedEmails.map((email) => (
                 <View key={email} style={styles.emailTag}>
-                  <Text style={styles.emailTagText}>👤 {email}</Text>
+                  <Image
+                    source={require('@/assets/images/profile.jpeg')}
+                    style={{ width: 14, height: 14, borderRadius: Radius.full, marginRight: 4 }}
+                    resizeMode="cover"
+                  />
+                  <Text style={styles.emailTagText}>{email}</Text>
                   <Pressable
                     onPress={() => handleRemoveEmail(email)}
                     hitSlop={8}
                     accessibilityLabel={t.createGroupScreen.removeMember}
                   >
-                    <Text style={styles.emailTagRemove}>✕</Text>
+                    <Text style={styles.emailTagRemove}>-</Text>
                   </Pressable>
                 </View>
               ))}
@@ -493,16 +521,16 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   backBtn: {
-    width: 36,
-    height: 36,
+    paddingHorizontal: 10,
+    height: 32,
     borderRadius: Radius.full,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.SURFACE_LOW,
   },
-  backBtnIcon: {
-    fontSize: 20,
-    color: Colors.ON_SURFACE,
+  backBtnText: {
+    fontSize: 12,
+    color: Colors.PRIMARY,
     fontWeight: '700',
   },
   headerLogo: {

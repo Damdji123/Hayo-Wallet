@@ -30,6 +30,7 @@ interface ActivityItem {
   time: string;
   dateGroup: 'today' | 'yesterday' | 'earlier';
   category?: string;
+  categoryImage?: any;
   categoryIcon?: string;
   description: string;
   amountUgx?: number;
@@ -56,7 +57,7 @@ const ACTIVITIES: ActivityItem[] = [
     time: '11:30 AM',
     dateGroup: 'today',
     category: 'Food & Groceries',
-    categoryIcon: '🛒',
+    categoryImage: require('@/assets/images/cart.jpeg'),
     description: 'Weekly supermarket shopping at Carrefour',
     amountUgx: 80000,
     amountPrefix: '',
@@ -65,7 +66,6 @@ const ACTIVITIES: ActivityItem[] = [
     badgeLabelFr: 'En attente',
     badgeBg: Colors.TERTIARY_FIXED,
     badgeColor: Colors.ON_TERTIARY_FIXED,
-    badgeIcon: '⏳',
     expenseId: 'EXP-8891-UG',
   },
   {
@@ -78,7 +78,7 @@ const ACTIVITIES: ActivityItem[] = [
     time: '08:45 AM',
     dateGroup: 'today',
     category: 'MTN MoMo Instant',
-    categoryIcon: '📱',
+    categoryImage: require('@/assets/images/Reglement.jpeg'),
     description: 'Groceries refund to Jane',
     amountUgx: 50000,
     amountPrefix: '',
@@ -88,7 +88,6 @@ const ACTIVITIES: ActivityItem[] = [
     badgeLabelFr: 'Réglé',
     badgeBg: Colors.SECONDARY_CONTAINER,
     badgeColor: Colors.ON_SECONDARY_CONTAINER,
-    badgeIcon: '✓',
   },
   {
     id: 'act-3',
@@ -100,7 +99,7 @@ const ACTIVITIES: ActivityItem[] = [
     time: '10:30 AM',
     dateGroup: 'yesterday',
     category: 'Pool Top-up • Family Pot',
-    categoryIcon: '🏦',
+    categoryImage: require('@/assets/images/add revenu.jpeg'),
     description: 'Automatic scheduled deposit',
     amountUgx: 100000,
     amountPrefix: '+',
@@ -110,7 +109,6 @@ const ACTIVITIES: ActivityItem[] = [
     badgeLabelFr: 'Cagnotte Alimentée',
     badgeBg: Colors.PRIMARY_FIXED,
     badgeColor: Colors.ON_PRIMARY_FIXED,
-    badgeIcon: '🏛️',
     isYou: true,
   },
   {
@@ -123,16 +121,15 @@ const ACTIVITIES: ActivityItem[] = [
     time: '04:15 PM',
     dateGroup: 'yesterday',
     category: 'Transport & Fuel',
-    categoryIcon: '🚗',
+    categoryImage: require('@/assets/images/transport.jpeg'),
     description: 'Vacation Trip highway fuel',
     amountUgx: 60000,
     amountPrefix: '',
     groupName: 'Vacation Trip',
-    badgeLabelEn: 'Approved ✓',
-    badgeLabelFr: 'Validé ✓',
+    badgeLabelEn: 'Approved',
+    badgeLabelFr: 'Validé',
     badgeBg: Colors.SECONDARY_CONTAINER,
     badgeColor: Colors.ON_SECONDARY_CONTAINER,
-    badgeIcon: '✓',
   },
   {
     id: 'act-5',
@@ -144,7 +141,7 @@ const ACTIVITIES: ActivityItem[] = [
     time: '06:20 PM',
     dateGroup: 'earlier',
     category: 'Joined "Family (Famille)"',
-    categoryIcon: '👤',
+    categoryImage: require('@/assets/images/group.jpeg'),
     description: 'Via invite link: ABCD-1234',
     groupName: 'Family',
     badgeLabelEn: 'Member',
@@ -255,9 +252,15 @@ export default function ActivityFeedScreen() {
         <View style={styles.cardDetailBox}>
           <View style={styles.detailTopRow}>
             <View style={styles.categoryTitleGroup}>
-              {item.categoryIcon && (
+              {item.categoryImage ? (
+                <Image
+                  source={item.categoryImage}
+                  style={{ width: 18, height: 18, borderRadius: Radius.xs, marginRight: Spacing.xs }}
+                  resizeMode="contain"
+                />
+              ) : item.categoryIcon ? (
                 <Text style={{ fontSize: 16 }}>{item.categoryIcon}</Text>
-              )}
+              ) : null}
               <Text style={styles.categoryTitleText}>{item.category}</Text>
             </View>
             {formattedAmount && (
@@ -298,7 +301,6 @@ export default function ActivityFeedScreen() {
               onPress={() => router.push('/(main)/expense-details' as any)}
             >
               <Text style={styles.viewDetailsText}>{t.activityFeed.viewDetails}</Text>
-              <Text style={styles.viewDetailsArrow}>↗</Text>
             </Pressable>
           </View>
         )}
@@ -364,7 +366,11 @@ export default function ActivityFeedScreen() {
       {/* ── Toast Notification Banner ── */}
       {toastVisible && (
         <View style={[styles.toastBanner, Shadows.lg]}>
-          <Text style={styles.toastIcon}>✓</Text>
+          <Image
+            source={require('@/assets/images/padlock.jpeg')}
+            style={{ width: 14, height: 14, borderRadius: 7 }}
+            resizeMode="cover"
+          />
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
@@ -382,7 +388,11 @@ export default function ActivityFeedScreen() {
               <Text style={styles.syncStatusText}>{t.activityFeed.syncActive}</Text>
             </View>
             <View style={styles.syncTimeRow}>
-              <Text style={{ fontSize: 13 }}>🕒</Text>
+              <Image
+                source={require('@/assets/images/cloud.jpeg')}
+                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
+                resizeMode="cover"
+              />
               <Text style={styles.syncTimeText}>2m ago</Text>
             </View>
           </View>
@@ -403,7 +413,11 @@ export default function ActivityFeedScreen() {
         >
           <View style={styles.approvalsCalloutLeft}>
             <View style={styles.approvalsIconWrap}>
-              <Text style={{ fontSize: 18 }}>🔔</Text>
+              <Image
+                source={require('@/assets/images/notification.jpg')}
+                style={{ width: 22, height: 22, borderRadius: Radius.full }}
+                resizeMode="cover"
+              />
             </View>
             <View>
               <Text style={styles.approvalsCalloutTitle}>
@@ -415,7 +429,7 @@ export default function ActivityFeedScreen() {
             </View>
           </View>
           <View style={styles.approvalsCalloutBtn}>
-            <Text style={styles.approvalsCalloutBtnText}>{t.activityFeed.reviewBtn} →</Text>
+            <Text style={styles.approvalsCalloutBtnText}>{t.activityFeed.reviewBtn}</Text>
           </View>
         </Pressable>
 
@@ -478,7 +492,11 @@ export default function ActivityFeedScreen() {
                 )
               }
             >
-              <Text style={{ fontSize: 16 }}>👥</Text>
+              <Image
+                source={require('@/assets/images/group.jpeg')}
+                style={{ width: 18, height: 18, borderRadius: Radius.xs, marginRight: Spacing.xs }}
+                resizeMode="contain"
+              />
               <Text style={styles.groupSelectorText} numberOfLines={1}>
                 Filter:{' '}
                 <Text style={{ fontWeight: '700' }}>
@@ -498,14 +516,18 @@ export default function ActivityFeedScreen() {
                 onPress={() => setShowSearch((v) => !v)}
                 accessibilityLabel="Search activities"
               >
-                <Text style={{ fontSize: 16 }}>🔍</Text>
+                <Text style={{ fontSize: 13, color: Colors.PRIMARY, fontWeight: '700' }}>Search</Text>
               </Pressable>
               <Pressable
                 style={styles.toolIconBtn}
                 onPress={() => router.push('/(main)/balances' as any)}
                 accessibilityLabel="View Balances"
               >
-                <Text style={{ fontSize: 16 }}>⚖️</Text>
+                <Image
+                  source={require('@/assets/images/Reglement.jpeg')}
+                  style={{ width: 18, height: 18, borderRadius: Radius.xs }}
+                  resizeMode="contain"
+                />
               </Pressable>
             </View>
           </View>
@@ -523,7 +545,7 @@ export default function ActivityFeedScreen() {
               />
               {searchQuery.length > 0 && (
                 <Pressable onPress={() => setSearchQuery('')}>
-                  <Text style={{ fontSize: 16, color: Colors.OUTLINE }}>✕</Text>
+                  <Text style={{ fontSize: 13, color: Colors.OUTLINE, fontWeight: '700' }}>Clear</Text>
                 </Pressable>
               )}
             </View>
@@ -603,7 +625,11 @@ export default function ActivityFeedScreen() {
         <View style={[styles.auditCard, Shadows.sm]}>
           <View style={styles.auditCardHeader}>
             <View style={styles.auditTitleLeft}>
-              <Text style={{ fontSize: 18 }}>🛡️</Text>
+              <Image
+                source={require('@/assets/images/padlock.jpeg')}
+                style={{ width: 20, height: 20, borderRadius: 10, marginRight: Spacing.xs }}
+                resizeMode="cover"
+              />
               <Text style={styles.auditCardTitle}>{t.activityFeed.auditTitle}</Text>
             </View>
             <Text style={styles.auditEventCount}>24 events</Text>
@@ -617,7 +643,6 @@ export default function ActivityFeedScreen() {
               onPress={() => handleExport('csv')}
               accessibilityLabel={t.activityFeed.exportCsv}
             >
-              <Text style={{ fontSize: 15 }}>📥</Text>
               <Text style={styles.exportBtnText}>{t.activityFeed.exportCsv}</Text>
             </Pressable>
 
@@ -626,7 +651,6 @@ export default function ActivityFeedScreen() {
               onPress={() => handleExport('pdf')}
               accessibilityLabel={t.activityFeed.auditPdf}
             >
-              <Text style={{ fontSize: 15 }}>📄</Text>
               <Text style={styles.exportBtnText}>{t.activityFeed.auditPdf}</Text>
             </Pressable>
 
@@ -635,7 +659,11 @@ export default function ActivityFeedScreen() {
               onPress={() => router.push('/(main)/audit-log' as any)}
               accessibilityLabel="Full Audit Log"
             >
-              <Text style={{ fontSize: 15 }}>🛡️</Text>
+              <Image
+                source={require('@/assets/images/padlock.jpeg')}
+                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
+                resizeMode="cover"
+              />
               <Text style={[styles.exportBtnText, { color: Colors.PRIMARY }]}>Audit Trail</Text>
             </Pressable>
           </View>

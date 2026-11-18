@@ -66,7 +66,11 @@ export default function DashboardScreen() {
             accessibilityLabel="Notifications"
             accessibilityRole="button"
           >
-            <Text style={{ fontSize: 18 }}>🔔</Text>
+            <Image
+              source={require('@/assets/images/notification.jpg')}
+              style={{ width: 20, height: 20, borderRadius: Radius.full }}
+              resizeMode="contain"
+            />
             <View style={styles.notificationDot} />
           </Pressable>
 
@@ -80,9 +84,11 @@ export default function DashboardScreen() {
             {user?.imageUrl ? (
               <Image source={{ uri: user.imageUrl }} style={styles.avatarImg} />
             ) : (
-              <View style={styles.avatarFallback}>
-                <Text style={{ fontSize: 14 }}>👤</Text>
-              </View>
+              <Image
+                source={require('@/assets/images/profile.jpeg')}
+                style={styles.avatarImg}
+                resizeMode="cover"
+              />
             )}
           </Pressable>
         </View>
@@ -101,7 +107,6 @@ export default function DashboardScreen() {
               <Text style={styles.greetingText}>
                 {t.dashboard.greeting}, {userName}
               </Text>
-              <Text style={{ fontSize: 18 }}>👋</Text>
             </View>
             <View style={styles.syncRow}>
               <View style={styles.syncDot} />
@@ -131,7 +136,11 @@ export default function DashboardScreen() {
             {/* Top Row: Label & Privacy Eye Action */}
             <View style={styles.balanceTopRow}>
               <View style={styles.balanceLabelGroup}>
-                <Text style={{ fontSize: 16 }}>🏛️</Text>
+                <Image
+                  source={require('@/assets/images/depense.png')}
+                  style={{ width: 18, height: 18, borderRadius: Radius.xs }}
+                  resizeMode="contain"
+                />
                 <Text style={styles.balanceLabel}>{t.dashboard.totalBalance}</Text>
               </View>
 
@@ -140,7 +149,11 @@ export default function DashboardScreen() {
                 onPress={() => setBalanceVisible((v) => !v)}
                 accessibilityLabel="Toggle balance visibility"
               >
-                <Text style={{ fontSize: 16 }}>{balanceVisible ? '👁️' : '🙈'}</Text>
+                <Image
+                  source={require('@/assets/images/yeux.jpeg')}
+                  style={{ width: 20, height: 20, borderRadius: Radius.full, opacity: balanceVisible ? 1 : 0.4 }}
+                  resizeMode="contain"
+                />
               </Pressable>
             </View>
 
@@ -150,7 +163,11 @@ export default function DashboardScreen() {
                 {balanceVisible ? formatAmount(1250000) : '••••••••••••'}
               </Text>
               <View style={styles.verifiedRow}>
-                <Text style={{ fontSize: 12 }}>🛡️</Text>
+                <Image
+                  source={require('@/assets/images/padlock.jpeg')}
+                  style={{ width: 12, height: 12, borderRadius: 6 }}
+                  resizeMode="cover"
+                />
                 <Text style={styles.verifiedText}>{t.dashboard.manualSync}</Text>
               </View>
             </View>
@@ -178,7 +195,11 @@ export default function DashboardScreen() {
         <View style={[styles.pendingBanner, Shadows.sm]}>
           <View style={styles.pendingLeft}>
             <View style={styles.pendingIconWrap}>
-              <Text style={{ fontSize: 18 }}>🔔</Text>
+              <Image
+                source={require('@/assets/images/notification.jpg')}
+                style={{ width: 20, height: 20, borderRadius: Radius.full }}
+                resizeMode="contain"
+              />
             </View>
             <View style={styles.pendingTextCol}>
               <Text style={styles.pendingTitle}>{t.dashboard.pendingBanner}</Text>
@@ -210,7 +231,11 @@ export default function DashboardScreen() {
               onPress={() => router.push('/(main)/personal-wallet' as any)}
             >
               <View style={[styles.actionIconCircle, { backgroundColor: Colors.SECONDARY_CONTAINER + '60' }]}>
-                <Text style={{ fontSize: 18, color: Colors.SECONDARY }}>↓</Text>
+                <Image
+                  source={require('@/assets/images/add revenu.jpeg')}
+                  style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                  resizeMode="contain"
+                />
               </View>
               <Text style={styles.actionTileText}>{t.dashboard.addIncome}</Text>
             </Pressable>
@@ -221,7 +246,11 @@ export default function DashboardScreen() {
               onPress={() => router.push('/(main)/add-expense' as any)}
             >
               <View style={[styles.actionIconCircle, { backgroundColor: '#FFDAD6' }]}>
-                <Text style={{ fontSize: 18, color: Colors.ERROR }}>↑</Text>
+                <Image
+                  source={require('@/assets/images/depense.png')}
+                  style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                  resizeMode="contain"
+                />
               </View>
               <Text style={styles.actionTileText}>{t.dashboard.addExpense}</Text>
             </Pressable>
@@ -232,7 +261,11 @@ export default function DashboardScreen() {
               onPress={() => router.push('/(main)/create-group' as any)}
             >
               <View style={[styles.actionIconCircle, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                <Text style={{ fontSize: 18 }}>👥</Text>
+                <Image
+                  source={require('@/assets/images/group.jpeg')}
+                  style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                  resizeMode="contain"
+                />
               </View>
               <Text style={styles.actionTileText}>{t.dashboard.createGroup}</Text>
             </Pressable>
@@ -243,7 +276,11 @@ export default function DashboardScreen() {
               onPress={() => router.push('/(main)/groups' as any)}
             >
               <View style={[styles.actionIconCircle, { backgroundColor: Colors.SURFACE_CONTAINER_HIGH }]}>
-                <Text style={{ fontSize: 18 }}>✉️</Text>
+                <Image
+                  source={require('@/assets/images/invite.jpeg')}
+                  style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                  resizeMode="contain"
+                />
               </View>
               <Text style={styles.actionTileText}>{t.dashboard.invite}</Text>
             </Pressable>
@@ -271,7 +308,11 @@ export default function DashboardScreen() {
             >
               <View style={styles.groupCardTop}>
                 <View style={[styles.groupIconCircle, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                  <Text style={{ fontSize: 16 }}>🏠</Text>
+                  <Image
+                    source={require('@/assets/images/house.jpeg')}
+                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.roleBadge}>
                   <Text style={styles.roleBadgeText}>Owner</Text>
@@ -291,7 +332,11 @@ export default function DashboardScreen() {
             >
               <View style={styles.groupCardTop}>
                 <View style={[styles.groupIconCircle, { backgroundColor: '#FFDDB8' }]}>
-                  <Text style={{ fontSize: 16 }}>✈️</Text>
+                  <Image
+                    source={require('@/assets/images/trip.jpeg')}
+                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.roleBadge}>
                   <Text style={styles.roleBadgeText}>Member</Text>
@@ -311,7 +356,11 @@ export default function DashboardScreen() {
             >
               <View style={styles.groupCardTop}>
                 <View style={[styles.groupIconCircle, { backgroundColor: Colors.SECONDARY_CONTAINER }]}>
-                  <Text style={{ fontSize: 16 }}>🎉</Text>
+                  <Image
+                    source={require('@/assets/images/friends circle.jpeg')}
+                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.roleBadge}>
                   <Text style={styles.roleBadgeText}>Member</Text>
@@ -343,7 +392,11 @@ export default function DashboardScreen() {
             <View style={styles.activityItem}>
               <View style={styles.activityLeft}>
                 <View style={[styles.activityIconCircle, { backgroundColor: Colors.SECONDARY_CONTAINER + '60' }]}>
-                  <Text style={{ fontSize: 16 }}>💵</Text>
+                  <Image
+                    source={require('@/assets/images/salaire.jpeg')}
+                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.activityInfo}>
                   <Text style={styles.activityTitle}>{t.dashboard.salary}</Text>
@@ -367,7 +420,11 @@ export default function DashboardScreen() {
             >
               <View style={styles.activityLeft}>
                 <View style={[styles.activityIconCircle, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                  <Text style={{ fontSize: 16 }}>🛒</Text>
+                  <Image
+                    source={require('@/assets/images/cart.jpeg')}
+                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.activityInfo}>
                   <Text style={styles.activityTitle}>{t.dashboard.groceries}</Text>
@@ -389,7 +446,11 @@ export default function DashboardScreen() {
             >
               <View style={styles.activityLeft}>
                 <View style={[styles.activityIconCircle, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                  <Text style={{ fontSize: 16 }}>🚗</Text>
+                  <Image
+                    source={require('@/assets/images/transport.jpeg')}
+                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.activityInfo}>
                   <Text style={styles.activityTitle}>{t.dashboard.transport}</Text>
@@ -408,7 +469,11 @@ export default function DashboardScreen() {
             <View style={styles.activityItem}>
               <View style={styles.activityLeft}>
                 <View style={[styles.activityIconCircle, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                  <Text style={{ fontSize: 16 }}>🤝</Text>
+                  <Image
+                    source={require('@/assets/images/Reglement.jpeg')}
+                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
                 </View>
                 <View style={styles.activityInfo}>
                   <Text style={styles.activityTitle}>{t.dashboard.settlementMike}</Text>
@@ -418,7 +483,7 @@ export default function DashboardScreen() {
               <View style={styles.activityRight}>
                 <Text style={[styles.activityAmount, { color: Colors.PRIMARY }]}>{formatAmount(50000)}</Text>
                 <View style={styles.settledBadge}>
-                  <Text style={styles.settledBadgeText}>✓ {t.dashboard.settled}</Text>
+                  <Text style={styles.settledBadgeText}>{t.dashboard.settled}</Text>
                 </View>
               </View>
             </View>
@@ -428,7 +493,11 @@ export default function DashboardScreen() {
         {/* ── Offline Reconcile Trust Banner ── */}
         <View style={styles.offlineReconcileBanner}>
           <View style={styles.offlineReconcileLeft}>
-            <Text style={{ fontSize: 16 }}>☁️</Text>
+            <Image
+              source={require('@/assets/images/cloud.jpeg')}
+              style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+              resizeMode="contain"
+            />
             <Text style={styles.offlineReconcileText}>{t.dashboard.offlineReconcile}</Text>
           </View>
           <Text style={styles.activeTag}>{t.dashboard.active}</Text>

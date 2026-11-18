@@ -231,7 +231,11 @@ export default function BalancesScreen() {
       {/* ── Toast Notification Banner ── */}
       {toastVisible && (
         <View style={[styles.toastBanner, Shadows.lg]}>
-          <Text style={styles.toastIcon}>✓</Text>
+          <Image
+            source={require('@/assets/images/padlock.jpeg')}
+            style={{ width: 14, height: 14, borderRadius: 7 }}
+            resizeMode="cover"
+          />
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
@@ -245,7 +249,11 @@ export default function BalancesScreen() {
         <View style={styles.sectionHeaderRow}>
           <View style={styles.sectionTitleLeft}>
             <View style={styles.sectionIconCircle}>
-              <Text style={{ fontSize: 18 }}>⚖️</Text>
+              <Image
+                source={require('@/assets/images/Reglement.jpeg')}
+                style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                resizeMode="contain"
+              />
             </View>
             <View>
               <Text style={styles.sectionTitle}>{t.balances.title}</Text>
@@ -258,7 +266,11 @@ export default function BalancesScreen() {
             onPress={() => setPrivacyHidden((v) => !v)}
             accessibilityLabel="Toggle balance visibility"
           >
-            <Text style={{ fontSize: 18 }}>{privacyHidden ? '🙈' : '👁️'}</Text>
+            <Image
+              source={require('@/assets/images/yeux.jpeg')}
+              style={{ width: 20, height: 20, opacity: privacyHidden ? 0.4 : 1 }}
+              resizeMode="contain"
+            />
           </Pressable>
         </View>
 
@@ -332,7 +344,11 @@ export default function BalancesScreen() {
           <View style={styles.breakdownGrid}>
             <View style={styles.breakdownTile}>
               <View style={styles.breakdownTileHeader}>
-                <Text style={{ fontSize: 15, color: Colors.SECONDARY }}>↙</Text>
+                <Image
+                  source={require('@/assets/images/add revenu.jpeg')}
+                  style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
+                  resizeMode="cover"
+                />
                 <Text style={styles.toReceiveLabel}>{t.balances.toReceive}</Text>
               </View>
               <Text style={styles.breakdownTileVal}>
@@ -343,7 +359,11 @@ export default function BalancesScreen() {
 
             <View style={[styles.breakdownTile, styles.oweTile]}>
               <View style={styles.breakdownTileHeader}>
-                <Text style={{ fontSize: 15, color: Colors.ERROR }}>↗</Text>
+                <Image
+                  source={require('@/assets/images/depense.png')}
+                  style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
+                  resizeMode="cover"
+                />
                 <Text style={styles.youOweLabel}>{t.balances.youOwe}</Text>
               </View>
               <Text style={[styles.breakdownTileVal, { color: Colors.ERROR }]}>
@@ -354,14 +374,25 @@ export default function BalancesScreen() {
           </View>
 
           <View style={styles.heroFooter}>
-            <Text style={styles.reconcileText}>🛡️ Reconciled offline in UTC</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Image
+                source={require('@/assets/images/padlock.jpeg')}
+                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
+                resizeMode="cover"
+              />
+              <Text style={styles.reconcileText}>Reconciled offline in UTC</Text>
+            </View>
             <Text style={styles.updatedTimeText}>Updated 5m ago</Text>
           </View>
         </View>
 
         {/* ── Offline Manual Settlement Notice Banner ── */}
         <View style={styles.noticeBanner}>
-          <Text style={{ fontSize: 20 }}>ℹ️</Text>
+          <Image
+            source={require('@/assets/images/cloud.jpeg')}
+            style={{ width: 22, height: 22, borderRadius: Radius.xs, marginRight: Spacing.sm }}
+            resizeMode="contain"
+          />
           <View style={styles.noticeCol}>
             <Text style={styles.noticeTitle}>{t.balances.offlineNoticeTitle}</Text>
             <Text style={styles.noticeDesc}>{t.balances.offlineNoticeDesc}</Text>
@@ -452,7 +483,7 @@ export default function BalancesScreen() {
                         style={[styles.settleBtn, Shadows.sm]}
                         onPress={() => router.push('/(main)/settle-up' as any)}
                       >
-                        <Text style={styles.settleBtnText}>{t.balances.settleUpBtn} →</Text>
+                        <Text style={styles.settleBtnText}>{t.balances.settleUpBtn}</Text>
                       </Pressable>
                     )}
 
@@ -494,7 +525,11 @@ export default function BalancesScreen() {
             style={[styles.recordSettlementBigBtn, Shadows.md]}
             onPress={() => router.push('/(main)/settle-up' as any)}
           >
-            <Text style={{ fontSize: 18, color: Colors.ON_PRIMARY }}>💳</Text>
+            <Image
+              source={require('@/assets/images/Reglement.jpeg')}
+              style={{ width: 20, height: 20, borderRadius: Radius.xs, marginRight: 8 }}
+              resizeMode="contain"
+            />
             <Text style={styles.recordSettlementBigBtnText}>
               {t.balances.recordSettlementAction}
             </Text>
@@ -505,7 +540,11 @@ export default function BalancesScreen() {
               style={[styles.exportToolBtn, Shadows.sm]}
               onPress={handleExportPdf}
             >
-              <Text style={{ fontSize: 16 }}>📄</Text>
+              <Image
+                source={require('@/assets/images/salaire.jpeg')}
+                style={{ width: 16, height: 16, borderRadius: 8, marginRight: 4 }}
+                resizeMode="cover"
+              />
               <Text style={styles.exportToolBtnText}>{t.balances.exportPdf}</Text>
             </Pressable>
 
@@ -513,7 +552,11 @@ export default function BalancesScreen() {
               style={[styles.exportToolBtn, Shadows.sm, { backgroundColor: Colors.PRIMARY_FIXED }]}
               onPress={() => router.push('/(main)/contributions' as any)}
             >
-              <Text style={{ fontSize: 16 }}>💰</Text>
+              <Image
+                source={require('@/assets/images/salaire.jpeg')}
+                style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 4 }}
+                resizeMode="contain"
+              />
               <Text style={[styles.exportToolBtnText, { color: Colors.PRIMARY }]}>
                 {t.contributionsScreen.title}
               </Text>
@@ -523,7 +566,11 @@ export default function BalancesScreen() {
               style={[styles.exportToolBtn, Shadows.sm]}
               onPress={handleShareSummary}
             >
-              <Text style={{ fontSize: 16 }}>🔗</Text>
+              <Image
+                source={require('@/assets/images/invite.jpeg')}
+                style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 4 }}
+                resizeMode="contain"
+              />
               <Text style={styles.exportToolBtnText}>{t.balances.shareSummary}</Text>
             </Pressable>
           </View>
