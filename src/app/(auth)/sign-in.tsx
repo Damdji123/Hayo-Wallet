@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Image,
   KeyboardAvoidingView,
@@ -13,9 +14,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useSignIn, useSSO } from '@clerk/expo';
-import * as AuthSession from 'expo-auth-session';
-import * as WebBrowser from 'expo-web-browser';
+import { useAuth, useClerk, useSignIn, useUser } from '@clerk/expo';
+import { useSocialAuth } from '@/hooks/use-social-auth';
+import { getClerkErrorMessage } from '@/utils/clerk-errors';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useLanguage } from '@/context/language-context';
@@ -49,7 +50,11 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
       ]}
       pointerEvents="none"
     >
-      <Text style={{ fontSize: 16, color: Colors.ON_SECONDARY_CONTAINER }}>✓</Text>
+      <Image
+        source={require('@/assets/images/padlock.jpeg')}
+        style={{ width: 16, height: 16, borderRadius: 8 }}
+        resizeMode="cover"
+      />
       <Text style={styles.toastText}>{message}</Text>
     </Animated.View>
   );
@@ -74,8 +79,11 @@ export default function SignInScreen() {
   const { lang, setLang, t } = useLanguage();
 
   // Clerk hooks
-  const { signIn } = useSignIn();
-  const { startSSOFlow } = useSSO();
+  const { signIn, fetchStatus } = useSignIn();
+  const { isLoaded: isAuthLoaded, isSignedIn, signOut } = useAuth();
+  const { setActive, client } = useClerk();
+  const { user } = useUser();
+  const { startSocialAuth, activeStrategy, isSocialLoading } = useSocialAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -86,6 +94,13 @@ export default function SignInScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
+
+  // If user is already authenticated, immediately route to dashboard
+  useEffect(() => {
+    if (isAuthLoaded && isSignedIn) {
+      router.replace('/(main)/dashboard' as any);
+    }
+  }, [isAuthLoaded, isSignedIn]);
 
   // Sync route param with context if provided
   useEffect(() => {
@@ -123,22 +138,65 @@ export default function SignInScreen() {
       return;
     }
 
+    if (!signIn) {
+      showToast(t.common.loading);
+      return;
+    }
+
     setIsLoading(true);
 
     try {
-      const { error } = await signIn.password({
+      const res = await signIn.password({
         emailAddress: email.trim(),
         password,
       });
 
+      const error = res?.error;
       if (error) {
+        const errorMsg = (error as any).errors?.[0]?.message || error.message || '';
+        const errorCode = (error as any).errors?.[0]?.code || '';
+        const lowerMsg = errorMsg.toLowerCase();
+
+        // If session already exists on device
+        if (
+          errorCode === 'session_exists' ||
+          lowerMsg.includes('session already exist') ||
+          lowerMsg.includes('already signed in')
+        ) {
+          const currentEmail = user?.primaryEmailAddress?.emailAddress;
+          // If the user is trying to sign in as a DIFFERENT user, clear existing session & retry
+          if (currentEmail && currentEmail.toLowerCase() !== email.trim().toLowerCase()) {
+            await signOut();
+            const retryRes = await signIn.password({
+              emailAddress: email.trim(),
+              password,
+            });
+            if (retryRes?.error) {
+              showToast((retryRes.error as any).errors?.[0]?.message || retryRes.error.message);
+              setIsLoading(false);
+              return;
+            }
+          }
+
+          RateLimiter.record('signin_email', true);
+          showToast(t.signIn.toastSuccess);
+          const activeSessionId = client?.sessions?.[0]?.id;
+          if (activeSessionId && setActive) {
+            try {
+              await setActive({ session: activeSessionId });
+            } catch {}
+          }
+          router.replace('/(main)/dashboard' as any);
+          setIsLoading(false);
+          return;
+        }
+
         RateLimiter.record('signin_email', false);
         const remaining = RateLimiter.getRemainingLockout('signin_email');
         if (remaining > 0) {
           showToast(t.signIn.rateLimitLocked.replace('{seconds}', String(remaining)));
         } else {
-          const msg = (error as any).errors?.[0]?.message || error.message || t.signIn.invalidCredentials;
-          showToast(msg);
+          showToast(errorMsg || t.signIn.invalidCredentials);
         }
         setIsLoading(false);
         return;
@@ -148,97 +206,86 @@ export default function SignInScreen() {
 
       if (signIn.status === 'complete') {
         showToast(t.signIn.toastSuccess);
+        if (signIn.createdSessionId && setActive) {
+          try {
+            await setActive({ session: signIn.createdSessionId });
+          } catch {}
+        }
         await signIn.finalize({
           navigate: () => {
-            router.replace('/explore');
+            router.replace('/(main)/dashboard' as any);
           },
         });
       }
     } catch (err: any) {
+      const errorMsg = err?.errors?.[0]?.message || err?.message || '';
+      const errorCode = err?.errors?.[0]?.code || '';
+      const lowerMsg = errorMsg.toLowerCase();
+
+      if (
+        errorCode === 'session_exists' ||
+        lowerMsg.includes('session already exist') ||
+        lowerMsg.includes('already signed in')
+      ) {
+        RateLimiter.record('signin_email', true);
+        showToast(t.signIn.toastSuccess);
+        const activeSessionId = client?.sessions?.[0]?.id;
+        if (activeSessionId && setActive) {
+          try {
+            await setActive({ session: activeSessionId });
+          } catch {}
+        }
+        router.replace('/(main)/dashboard' as any);
+        return;
+      }
+
       RateLimiter.record('signin_email', false);
-      const msg = err?.errors?.[0]?.message || err?.message || t.signIn.invalidCredentials;
-      showToast(msg);
+      const remaining = RateLimiter.getRemainingLockout('signin_email');
+      if (remaining > 0) {
+        showToast(t.signIn.rateLimitLocked.replace('{seconds}', String(remaining)));
+      } else {
+        showToast(getClerkErrorMessage(err, t.signIn.invalidCredentials));
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleSSO = async (strategy: 'oauth_google' | 'oauth_facebook') => {
-    if (isLoading) return;
+    if (isLoading || isSocialLoading) return;
+    const result = await startSocialAuth(strategy);
 
-    // Rate check to throttle fast repeated popup triggers
-    const rateCheck = RateLimiter.check(`sso_${strategy}`);
-    if (!rateCheck.allowed) {
+    if (result.status === 'success') {
+      showToast(t.signIn.toastSuccess);
+      router.replace('/(main)/dashboard' as any);
+      return;
+    }
+    if (result.status === 'incomplete') {
+      router.replace('/(auth)/complete-profile' as any);
+      return;
+    }
+    if (result.status === 'cancelled') {
+      showToast(t.signIn.toastSSOCancelled);
+      return;
+    }
+    if (result.status === 'timeout') {
+      showToast(t.signIn.toastSSOTimeout);
+      return;
+    }
+    if (result.status === 'rate_limited') {
       showToast(t.signIn.rateLimitWarning);
       return;
     }
-
-    let timedOut = false;
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const redirectUrl = AuthSession.makeRedirectUri({ path: 'sso-callback' });
-
-    try {
-      setIsLoading(true);
-      const flow = (async () => {
-        const {
-          createdSessionId,
-          setActive,
-          signUp: ssoSignUp,
-          authSessionResult,
-        } = await startSSOFlow({ strategy, redirectUrl });
-
-        if (timedOut) return;
-
-        if (createdSessionId && setActive) {
-          RateLimiter.record(`sso_${strategy}`, true);
-          await setActive({ session: createdSessionId });
-          if (timedOut) return;
-          showToast(t.signIn.toastSuccess);
-          router.replace('/explore');
-          return;
-        }
-
-        if (ssoSignUp?.status === 'missing_requirements') {
-          const missingFields = ssoSignUp.missingFields?.join(', ');
-          showToast(missingFields
-            ? `${t.signIn.toastSSOIncomplete}: ${missingFields}`
-            : t.signIn.toastSSOIncomplete);
-          return;
-        }
-
-        // A successful browser return without a session usually means Clerk
-        // needs another sign-in/sign-up step; only report cancellation for a
-        // browser session the user actually dismissed.
-        if (authSessionResult?.type === 'cancel' || authSessionResult?.type === 'dismiss') {
-          showToast(t.signIn.toastSSOCancelled);
-        } else {
-          showToast(t.signIn.toastSSOIncomplete);
-        }
-      })();
-
-      const timeout = new Promise<never>((_, reject) => {
-        timeoutId = setTimeout(() => {
-          timedOut = true;
-          reject(new Error(`${t.signIn.toastSSOTimeout} (${redirectUrl})`));
-        }, 90_000);
-      });
-
-      await Promise.race([flow, timeout]);
-    } catch (err: any) {
-      RateLimiter.record(`sso_${strategy}`, false);
-      if (timedOut && Platform.OS !== 'android') {
-        WebBrowser.dismissAuthSession();
+    if (result.status === 'error') {
+      const lower = (result.message || '').toLowerCase();
+      if (lower.includes('already signed in') || lower.includes('session already exist')) {
+        showToast(t.signIn.toastSuccess);
+        router.replace('/(main)/dashboard' as any);
+        return;
       }
-      const msg = err?.errors?.[0]?.message || err?.message || t.signIn.toastSSOError;
-      showToast(msg);
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId);
-      setIsLoading(false);
+      showToast(result.message || t.signIn.toastSSOError);
+      return;
     }
-  };
-
-  const handleBiometric = () => {
-    showToast(t.signIn.toastBiometric);
   };
 
   const handleForgotPassword = () => {
@@ -261,10 +308,51 @@ export default function SignInScreen() {
     outputRange: ['0deg', '360deg'],
   });
 
-  const isSubmitting = isLoading;
+  const isSubmitting = isLoading || fetchStatus === 'fetching' || isSocialLoading;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      {/* ── Fixed Header Bar with Language Switcher (Always Visible) ── */}
+      <View style={styles.headerBar}>
+        {/* Back button */}
+        <Pressable
+          style={styles.backBtn}
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel={t.signIn.backAria}
+        >
+          <Text style={styles.backBtnText}>{t.common.back}</Text>
+        </Pressable>
+
+        {/* Logo and Brand */}
+        <View style={styles.headerBrandRow}>
+          <Image
+            source={require('@/assets/images/Shared-Logo.jpeg')}
+            style={styles.headerLogo}
+            resizeMode="contain"
+          />
+          <Text style={styles.logoText}>{t.signIn.brand}</Text>
+        </View>
+
+        {/* Language Switcher (EN / FR) */}
+        <View style={styles.langToggle}>
+          <Pressable
+            style={[styles.langTab, lang === 'en' && styles.langTabActive]}
+            onPress={() => setLang('en')}
+            accessibilityLabel="Switch to English"
+          >
+            <Text style={[styles.langTabText, lang === 'en' && styles.langTabTextActive]}>EN</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.langTab, lang === 'fr' && styles.langTabActive]}
+            onPress={() => setLang('fr')}
+            accessibilityLabel="Passer au français"
+          >
+            <Text style={[styles.langTabText, lang === 'fr' && styles.langTabTextActive]}>FR</Text>
+          </Pressable>
+        </View>
+      </View>
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -275,52 +363,6 @@ export default function SignInScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* ── Sticky-style header bar ── */}
-          <View style={styles.headerBar}>
-            {/* Back button */}
-            <Pressable
-              style={styles.backBtn}
-              onPress={() => router.back()}
-              accessibilityLabel={t.signIn.backAria}
-            >
-              <Text style={{ fontSize: 18, color: Colors.ON_SURFACE }}>←</Text>
-            </Pressable>
-
-            {/* Logo and Brand */}
-            <View style={styles.headerBrandRow}>
-              <Image
-                source={require('@/assets/images/Shared-Logo.jpeg')}
-                style={styles.headerLogo}
-                resizeMode="contain"
-              />
-              <Text style={styles.logoText}>{t.signIn.brand}</Text>
-            </View>
-
-            {/* Right controls */}
-            <View style={styles.headerRight}>
-              {/* EN/FR toggle */}
-              <View style={styles.langToggle}>
-                <Pressable
-                  style={[styles.langTab, lang === 'en' && styles.langTabActive]}
-                  onPress={() => setLang('en')}
-                  accessibilityLabel="Switch to English"
-                >
-                  <Text style={[styles.langTabText, lang === 'en' && styles.langTabTextActive]}>EN</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.langTab, lang === 'fr' && styles.langTabActive]}
-                  onPress={() => setLang('fr')}
-                  accessibilityLabel="Passer au français"
-                >
-                  <Text style={[styles.langTabText, lang === 'fr' && styles.langTabTextActive]}>FR</Text>
-                </Pressable>
-              </View>
-              {/* Avatar */}
-              <View style={styles.avatarCircle}>
-                <Text style={{ fontSize: 16 }}>👤</Text>
-              </View>
-            </View>
-          </View>
 
           {/* ── Welcome hero card ── */}
           <View style={[styles.heroCard, Shadows.sm]}>
@@ -331,7 +373,11 @@ export default function SignInScreen() {
               <View style={{ flex: 1, gap: Spacing.sm }}>
                 {/* Encrypted pill */}
                 <View style={styles.encryptedPill}>
-                  <Text style={{ fontSize: 10 }}>🔒</Text>
+                  <Image
+                    source={require('@/assets/images/padlock.jpeg')}
+                    style={{ width: 14, height: 14, borderRadius: 7 }}
+                    resizeMode="cover"
+                  />
                   <Text style={styles.encryptedText}>{t.signIn.encryptedSession}</Text>
                 </View>
                 <Text style={styles.heroTitle}>{t.signIn.welcomeBack}</Text>
@@ -378,7 +424,11 @@ export default function SignInScreen() {
             <View style={styles.fieldBlock}>
               <Text style={styles.fieldLabel}>{t.signIn.passwordLabel}</Text>
               <View style={[styles.inputWrap, passwordFocused && styles.inputWrapFocused]}>
-                <Text style={styles.inputIcon}>🔑</Text>
+                <Image
+                  source={require('@/assets/images/key.jpeg')}
+                  style={{ width: 16, height: 16, borderRadius: 8 }}
+                  resizeMode="cover"
+                />
                 <TextInput
                   style={styles.input}
                   value={password}
@@ -395,7 +445,11 @@ export default function SignInScreen() {
                   onPress={() => setSecureText(v => !v)}
                   accessibilityLabel={secureText ? t.signIn.showPassword : t.signIn.hidePassword}
                 >
-                  <Text style={{ fontSize: 18 }}>{secureText ? '👁' : '🙈'}</Text>
+                  <Image
+                    source={secureText ? require('@/assets/images/ClosedEye.png') : require('@/assets/images/OpenEye.png')}
+                    style={styles.eyeIconImage}
+                    resizeMode="contain"
+                  />
                 </Pressable>
               </View>
             </View>
@@ -408,11 +462,16 @@ export default function SignInScreen() {
                 accessibilityLabel={t.signIn.rememberMe}
               >
                 <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
-                  {rememberMe && <Text style={{ color: Colors.ON_PRIMARY, fontSize: 10, fontWeight: '700' }}>✓</Text>}
+                  {rememberMe && (
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.ON_PRIMARY }} />
+                  )}
                 </View>
                 <Text style={styles.rememberText}>{t.signIn.rememberMe}</Text>
               </Pressable>
-              <Pressable onPress={handleForgotPassword} accessibilityLabel={t.signIn.forgotPassword}>
+              <Pressable
+                onPress={() => router.push('/(auth)/forgot-password' as any)}
+                accessibilityLabel={t.signIn.forgotPassword}
+              >
                 <Text style={styles.forgotText}>{t.signIn.forgotPassword}</Text>
               </Pressable>
             </View>
@@ -427,35 +486,12 @@ export default function SignInScreen() {
             >
               <Animated.View style={[styles.signInBtn, { transform: [{ scale: signInScale }] }]}>
                 {isSubmitting ? (
-                  <Animated.Text style={[styles.signInBtnText, { transform: [{ rotate: spinInterpolate }] }]}>
-                    ⏳
-                  </Animated.Text>
+                  <ActivityIndicator size="small" color={Colors.ON_PRIMARY} />
                 ) : (
-                  <>
-                    <Text style={styles.signInBtnText}>{t.signIn.signInBtn}</Text>
-                    <Text style={{ color: Colors.ON_PRIMARY, fontSize: 18 }}> →</Text>
-                  </>
+                  <Text style={styles.signInBtnText}>{t.signIn.signInBtn}</Text>
                 )}
               </Animated.View>
             </Pressable>
-
-            {/* Biometric row */}
-            <View style={styles.biometricRow}>
-              <View style={[styles.biometricIcon, Shadows.sm]}>
-                <Text style={{ fontSize: 18 }}>👆</Text>
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.biometricTitle}>{t.signIn.biometricTitle}</Text>
-                <Text style={styles.biometricSub}>{t.signIn.biometricSub}</Text>
-              </View>
-              <Pressable
-                style={[styles.unlockBtn, Shadows.sm]}
-                onPress={handleBiometric}
-                accessibilityLabel={t.signIn.unlockBtn}
-              >
-                <Text style={styles.unlockBtnText}>{t.signIn.unlockBtn}</Text>
-              </Pressable>
-            </View>
           </View>
 
           {/* ── Or divider ── */}
@@ -486,18 +522,26 @@ export default function SignInScreen() {
           {/* ── Sign up prompt ── */}
           <View style={styles.signUpRow}>
             <Text style={styles.signUpText}>{t.signIn.noAccount} </Text>
-            <Pressable accessibilityLabel={t.signIn.signUp}>
+            <Pressable
+              onPress={() => router.push('/(auth)/sign-up' as any)}
+              accessibilityLabel={t.signIn.signUp}
+            >
               <Text style={styles.signUpLink}>{t.signIn.signUp}</Text>
             </Pressable>
           </View>
 
-          {/* ── Trust footer ── */}
+          {/* ── Trust footer (Anonymous Security) ── */}
           <View style={styles.trustFooter}>
-            <View style={[styles.clerkPill, Shadows.sm]}>
-              <Text style={styles.clerkText}>{t.common.securedBy} Clerk</Text>
+            <View style={[styles.securityPill, Shadows.sm]}>
+              <Image
+                source={require('@/assets/images/padlock.jpeg')}
+                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
+                resizeMode="cover"
+              />
+              <Text style={styles.securityText}>{t.common.securedBy} 256-bit Encryption</Text>
             </View>
             <Text style={styles.trustLinks}>
-              {t.common.privacyPolicy} • {t.common.termsOfService} • 🟢 {t.common.syncActive}
+              {t.common.privacyPolicy} • {t.common.termsOfService} • {t.common.syncActive}
             </Text>
           </View>
         </ScrollView>
@@ -526,16 +570,26 @@ const styles = StyleSheet.create({
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
-    gap: Spacing.sm,
+    backgroundColor: Colors.SURFACE,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.SURFACE_HIGH,
+    zIndex: 10,
   },
   backBtn: {
-    width: 44,
-    height: 44,
+    paddingHorizontal: 12,
+    height: 36,
     borderRadius: Radius.full,
     backgroundColor: Colors.SURFACE_CONTAINER + '80',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backBtnText: {
+    ...Typography.labelMd,
+    color: Colors.PRIMARY,
+    fontWeight: '700',
   },
   headerBrandRow: {
     flexDirection: 'row',
@@ -642,15 +696,15 @@ const styles = StyleSheet.create({
   walletTile: {
     width: 48,
     height: 48,
-    borderRadius: Radius.md,
+    borderRadius: Radius.full,
     backgroundColor: Colors.SURFACE_LOWEST,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   heroLogo: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: Radius.full,
   },
   // ── Form card ─────────────────────────────────────────────────────────────
@@ -704,6 +758,11 @@ const styles = StyleSheet.create({
   eyeToggle: {
     padding: Spacing.xs,
   },
+  eyeIconImage: {
+    width: 22,
+    height: 22,
+    borderRadius: Radius.full,
+  },
   // ── Remember row ──────────────────────────────────────────────────────────
   rememberRow: {
     flexDirection: 'row',
@@ -754,43 +813,6 @@ const styles = StyleSheet.create({
   signInBtnText: {
     ...Typography.labelLg,
     color: Colors.ON_PRIMARY,
-  },
-  // ── Biometric row ─────────────────────────────────────────────────────────
-  biometricRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.SURFACE_LOW,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-    gap: Spacing.sm,
-    marginTop: Spacing.xs,
-  },
-  biometricIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.SURFACE_LOWEST,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  biometricTitle: {
-    ...Typography.labelMd,
-    color: Colors.ON_SURFACE,
-  },
-  biometricSub: {
-    ...Typography.bodySm,
-    color: Colors.ON_SURFACE_VARIANT,
-  },
-  unlockBtn: {
-    backgroundColor: Colors.SURFACE_LOWEST,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-  },
-  unlockBtnText: {
-    ...Typography.labelSm,
-    color: Colors.PRIMARY,
-    fontWeight: '600',
   },
   // ── Divider ───────────────────────────────────────────────────────────────
   dividerRow: {
@@ -853,7 +875,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     marginTop: Spacing.sm,
   },
-  clerkPill: {
+  securityPill: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.SURFACE_LOW,
@@ -861,7 +883,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
   },
-  clerkText: {
+  securityText: {
     ...Typography.labelSm,
     color: Colors.ON_SURFACE_VARIANT,
   },

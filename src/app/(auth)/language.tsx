@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -82,7 +83,9 @@ function LangCard({ flag, name, pill, pillBg, sub, footer, selected, onSelect, a
 
           {/* Check indicator */}
           <View style={[styles.checkCircle, { backgroundColor: selected ? Colors.PRIMARY : Colors.SURFACE_CONTAINER }]}>
-            <Text style={{ color: selected ? Colors.ON_PRIMARY : 'transparent', fontSize: 14, fontWeight: '700' }}>✓</Text>
+            {selected && (
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.ON_PRIMARY }} />
+            )}
           </View>
         </View>
 
@@ -135,10 +138,11 @@ export default function LanguageScreen() {
         {/* Language icon badge */}
         <View style={styles.langIconWrap}>
           <View style={styles.langIconCircle}>
-            <Text style={{ fontSize: 28 }}>🌐</Text>
-          </View>
-          <View style={styles.langIconBadge}>
-            <Text style={{ fontSize: 14 }}>🔄</Text>
+            <Image
+              source={require('@/assets/images/Shared-Logo.jpeg')}
+              style={{ width: 44, height: 44, borderRadius: 22 }}
+              resizeMode="cover"
+            />
           </View>
         </View>
 
@@ -183,28 +187,37 @@ export default function LanguageScreen() {
       {/*  Device auto-detect banner */}
       <View style={[styles.detectBanner, Shadows.sm]}>
         <View style={styles.detectIconWrap}>
-          <Text style={{ fontSize: 16 }}>📱</Text>
+          <Image
+            source={require('@/assets/images/Shared-Logo.jpeg')}
+            style={{ width: 20, height: 20, borderRadius: 10 }}
+            resizeMode="cover"
+          />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.detectLabel}>{t.language.deviceDetected}</Text>
           <Text style={styles.detectValue}>{t.language.deviceValue}</Text>
         </View>
-        <Pressable accessibilityLabel="Auto-detect language">
-          <Text style={{ fontSize: 18, color: Colors.PRIMARY }}>✨</Text>
-        </Pressable>
       </View>
 
-      {/*  Feature chips  */}
+      {/* Feature chips */}
       <View style={styles.chipsGrid}>
         <View style={[styles.chip, Shadows.sm]}>
-          <Text style={styles.chipIcon}>☁️</Text>
+          <Image
+            source={require('@/assets/images/cloud.jpeg')}
+            style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8 }}
+            resizeMode="cover"
+          />
           <View>
             <Text style={[styles.chipTitle, { color: Colors.SECONDARY }]}>{t.language.offlineReady}</Text>
             <Text style={styles.chipSub}>{t.language.offlineSub}</Text>
           </View>
         </View>
         <View style={[styles.chip, Shadows.sm]}>
-          <Text style={styles.chipIcon}>🧮</Text>
+          <Image
+            source={require('@/assets/images/padlock.jpeg')}
+            style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8 }}
+            resizeMode="cover"
+          />
           <View>
             <Text style={[styles.chipTitle, { color: Colors.PRIMARY }]}>{t.language.multiCurrency}</Text>
             <Text style={styles.chipSub}>{t.language.multiCurrencySub}</Text>
@@ -225,7 +238,6 @@ export default function LanguageScreen() {
             <Text style={styles.ctaButtonText}>
               {t.language.continueBtn}
             </Text>
-            <Text style={{ color: Colors.ON_PRIMARY, fontSize: 18 }}> →</Text>
           </Pressable>
         </Animated.View>
 

@@ -4,6 +4,8 @@ import * as SplashScreen from 'expo-splash-screen';
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { LanguageProvider } from '@/context/language-context';
+import { CurrencyProvider } from '@/context/currency-context';
+import { CurrencySelectorModal } from '@/components/currency-selector-modal';
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
 
@@ -21,7 +23,10 @@ export default function RootLayout() {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
       <LanguageProvider>
-        <Stack screenOptions={{ headerShown: false }} />
+        <CurrencyProvider>
+          <Stack screenOptions={{ headerShown: false }} />
+          <CurrencySelectorModal />
+        </CurrencyProvider>
       </LanguageProvider>
     </ClerkProvider>
   );
