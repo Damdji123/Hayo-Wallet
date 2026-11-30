@@ -446,8 +446,8 @@ export default function SignInScreen() {
                   accessibilityLabel={secureText ? t.signIn.showPassword : t.signIn.hidePassword}
                 >
                   <Image
-                    source={require('@/assets/images/yeux.jpeg')}
-                    style={[styles.eyeIconImage, !secureText && { opacity: 0.4 }]}
+                    source={secureText ? require('@/assets/images/ClosedEye.png') : require('@/assets/images/OpenEye.png')}
+                    style={styles.eyeIconImage}
                     resizeMode="contain"
                   />
                 </Pressable>

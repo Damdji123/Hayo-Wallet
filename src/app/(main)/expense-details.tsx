@@ -349,7 +349,7 @@ export default function ExpenseDetailsScreen() {
             >
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Image
-                  source={require('@/assets/images/yeux.jpeg')}
+                  source={require('@/assets/images/OpenEye.png')}
                   style={{ width: 14, height: 14, marginRight: 4 }}
                   resizeMode="contain"
                 />

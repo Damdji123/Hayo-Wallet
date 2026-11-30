@@ -491,8 +491,8 @@ export default function SignUpScreen() {
                   accessibilityLabel="Toggle password visibility"
                 >
                   <Image
-                    source={require('@/assets/images/yeux.jpeg')}
-                    style={[styles.eyeIconImage, !secureText && { opacity: 0.4 }]}
+                    source={secureText ? require('@/assets/images/ClosedEye.png') : require('@/assets/images/OpenEye.png')}
+                    style={styles.eyeIconImage}
                     resizeMode="contain"
                   />
                 </Pressable>
@@ -519,6 +519,17 @@ export default function SignUpScreen() {
                   onBlur={() => setConfirmPasswordFocused(false)}
                   accessibilityLabel={t.signUp.confirmPasswordLabel}
                 />
+                <Pressable
+                  style={styles.eyeToggle}
+                  onPress={() => setSecureText(v => !v)}
+                  accessibilityLabel="Toggle password visibility"
+                >
+                  <Image
+                    source={secureText ? require('@/assets/images/ClosedEye.png') : require('@/assets/images/OpenEye.png')}
+                    style={styles.eyeIconImage}
+                    resizeMode="contain"
+                  />
+                </Pressable>
               </View>
             </View>
 

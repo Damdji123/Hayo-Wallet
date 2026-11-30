@@ -507,8 +507,8 @@ export default function ForgotPasswordScreen() {
                       accessibilityLabel={secureText ? t.signIn.showPassword : t.signIn.hidePassword}
                     >
                       <Image
-                        source={require('@/assets/images/yeux.jpeg')}
-                        style={{ width: 20, height: 20, borderRadius: Radius.full, opacity: secureText ? 1 : 0.4 }}
+                        source={secureText ? require('@/assets/images/ClosedEye.png') : require('@/assets/images/OpenEye.png')}
+                        style={{ width: 20, height: 20, borderRadius: Radius.full }}
                         resizeMode="contain"
                       />
                     </Pressable>
@@ -541,6 +541,17 @@ export default function ForgotPasswordScreen() {
                       autoCapitalize="none"
                       accessibilityLabel={t.signUp.confirmPasswordLabel}
                     />
+                    <Pressable
+                      style={styles.eyeBtn}
+                      onPress={() => setSecureText((v) => !v)}
+                      accessibilityLabel={secureText ? t.signIn.showPassword : t.signIn.hidePassword}
+                    >
+                      <Image
+                        source={secureText ? require('@/assets/images/ClosedEye.png') : require('@/assets/images/OpenEye.png')}
+                        style={{ width: 20, height: 20, borderRadius: Radius.full }}
+                        resizeMode="contain"
+                      />
+                    </Pressable>
                   </View>
                 </View>
 

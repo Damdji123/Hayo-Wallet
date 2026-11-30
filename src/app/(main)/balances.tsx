@@ -267,8 +267,8 @@ export default function BalancesScreen() {
             accessibilityLabel="Toggle balance visibility"
           >
             <Image
-              source={require('@/assets/images/yeux.jpeg')}
-              style={{ width: 20, height: 20, opacity: privacyHidden ? 0.4 : 1 }}
+              source={privacyHidden ? require('@/assets/images/ClosedEye.png') : require('@/assets/images/OpenEye.png')}
+              style={{ width: 20, height: 20 }}
               resizeMode="contain"
             />
           </Pressable>

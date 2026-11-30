@@ -150,8 +150,8 @@ export default function DashboardScreen() {
                 accessibilityLabel="Toggle balance visibility"
               >
                 <Image
-                  source={require('@/assets/images/yeux.jpeg')}
-                  style={{ width: 20, height: 20, borderRadius: Radius.full, opacity: balanceVisible ? 1 : 0.4 }}
+                  source={balanceVisible ? require('@/assets/images/OpenEye.png') : require('@/assets/images/ClosedEye.png')}
+                  style={{ width: 20, height: 20, borderRadius: Radius.full }}
                   resizeMode="contain"
                 />
               </Pressable>
