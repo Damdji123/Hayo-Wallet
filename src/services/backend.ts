@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api, apiUploadFile, UploadFileInput } from './api';
 
 export type AppLanguage = 'EN' | 'FR';
 export type GroupRole = 'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER';
@@ -722,4 +722,19 @@ export const syncApi = {
     entityType: 'CONTRIBUTION' | 'CONTRIBUTION_PAYMENT' | 'EXPENSE' | 'EXPENSE_BENEFICIARY' | 'BUDGET' | 'GROUP' | 'GROUP_MEMBER' | 'SETTLEMENT';
     payload: Record<string, unknown>;
   }>) => api.post('/api/v1/sync', { operations }),
+};
+
+export interface UploadedMediaResponse {
+  url: string;
+  relativePath: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+}
+
+export const uploadsApi = {
+  uploadReceipt: (file: UploadFileInput) =>
+    apiUploadFile<UploadedMediaResponse>('/api/v1/uploads/receipt', file),
+  uploadAvatar: (file: UploadFileInput) =>
+    apiUploadFile<UploadedMediaResponse>('/api/v1/uploads/avatar', file),
 };

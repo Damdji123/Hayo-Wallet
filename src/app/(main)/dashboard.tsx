@@ -16,6 +16,7 @@ import { useUser } from '@clerk/expo';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { resolveMediaUrl } from '@/services/api';
 import { dashboardApi, DashboardResponse } from '@/services/backend';
 import { formatRelativeDate, getActivityImage, getGroupImage } from '@/utils/asset-helpers';
 import { BottomNav } from '@/components/bottom-nav';
@@ -60,7 +61,7 @@ export default function DashboardScreen() {
   );
 
   const userName = dashboard?.user?.firstName || user?.firstName || 'User';
-  const avatarUrl = dashboard?.user?.avatarUrl || user?.imageUrl;
+  const avatarUrl = resolveMediaUrl(dashboard?.user?.avatarUrl) || user?.imageUrl;
   const unreadNotifications = dashboard?.unreadNotificationsCount ?? 0;
   const pendingApprovalsCount = dashboard?.pendingApprovalsCount ?? 0;
   const groupsSummary = dashboard?.groupsSummary ?? [];

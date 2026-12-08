@@ -50,6 +50,23 @@ export function resolveApiBaseUrl(): string {
 
 export const API_BASE_URL = resolveApiBaseUrl();
 
+export function resolveMediaUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (/^(https?:|file:|content:|data:|blob:)/i.test(trimmed)) {
+    return trimmed;
+  }
+  const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return `${API_BASE_URL}${normalized}`;
+}
+
+export interface UploadFileInput {
+  uri: string;
+  name?: string;
+  mimeType?: string;
+}
+
 export class ApiError extends Error {
   status: number;
   details?: unknown;
@@ -185,3 +202,112 @@ export const api = {
   delete: <T>(path: string, options?: Omit<ApiRequestOptions, 'method'>) =>
     apiRequest<T>(path, { ...options, method: 'DELETE' }),
 };
+
+function inferUploadMimeAndName(file: UploadFileInput): {
+  fileName: string;
+  mimeType: string;
+} {
+  const rawName = (file.name || '').trim();
+  const rawMime = (file.mimeType || '').toLowerCase().trim();
+  const sourceRef = (rawName || file.uri || '').toLowerCase();
+
+  let mimeType = 'image/jpeg';
+  let ext = 'jpg';
+
+  if (rawMime === 'image/png' || (!rawMime && sourceRef.includes('.png'))) {
+    mimeType = 'image/png';
+    ext = 'png';
+  } else if (
+    rawMime === 'image/webp' ||
+    (!rawMime && sourceRef.includes('.webp'))
+  ) {
+    mimeType = 'image/webp';
+    ext = 'webp';
+  } else if (rawMime.startsWith('image/')) {
+    mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+    ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+  }
+
+  const sanitizedName = rawName
+    ? rawName.replace(/[^a-zA-Z0-9._-]/g, '_')
+    : `upload_${Date.now()}.${ext}`;
+
+  return { fileName: sanitizedName, mimeType };
+}
+
+export async function apiUploadFile<T>(
+  path: string,
+  file: UploadFileInput,
+  options: { timeoutMs?: number } = {},
+): Promise<T> {
+  const { timeoutMs = 30000 } = options;
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const url = `${API_BASE_URL}${normalizedPath}`;
+
+  const token = await getAuthToken();
+  if (!token) {
+    throw new ApiError(401, 'Authentication session unavailable.');
+  }
+
+  const { fileName, mimeType } = inferUploadMimeAndName(file);
+  const formData = new FormData();
+
+  if (Platform.OS === 'web') {
+    const blobResponse = await fetch(file.uri);
+    const blob = await blobResponse.blob();
+    formData.append('file', blob, fileName);
+  } else {
+    formData.append('file', {
+      uri: file.uri,
+      name: fileName,
+      type: mimeType,
+    } as unknown as Blob);
+  }
+
+  const controller = new AbortController();
+  const timeoutHandle = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData,
+      signal: controller.signal,
+    });
+
+    const text = await response.text();
+    let payload: unknown = null;
+    if (text) {
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        payload = { message: text };
+      }
+    }
+
+    if (!response.ok) {
+      throw new ApiError(
+        response.status,
+        extractErrorMessage(payload, response.status),
+        payload,
+      );
+    }
+
+    return payload as T;
+  } catch (err: unknown) {
+    if (err instanceof ApiError) {
+      throw err;
+    }
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new ApiError(408, 'Upload timed out. Please check your connection.');
+    }
+    const msg =
+      err instanceof Error ? err.message : 'Network error. Could not upload file.';
+    throw new ApiError(0, msg);
+  } finally {
+    clearTimeout(timeoutHandle);
+  }
+}

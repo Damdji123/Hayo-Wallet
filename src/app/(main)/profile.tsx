@@ -12,11 +12,13 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/expo';
+import * as ImagePicker from 'expo-image-picker';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
-import { dashboardApi, DashboardResponse } from '@/services/backend';
+import { ApiError, resolveMediaUrl } from '@/services/api';
+import { dashboardApi, DashboardResponse, uploadsApi, usersApi } from '@/services/backend';
 import { getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
@@ -31,6 +33,7 @@ export default function ProfileScreen() {
 
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
@@ -62,8 +65,57 @@ export default function ProfileScreen() {
     }, 3200);
   };
 
-  const handleEditPhoto = () => {
-    showToast(t.profile.toastPhotoUpdated);
+  const handleEditPhoto = async () => {
+    if (uploadingPhoto) return;
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        showToast(
+          lang === 'fr'
+            ? 'Permission requise pour la galerie.'
+            : 'Permission required to access photos.',
+        );
+        return;
+      }
+
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+
+      if (res.canceled || !res.assets || res.assets.length === 0) {
+        return;
+      }
+
+      const asset = res.assets[0];
+      if (asset.fileSize && asset.fileSize > 5 * 1024 * 1024) {
+        showToast(t.completeProfile.toastImageError);
+        return;
+      }
+
+      setUploadingPhoto(true);
+      const uploaded = await uploadsApi.uploadAvatar({
+        uri: asset.uri,
+        name: asset.fileName || undefined,
+        mimeType: asset.mimeType || undefined,
+      });
+
+      await usersApi.updateMe({ avatarUrl: uploaded.url });
+      await loadProfileData(false);
+      showToast(t.profile.toastPhotoUpdated);
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Échec du téléchargement de la photo.'
+            : 'Could not upload profile photo.',
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
   };
 
   const handleSignOut = async () => {
@@ -108,7 +160,7 @@ export default function ProfileScreen() {
     backendUser?.lastName || user?.lastName,
     'SW',
   );
-  const avatarUrl = backendUser?.avatarUrl || user?.imageUrl;
+  const avatarUrl = resolveMediaUrl(backendUser?.avatarUrl) || user?.imageUrl;
   const groupCount = dashboard?.groupsSummary.length ?? 0;
   const unreadNotificationsCount = dashboard?.unreadNotificationsCount ?? 0;
 
@@ -210,13 +262,18 @@ export default function ProfileScreen() {
             <Pressable
               style={[styles.cameraBadge, Shadows.md]}
               onPress={handleEditPhoto}
+              disabled={uploadingPhoto}
               accessibilityLabel="Edit profile picture"
             >
-              <Image
-                source={require('@/assets/images/profile.jpeg')}
-                style={{ width: 16, height: 16, borderRadius: 8 }}
-                resizeMode="cover"
-              />
+              {uploadingPhoto ? (
+                <ActivityIndicator size="small" color={Colors.PRIMARY} />
+              ) : (
+                <Image
+                  source={require('@/assets/images/profile.jpeg')}
+                  style={{ width: 16, height: 16, borderRadius: 8 }}
+                  resizeMode="cover"
+                />
+              )}
             </Pressable>
           </View>
 

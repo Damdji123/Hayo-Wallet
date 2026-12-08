@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -28,6 +29,7 @@ import {
   categoriesApi,
   expensesApi,
   groupsApi,
+  uploadsApi,
   usersApi,
 } from '@/services/backend';
 import { getCategoryImage, getGroupImage, getInitials } from '@/utils/asset-helpers';
@@ -64,6 +66,7 @@ export default function AddExpenseScreen() {
   const [note, setNote] = useState('');
   const [receiptUri, setReceiptUri] = useState<string | null>(null);
   const [receiptFileName, setReceiptFileName] = useState('');
+  const [receiptMimeType, setReceiptMimeType] = useState('image/jpeg');
   const [receiptSizeKb, setReceiptSizeKb] = useState(0);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -257,6 +260,18 @@ export default function AddExpenseScreen() {
     }
   };
 
+  const applyPickedAsset = (asset: ImagePicker.ImagePickerAsset) => {
+    if (asset.fileSize && asset.fileSize > 5 * 1024 * 1024) {
+      showToast(t.completeProfile.toastImageError);
+      return;
+    }
+    setReceiptUri(asset.uri);
+    setReceiptFileName(asset.fileName || 'Receipt_attached.jpg');
+    setReceiptMimeType(asset.mimeType || 'image/jpeg');
+    setReceiptSizeKb(Math.round((asset.fileSize || 150000) / 1024));
+    showToast(lang === 'fr' ? 'Reçu joint avec succès !' : 'Receipt attached successfully!');
+  };
+
   const pickReceiptImage = async () => {
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -275,19 +290,67 @@ export default function AddExpenseScreen() {
       });
 
       if (!res.canceled && res.assets && res.assets.length > 0) {
-        const asset = res.assets[0];
-        if (asset.fileSize && asset.fileSize > 5 * 1024 * 1024) {
-          showToast(t.completeProfile.toastImageError);
-          return;
-        }
-        setReceiptUri(asset.uri);
-        setReceiptFileName(asset.fileName || 'Receipt_attached.jpg');
-        setReceiptSizeKb(Math.round((asset.fileSize || 150000) / 1024));
-        showToast(lang === 'fr' ? 'Reçu joint avec succès !' : 'Receipt attached successfully!');
+        applyPickedAsset(res.assets[0]);
       }
     } catch {
       showToast(lang === 'fr' ? 'Erreur lors du choix du reçu.' : 'Could not attach receipt.');
     }
+  };
+
+  const takeReceiptPhoto = async () => {
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        showToast(
+          lang === 'fr'
+            ? 'Permission requise pour la caméra.'
+            : 'Permission required to access camera.'
+        );
+        return;
+      }
+      const res = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 0.8,
+      });
+
+      if (!res.canceled && res.assets && res.assets.length > 0) {
+        applyPickedAsset(res.assets[0]);
+      }
+    } catch {
+      showToast(
+        lang === 'fr'
+          ? 'Impossible de prendre une photo.'
+          : 'Could not capture receipt photo.'
+      );
+    }
+  };
+
+  const handleAttachReceiptPress = () => {
+    if (Platform.OS === 'web') {
+      void pickReceiptImage();
+      return;
+    }
+    Alert.alert(
+      t.addExpense.receiptLabel,
+      lang === 'fr'
+        ? 'Choisissez comment joindre votre reçu'
+        : 'Choose how to attach your receipt',
+      [
+        {
+          text: lang === 'fr' ? 'Prendre une photo' : 'Take Photo',
+          onPress: () => void takeReceiptPhoto(),
+        },
+        {
+          text: lang === 'fr' ? 'Photothèque' : 'Photo Library',
+          onPress: () => void pickReceiptImage(),
+        },
+        {
+          text: t.contributionsScreen.cancelBtn,
+          style: 'cancel',
+        },
+      ]
+    );
   };
 
   const handleSaveExpense = async () => {
@@ -366,6 +429,20 @@ export default function AddExpenseScreen() {
     RateLimiter.record('add_expense', true);
 
     try {
+      let uploadedReceiptUrl: string | undefined;
+      if (receiptUri) {
+        if (/^(https?:\/\/|\/uploads\/)/i.test(receiptUri)) {
+          uploadedReceiptUrl = receiptUri;
+        } else {
+          const uploaded = await uploadsApi.uploadReceipt({
+            uri: receiptUri,
+            name: receiptFileName || undefined,
+            mimeType: receiptMimeType || undefined,
+          });
+          uploadedReceiptUrl = uploaded.url;
+        }
+      }
+
       const catLabel = getCategoryLabel(selectedCategory);
       const created = await expensesApi.create({
         groupId: selectedGroupId || undefined,
@@ -374,7 +451,7 @@ export default function AddExpenseScreen() {
         currency: activeCurrency,
         description: note.trim() || catLabel,
         expenseDate: new Date().toISOString(),
-        receiptUrl: receiptUri || undefined,
+        receiptUrl: uploadedReceiptUrl,
         paidById: selectedGroupId && selectedPayerId ? selectedPayerId : undefined,
         notes: note.trim() || undefined,
         idempotencyKey: generateIdempotencyKey('idem_exp'),
@@ -923,7 +1000,7 @@ export default function AddExpenseScreen() {
                 </View>
 
                 <View style={[styles.receiptCard, Shadows.sm]}>
-                  <Pressable style={styles.receiptLeft} onPress={pickReceiptImage}>
+                  <Pressable style={styles.receiptLeft} onPress={handleAttachReceiptPress}>
                     {receiptUri ? (
                       <Image source={{ uri: receiptUri }} style={styles.receiptThumb} />
                     ) : (
@@ -954,7 +1031,7 @@ export default function AddExpenseScreen() {
                   </Pressable>
 
                   <View style={styles.receiptActions}>
-                    <Pressable style={styles.receiptActionBtn} onPress={pickReceiptImage}>
+                    <Pressable style={styles.receiptActionBtn} onPress={handleAttachReceiptPress}>
                       <Image
                         source={require('@/assets/images/depense.png')}
                         style={{ width: 18, height: 18, borderRadius: 9 }}
@@ -967,6 +1044,7 @@ export default function AddExpenseScreen() {
                         onPress={() => {
                           setReceiptUri(null);
                           setReceiptFileName('');
+                          setReceiptMimeType('image/jpeg');
                           setReceiptSizeKb(0);
                         }}
                       >
