@@ -300,6 +300,7 @@ export interface PersonalWalletSummary {
   totalExpenses: number;
   netBalance: number;
   monthlyBudget: number | null;
+  monthlyBudgetId?: string | null;
   budgetUsedPercentage: number | null;
   incomesCount: number;
   expensesCount: number;
@@ -402,9 +403,10 @@ function buildQuery(params: Record<string, string | number | undefined>): string
 }
 
 export const healthApi = {
-  check: () =>
+  check: (timeoutMs = 4000) =>
     api.get<{ status: string; database: string; timestamp: string }>('/health', {
       requireAuth: false,
+      timeoutMs,
     }),
 };
 
@@ -553,6 +555,19 @@ export const contributionsApi = {
       notes?: string;
     },
   ) => api.post(`/api/v1/contributions/${contributionId}/payments`, dto),
+  update: (
+    contributionId: string,
+    dto: {
+      expectedAmount?: number;
+      notes?: string;
+      periodStart?: string;
+      periodEnd?: string;
+    },
+  ) => api.patch<ContributionRecord>(`/api/v1/contributions/${contributionId}`, dto),
+  remove: (contributionId: string) =>
+    api.delete<{ message: string; id: string }>(
+      `/api/v1/contributions/${contributionId}`,
+    ),
 };
 
 export const expensesApi = {
@@ -574,6 +589,20 @@ export const expensesApi = {
   listPersonal: () => api.get<ExpenseRecord[]>('/api/v1/expenses/personal'),
   getDetails: (expenseId: string) =>
     api.get<ExpenseRecord>(`/api/v1/expenses/${expenseId}`),
+  update: (
+    expenseId: string,
+    dto: {
+      categoryId?: string;
+      amount?: number;
+      description?: string;
+      expenseDate?: string;
+      receiptUrl?: string | null;
+      notes?: string;
+      beneficiaries?: Array<{ userId: string; shareAmount?: number }>;
+    },
+  ) => api.patch<ExpenseRecord>(`/api/v1/expenses/${expenseId}`, dto),
+  remove: (expenseId: string) =>
+    api.delete<{ message: string; id: string }>(`/api/v1/expenses/${expenseId}`),
 };
 
 export const approvalsApi = {
@@ -614,6 +643,19 @@ export const budgetsApi = {
   listForGroup: (groupId: string) =>
     api.get(`/api/v1/groups/${groupId}/budgets`),
   listPersonal: () => api.get('/api/v1/budgets/personal'),
+  update: (
+    budgetId: string,
+    dto: {
+      name?: string;
+      amount?: number;
+      period?: 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+      startDate?: string;
+      endDate?: string;
+      categoryId?: string;
+    },
+  ) => api.patch(`/api/v1/budgets/${budgetId}`, dto),
+  remove: (budgetId: string) =>
+    api.delete<{ message: string; id: string }>(`/api/v1/budgets/${budgetId}`),
 };
 
 export const reportsApi = {
@@ -664,6 +706,21 @@ export const personalWalletApi = {
     notes?: string;
     idempotencyKey: string;
   }) => api.post<PersonalIncomeRecord>('/api/v1/personal-wallet/incomes', dto),
+  updateIncome: (
+    id: string,
+    dto: {
+      title?: string;
+      amount?: number;
+      currency?: string;
+      categoryId?: string | null;
+      receivedAt?: string;
+      notes?: string;
+    },
+  ) =>
+    api.patch<PersonalIncomeRecord>(
+      `/api/v1/personal-wallet/incomes/${id}`,
+      dto,
+    ),
   deleteIncome: (id: string) =>
     api.delete<{ message: string; id: string }>(
       `/api/v1/personal-wallet/incomes/${id}`,
@@ -715,13 +772,44 @@ export const recurringApi = {
     ),
 };
 
+export type SyncOperationType = 'CREATE' | 'UPDATE' | 'DELETE';
+
+export type SyncEntityType =
+  | 'CONTRIBUTION'
+  | 'CONTRIBUTION_PAYMENT'
+  | 'EXPENSE'
+  | 'EXPENSE_BENEFICIARY'
+  | 'BUDGET'
+  | 'GROUP'
+  | 'GROUP_MEMBER'
+  | 'SETTLEMENT';
+
+export interface SyncBatchOperationItem {
+  operationId: string;
+  operationType: SyncOperationType;
+  entityType: SyncEntityType;
+  payload: Record<string, unknown>;
+}
+
+export interface SyncBatchOperationResult {
+  operationId: string;
+  status: 'COMPLETED' | 'FAILED';
+  entityId?: string;
+  error?: string;
+  data?: unknown;
+}
+
+export interface SyncBatchResponse {
+  syncedAt: string;
+  processedCount: number;
+  successCount: number;
+  failedCount: number;
+  operations: SyncBatchOperationResult[];
+}
+
 export const syncApi = {
-  syncBatch: (operations: Array<{
-    operationId: string;
-    operationType: 'CREATE' | 'UPDATE' | 'DELETE';
-    entityType: 'CONTRIBUTION' | 'CONTRIBUTION_PAYMENT' | 'EXPENSE' | 'EXPENSE_BENEFICIARY' | 'BUDGET' | 'GROUP' | 'GROUP_MEMBER' | 'SETTLEMENT';
-    payload: Record<string, unknown>;
-  }>) => api.post('/api/v1/sync', { operations }),
+  syncBatch: (operations: SyncBatchOperationItem[]) =>
+    api.post<SyncBatchResponse>('/api/v1/sync', { operations }),
 };
 
 export interface UploadedMediaResponse {
@@ -737,4 +825,37 @@ export const uploadsApi = {
     apiUploadFile<UploadedMediaResponse>('/api/v1/uploads/receipt', file),
   uploadAvatar: (file: UploadFileInput) =>
     apiUploadFile<UploadedMediaResponse>('/api/v1/uploads/avatar', file),
+};
+
+export interface RealtimeEventsResponse {
+  serverTime: string;
+  unreadNotificationsCount: number;
+  pendingApprovalsCount: number;
+  events: Array<{
+    id: string;
+    type:
+      | 'CONNECTED'
+      | 'HEARTBEAT'
+      | 'NOTIFICATION_CREATED'
+      | 'EXPENSE_CHANGED'
+      | 'CONTRIBUTION_CHANGED'
+      | 'SETTLEMENT_CHANGED'
+      | 'GROUP_CHANGED';
+    timestamp: string;
+    groupId?: string;
+    entityId?: string;
+    action?: string;
+    titleEn?: string;
+    titleFr?: string;
+    messageEn?: string;
+    messageFr?: string;
+    data?: Record<string, unknown>;
+  }>;
+}
+
+export const realtimeApi = {
+  getEvents: (since?: string) =>
+    api.get<RealtimeEventsResponse>(
+      `/api/v1/realtime/events${buildQuery({ since })}`,
+    ),
 };

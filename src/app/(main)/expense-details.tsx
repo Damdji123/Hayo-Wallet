@@ -1,30 +1,36 @@
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Image,
   Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
-  Image,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useUser } from '@clerk/expo';
+import * as ImagePicker from 'expo-image-picker';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
 import { ApiError, resolveMediaUrl } from '@/services/api';
 import {
+  CategoryRecord,
   ExpenseRecord,
   GroupDetailsResponse,
   approvalsApi,
+  categoriesApi,
   dashboardApi,
   expensesApi,
   groupsApi,
+  uploadsApi,
   usersApi,
 } from '@/services/backend';
 import { getCategoryImage, getGroupImage, getInitials } from '@/utils/asset-helpers';
@@ -39,10 +45,11 @@ export default function ExpenseDetailsScreen() {
 
   const { lang, setLang, t } = useLanguage();
   const { user } = useUser();
-  const { formatMinorUnits } = useCurrency();
+  const { formatMinorUnits, fromMinorUnits, toMinorUnits } = useCurrency();
 
   const [expense, setExpense] = useState<ExpenseRecord | null>(null);
   const [groupDetails, setGroupDetails] = useState<GroupDetailsResponse | null>(null);
+  const [categories, setCategories] = useState<CategoryRecord[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -50,6 +57,14 @@ export default function ExpenseDetailsScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   const [receiptModalVisible, setReceiptModalVisible] = useState(false);
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editDescription, setEditDescription] = useState('');
+  const [editAmountInput, setEditAmountInput] = useState('');
+  const [editCategoryId, setEditCategoryId] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editReceiptUri, setEditReceiptUri] = useState<string | null>(null);
+  const [editReceiptName, setEditReceiptName] = useState('');
+  const [editReceiptMimeType, setEditReceiptMimeType] = useState('image/jpeg');
   const [toastMsg, setToastMsg] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
 
@@ -90,12 +105,14 @@ export default function ExpenseDetailsScreen() {
         setCurrentUserId(me.id);
       }
 
-      if (details.groupId) {
-        const grp = await groupsApi.getDetails(details.groupId).catch(() => null);
-        setGroupDetails(grp);
-      } else {
-        setGroupDetails(null);
-      }
+      const [grp, catList] = await Promise.all([
+        details.groupId ? groupsApi.getDetails(details.groupId).catch(() => null) : Promise.resolve(null),
+        categoriesApi
+          .list({ groupId: details.groupId || undefined, type: 'EXPENSE' })
+          .catch(() => [] as CategoryRecord[]),
+      ]);
+      setGroupDetails(grp);
+      setCategories(catList);
     } catch (err) {
       setErrorMsg(
         err instanceof ApiError
@@ -126,6 +143,159 @@ export default function ExpenseDetailsScreen() {
       expense?.status === 'PENDING_APPROVAL' &&
       (groupDetails?.userRole === 'OWNER' || groupDetails?.userRole === 'ADMIN')
   );
+
+  const isTerminalStatus =
+    expense?.status === 'CANCELLED' || expense?.status === 'REFUNDED';
+  const isGroupAdmin =
+    groupDetails?.userRole === 'OWNER' || groupDetails?.userRole === 'ADMIN';
+  const isCreator = Boolean(
+    expense && currentUserId && expense.createdById === currentUserId,
+  );
+  const canManageExpense = Boolean(
+    expense &&
+      currentUserId &&
+      !isTerminalStatus &&
+      (!expense.groupId
+        ? isCreator
+        : isGroupAdmin || (isCreator && expense.status !== 'APPROVED')),
+  );
+
+  const handleOpenEdit = () => {
+    if (!expense || !canManageExpense) return;
+    setEditDescription(expense.description || '');
+    setEditAmountInput(String(fromMinorUnits(expense.amount, expense.currency)));
+    setEditCategoryId(expense.categoryId || '');
+    setEditNotes(expense.notes || '');
+    setEditReceiptUri(expense.receiptUrl || null);
+    setEditReceiptName(
+      expense.receiptUrl ? expense.receiptUrl.split('/').pop() || 'Receipt' : '',
+    );
+    setEditReceiptMimeType('image/jpeg');
+    setEditModalVisible(true);
+  };
+
+  const handlePickEditReceipt = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        showToast(
+          lang === 'fr'
+            ? 'Permission requise pour la galerie.'
+            : 'Permission required to access photos.',
+        );
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 0.8,
+      });
+      if (!res.canceled && res.assets && res.assets.length > 0) {
+        const asset = res.assets[0];
+        if (asset.fileSize && asset.fileSize > 5 * 1024 * 1024) {
+          showToast(t.completeProfile.toastImageError);
+          return;
+        }
+        setEditReceiptUri(asset.uri);
+        setEditReceiptName(asset.fileName || 'Receipt_updated.jpg');
+        setEditReceiptMimeType(asset.mimeType || 'image/jpeg');
+      }
+    } catch {
+      showToast(
+        lang === 'fr' ? 'Erreur lors du choix du reçu.' : 'Could not select receipt image.',
+      );
+    }
+  };
+
+  const handleSaveEdit = async () => {
+    if (!expense || submitting || !canManageExpense) return;
+    const amountNum = parseFloat(editAmountInput.replace(/[^0-9.]/g, '')) || 0;
+    const amountMinor = amountNum > 0 ? toMinorUnits(amountNum, expense.currency) : 0;
+    if (amountMinor < 1) {
+      showToast(t.addExpense.toastAmountError);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      let receiptUrlPayload: string | undefined;
+      if (!editReceiptUri) {
+        if (expense.receiptUrl) {
+          receiptUrlPayload = '';
+        }
+      } else if (editReceiptUri !== expense.receiptUrl) {
+        if (/^(https?:\/\/|\/uploads\/)/i.test(editReceiptUri)) {
+          receiptUrlPayload = editReceiptUri;
+        } else {
+          const uploaded = await uploadsApi.uploadReceipt({
+            uri: editReceiptUri,
+            name: editReceiptName || undefined,
+            mimeType: editReceiptMimeType || undefined,
+          });
+          receiptUrlPayload = uploaded.url;
+        }
+      }
+
+      await expensesApi.update(expense.id, {
+        ...(editCategoryId ? { categoryId: editCategoryId } : {}),
+        amount: amountMinor,
+        description: editDescription.trim() || undefined,
+        notes: editNotes.trim(),
+        ...(receiptUrlPayload !== undefined ? { receiptUrl: receiptUrlPayload } : {}),
+      });
+
+      setEditModalVisible(false);
+      await loadExpenseDetails();
+      showToast(lang === 'fr' ? 'Dépense mise à jour.' : 'Expense updated.');
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de modifier la dépense.'
+            : 'Unable to update expense.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteExpense = () => {
+    if (!expense || submitting || !canManageExpense) return;
+    Alert.alert(
+      lang === 'fr' ? 'Supprimer la dépense ?' : 'Delete Expense?',
+      lang === 'fr'
+        ? 'Cette dépense et ses parts associées seront supprimées définitivement.'
+        : 'This expense and its split attribution will be permanently deleted.',
+      [
+        { text: t.contributionsScreen.cancelBtn, style: 'cancel' },
+        {
+          text: lang === 'fr' ? 'Supprimer' : 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setSubmitting(true);
+            try {
+              await expensesApi.remove(expense.id);
+              showToast(lang === 'fr' ? 'Dépense supprimée.' : 'Expense deleted.');
+              setTimeout(() => {
+                router.back();
+              }, 450);
+            } catch (err) {
+              showToast(
+                err instanceof ApiError
+                  ? err.message
+                  : lang === 'fr'
+                    ? 'Impossible de supprimer la dépense.'
+                    : 'Unable to delete expense.',
+              );
+            } finally {
+              setSubmitting(false);
+            }
+          },
+        },
+      ],
+    );
+  };
 
   const handleDecision = async (decision: 'APPROVED' | 'REJECTED') => {
     if (!expense || submitting || !canDecide) return;
@@ -683,6 +853,37 @@ export default function ExpenseDetailsScreen() {
                 </View>
               </View>
             </View>
+
+            {/* ── Owner/Creator Manage Actions (Edit & Delete) ── */}
+            {canManageExpense && (
+              <View style={[styles.manageCard, Shadows.sm]}>
+                <Text style={styles.manageTitle}>
+                  {lang === 'fr' ? 'Gérer cette dépense' : 'Manage Expense'}
+                </Text>
+                <View style={styles.manageRow}>
+                  <Pressable
+                    style={styles.manageEditBtn}
+                    onPress={handleOpenEdit}
+                    disabled={submitting}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.manageEditText}>
+                      {lang === 'fr' ? 'Modifier' : 'Edit Expense'}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.manageDeleteBtn}
+                    onPress={handleDeleteExpense}
+                    disabled={submitting}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.manageDeleteText}>
+                      {lang === 'fr' ? 'Supprimer' : 'Delete'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
           </>
         )}
       </ScrollView>
@@ -755,6 +956,162 @@ export default function ExpenseDetailsScreen() {
               </Text>
               <Text style={styles.mockReceiptDate}>{formattedExpenseDate}</Text>
               <Text style={styles.mockReceiptHash}>{expense?.idempotencyKey || ''}</Text>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Edit Expense Modal ── */}
+      <Modal
+        visible={editModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.editModalCard, Shadows.lg]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {lang === 'fr' ? 'Modifier la dépense' : 'Edit Expense'}
+              </Text>
+              <Pressable onPress={() => setEditModalVisible(false)}>
+                <Text style={{ fontSize: 13, color: Colors.PRIMARY, fontWeight: '700' }}>
+                  {lang === 'fr' ? 'Fermer' : 'Close'}
+                </Text>
+              </Pressable>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ gap: Spacing.sm }}
+            >
+              <Text style={styles.editFieldLabel}>
+                {t.addExpense.amountLabel} ({expense?.currency || 'USD'})
+              </Text>
+              <TextInput
+                style={styles.editInput}
+                value={editAmountInput}
+                onChangeText={setEditAmountInput}
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor={Colors.OUTLINE}
+              />
+
+              <Text style={styles.editFieldLabel}>{t.addExpense.noteLabel}</Text>
+              <TextInput
+                style={styles.editInput}
+                value={editDescription}
+                onChangeText={setEditDescription}
+                placeholder={t.addExpense.notePlaceholder}
+                placeholderTextColor={Colors.OUTLINE}
+              />
+
+              {categories.length > 0 && (
+                <>
+                  <Text style={styles.editFieldLabel}>{t.addExpense.category}</Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.editCatRow}
+                  >
+                    {categories.map((cat) => {
+                      const active = editCategoryId === cat.id;
+                      const label =
+                        (lang === 'fr' ? cat.nameFr : cat.nameEn) || cat.name;
+                      return (
+                        <Pressable
+                          key={cat.id}
+                          style={[
+                            styles.editCatChip,
+                            active && styles.editCatChipActive,
+                          ]}
+                          onPress={() => setEditCategoryId(cat.id)}
+                        >
+                          <Text
+                            style={[
+                              styles.editCatChipText,
+                              active && styles.editCatChipTextActive,
+                            ]}
+                          >
+                            {label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                </>
+              )}
+
+              <Text style={styles.editFieldLabel}>
+                {lang === 'fr' ? 'Notes supplémentaires' : 'Additional Notes'}
+              </Text>
+              <TextInput
+                style={styles.editInput}
+                value={editNotes}
+                onChangeText={setEditNotes}
+                placeholder={lang === 'fr' ? 'Notes facultatives' : 'Optional notes'}
+                placeholderTextColor={Colors.OUTLINE}
+              />
+
+              <Text style={styles.editFieldLabel}>{t.addExpense.receiptLabel}</Text>
+              <View style={styles.editReceiptRow}>
+                <Pressable
+                  style={styles.editReceiptBtn}
+                  onPress={handlePickEditReceipt}
+                >
+                  <Text style={styles.editReceiptBtnText}>
+                    {editReceiptUri
+                      ? lang === 'fr'
+                        ? 'Changer la photo'
+                        : 'Replace Receipt'
+                      : lang === 'fr'
+                        ? 'Joindre une photo'
+                        : 'Attach Receipt'}
+                  </Text>
+                </Pressable>
+                {editReceiptUri && (
+                  <Pressable
+                    style={styles.editClearReceiptBtn}
+                    onPress={() => {
+                      setEditReceiptUri(null);
+                      setEditReceiptName('');
+                    }}
+                  >
+                    <Text style={styles.editClearReceiptText}>
+                      {lang === 'fr' ? 'Retirer' : 'Remove'}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+              {editReceiptName ? (
+                <Text style={styles.editReceiptMeta} numberOfLines={1}>
+                  {editReceiptName}
+                </Text>
+              ) : null}
+            </ScrollView>
+
+            <View style={styles.editFooterRow}>
+              <Pressable
+                style={styles.editCancelBtn}
+                onPress={() => setEditModalVisible(false)}
+              >
+                <Text style={styles.editCancelText}>
+                  {t.contributionsScreen.cancelBtn}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[styles.editSaveBtn, submitting && { opacity: 0.65 }]}
+                onPress={handleSaveEdit}
+                disabled={submitting}
+              >
+                {submitting ? (
+                  <ActivityIndicator size="small" color={Colors.ON_PRIMARY} />
+                ) : (
+                  <Text style={styles.editSaveText}>
+                    {t.personalWalletScreen.saveBtn}
+                  </Text>
+                )}
+              </Pressable>
             </View>
           </View>
         </View>
@@ -1465,5 +1822,161 @@ const styles = StyleSheet.create({
   toastText: {
     ...Typography.labelMd,
     color: Colors.SURFACE_LOWEST,
+  },
+  manageCard: {
+    backgroundColor: Colors.SURFACE_LOWEST,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+  },
+  manageTitle: {
+    ...Typography.labelMd,
+    color: Colors.ON_SURFACE_VARIANT,
+  },
+  manageRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  manageEditBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.PRIMARY_FIXED,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  manageEditText: {
+    ...Typography.labelMd,
+    color: Colors.PRIMARY_DARK,
+    fontWeight: '700',
+  },
+  manageDeleteBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.ERROR_CONTAINER,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  manageDeleteText: {
+    ...Typography.labelMd,
+    color: Colors.ON_ERROR_CONTAINER,
+    fontWeight: '700',
+  },
+  editModalCard: {
+    width: '100%',
+    maxWidth: 400,
+    maxHeight: '85%',
+    backgroundColor: Colors.SURFACE_LOWEST,
+    borderRadius: Radius.xl,
+    padding: Spacing.lg,
+    gap: Spacing.md,
+  },
+  editFieldLabel: {
+    ...Typography.labelSm,
+    color: Colors.ON_SURFACE_VARIANT,
+    fontWeight: '700',
+  },
+  editInput: {
+    backgroundColor: Colors.SURFACE_LOW,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 10,
+    ...Typography.bodyMd,
+    color: Colors.ON_SURFACE,
+    borderWidth: 1,
+    borderColor: Colors.SURFACE_HIGH,
+  },
+  editCatRow: {
+    gap: Spacing.xs,
+    paddingVertical: 2,
+  },
+  editCatChip: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.SURFACE_LOW,
+    borderWidth: 1,
+    borderColor: Colors.SURFACE_HIGH,
+  },
+  editCatChipActive: {
+    backgroundColor: Colors.PRIMARY_FIXED,
+    borderColor: Colors.PRIMARY,
+  },
+  editCatChipText: {
+    ...Typography.labelSm,
+    color: Colors.ON_SURFACE_VARIANT,
+  },
+  editCatChipTextActive: {
+    color: Colors.PRIMARY_DARK,
+    fontWeight: '700',
+  },
+  editReceiptRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  editReceiptBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.SURFACE_LOW,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.PRIMARY_FIXED_DIM,
+  },
+  editReceiptBtnText: {
+    ...Typography.labelSm,
+    color: Colors.PRIMARY,
+    fontWeight: '700',
+  },
+  editClearReceiptBtn: {
+    paddingHorizontal: Spacing.md,
+    height: 38,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.ERROR_CONTAINER,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editClearReceiptText: {
+    ...Typography.labelSm,
+    color: Colors.ON_ERROR_CONTAINER,
+    fontWeight: '700',
+  },
+  editReceiptMeta: {
+    ...Typography.bodySm,
+    color: Colors.ON_SURFACE_VARIANT,
+  },
+  editFooterRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+  },
+  editCancelBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.SURFACE_LOW,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editCancelText: {
+    ...Typography.labelMd,
+    color: Colors.ON_SURFACE_VARIANT,
+    fontWeight: '700',
+  },
+  editSaveBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.PRIMARY,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editSaveText: {
+    ...Typography.labelMd,
+    color: Colors.ON_PRIMARY,
+    fontWeight: '700',
   },
 });

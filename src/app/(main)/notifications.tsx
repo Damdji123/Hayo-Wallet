@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -16,6 +16,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { useRealtime } from '@/context/realtime-context';
 import { ApiError } from '@/services/api';
 import {
   NotificationPreferences,
@@ -36,6 +37,8 @@ export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
   const { lang, setLang, t } = useLanguage();
   const { currency, openCurrencySelector } = useCurrency();
+  const { realtimeVersion } = useRealtime();
+  const lastRealtimeVersionRef = useRef(realtimeVersion);
 
   const [activeTab, setActiveTab] = useState<NotificationCategory>('all');
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
@@ -99,6 +102,16 @@ export default function NotificationsScreen() {
       loadNotifications();
     }, [loadNotifications])
   );
+
+  useEffect(() => {
+    if (
+      realtimeVersion > 0 &&
+      realtimeVersion !== lastRealtimeVersionRef.current
+    ) {
+      lastRealtimeVersionRef.current = realtimeVersion;
+      void loadNotifications();
+    }
+  }, [realtimeVersion, loadNotifications]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);

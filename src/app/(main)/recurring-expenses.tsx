@@ -39,7 +39,7 @@ export default function RecurringExpensesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { lang, setLang, t } = useLanguage();
-  const { currency, formatMinorUnits, toMinorUnits, openCurrencySelector } = useCurrency();
+  const { currency, formatMinorUnits, fromMinorUnits, toMinorUnits, openCurrencySelector } = useCurrency();
 
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [scopeFilter, setScopeFilter] = useState<string>('all'); // 'all' | 'personal' | groupId
@@ -52,12 +52,14 @@ export default function RecurringExpensesScreen() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // New Recurring Bill Modal State
+  // New / Edit Recurring Bill Modal State
   const [modalVisible, setModalVisible] = useState(false);
+  const [editingBill, setEditingBill] = useState<RecurringExpenseRecord | null>(null);
   const [newName, setNewName] = useState('');
   const [newAmount, setNewAmount] = useState('');
   const [newFrequency, setNewFrequency] = useState<RecurringFrequency>('MONTHLY');
   const [dueDayInput, setDueDayInput] = useState('1');
+  const [newNotes, setNewNotes] = useState('');
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
 
@@ -261,12 +263,39 @@ export default function RecurringExpensesScreen() {
   };
 
   const targetCreateCurrency = useMemo(() => {
+    if (editingBill?.currency) {
+      return editingBill.currency;
+    }
     if (selectedGroupId) {
       const grp = groups.find((g) => g.id === selectedGroupId);
       if (grp?.baseCurrency) return grp.baseCurrency;
     }
     return currency.code;
-  }, [currency.code, groups, selectedGroupId]);
+  }, [currency.code, editingBill?.currency, groups, selectedGroupId]);
+
+  const handleOpenAddRecurring = () => {
+    setEditingBill(null);
+    setNewName('');
+    setNewAmount('');
+    setNewFrequency('MONTHLY');
+    setDueDayInput('1');
+    setNewNotes('');
+    setModalVisible(true);
+  };
+
+  const handleOpenEditRecurring = (bill: RecurringExpenseRecord) => {
+    setEditingBill(bill);
+    setNewName(bill.name || '');
+    const curr = bill.currency || currency.code;
+    const major = fromMinorUnits(bill.amount, curr);
+    setNewAmount(major > 0 ? String(major) : '');
+    setNewFrequency(bill.frequency || 'MONTHLY');
+    setDueDayInput(String(bill.dueDay || 1));
+    setNewNotes(bill.notes || '');
+    setSelectedGroupId(bill.groupId || null);
+    setSelectedCategoryId(bill.categoryId || null);
+    setModalVisible(true);
+  };
 
   const handleCreateRecurring = async () => {
     if (submitting) return;
@@ -278,7 +307,7 @@ export default function RecurringExpensesScreen() {
       return;
     }
 
-    if (!selectedCategoryId) {
+    if (!editingBill && !selectedCategoryId) {
       showToast(
         lang === 'fr'
           ? 'Veuillez sélectionner une catégorie.'
@@ -287,14 +316,16 @@ export default function RecurringExpensesScreen() {
       return;
     }
 
-    const rateCheck = RateLimiter.check('create_recurring_expense');
-    if (!rateCheck.allowed) {
-      showToast(
-        t.recurringExpensesScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds))
-      );
-      return;
+    if (!editingBill) {
+      const rateCheck = RateLimiter.check('create_recurring_expense');
+      if (!rateCheck.allowed) {
+        showToast(
+          t.recurringExpensesScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds))
+        );
+        return;
+      }
+      RateLimiter.record('create_recurring_expense', true);
     }
-    RateLimiter.record('create_recurring_expense', true);
     setSubmitting(true);
 
     const parsedDue = parseInt(dueDayInput.replace(/[^0-9]/g, ''), 10);
@@ -303,30 +334,50 @@ export default function RecurringExpensesScreen() {
       !Number.isNaN(parsedDue) && parsedDue >= 1 ? Math.min(maxDay, parsedDue) : 1;
 
     try {
-      await recurringApi.create({
-        name: newName.trim(),
-        amount: amountMinor,
-        currency: targetCreateCurrency,
-        categoryId: selectedCategoryId,
-        frequency: newFrequency,
-        dueDay: safeDueDay,
-        groupId: selectedGroupId || undefined,
-        responsibleUserId: currentUserId || undefined,
-      });
+      if (editingBill) {
+        await recurringApi.update(editingBill.id, {
+          name: newName.trim(),
+          amount: amountMinor,
+          frequency: newFrequency,
+          dueDay: safeDueDay,
+          notes: newNotes.trim() || undefined,
+        });
+      } else {
+        await recurringApi.create({
+          name: newName.trim(),
+          amount: amountMinor,
+          currency: targetCreateCurrency,
+          categoryId: selectedCategoryId as string,
+          frequency: newFrequency,
+          dueDay: safeDueDay,
+          groupId: selectedGroupId || undefined,
+          responsibleUserId: currentUserId || undefined,
+          notes: newNotes.trim() || undefined,
+        });
+      }
 
+      const wasEdit = Boolean(editingBill);
+      setEditingBill(null);
       setNewName('');
       setNewAmount('');
       setDueDayInput('1');
+      setNewNotes('');
       setModalVisible(false);
       await loadRecurring();
-      showToast(t.recurringExpensesScreen.toastCreated);
+      showToast(
+        wasEdit
+          ? lang === 'fr'
+            ? 'Récurrence mise à jour.'
+            : 'Recurring schedule updated.'
+          : t.recurringExpensesScreen.toastCreated
+      );
     } catch (err) {
       showToast(
         err instanceof ApiError
           ? err.message
           : lang === 'fr'
-            ? 'Impossible de créer la dépense récurrente.'
-            : 'Unable to create recurring expense.'
+            ? 'Impossible d’enregistrer la dépense récurrente.'
+            : 'Unable to save recurring expense.'
       );
     } finally {
       setSubmitting(false);
@@ -406,7 +457,7 @@ export default function RecurringExpensesScreen() {
             {formatMinorUnits(totalMonthlyCommitmentMinor, summaryCurrency)}
           </Text>
 
-          <Pressable style={styles.heroAddBtn} onPress={() => setModalVisible(true)}>
+          <Pressable style={styles.heroAddBtn} onPress={handleOpenAddRecurring}>
             <Text style={styles.heroAddBtnText}>{t.recurringExpensesScreen.addRecurringBtn}</Text>
           </Pressable>
         </View>
@@ -615,6 +666,16 @@ export default function RecurringExpensesScreen() {
                     </Pressable>
 
                     <Pressable
+                      style={styles.editScheduleBtn}
+                      onPress={() => handleOpenEditRecurring(item)}
+                      disabled={submitting}
+                    >
+                      <Text style={styles.editScheduleBtnText}>
+                        {lang === 'fr' ? 'Modif.' : 'Edit'}
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
                       style={styles.removeBtn}
                       onPress={() => handleDeleteBill(item)}
                       disabled={submitting}
@@ -631,12 +692,18 @@ export default function RecurringExpensesScreen() {
         )}
       </ScrollView>
 
-      {/* ── Add Recurring Bill Modal ── */}
+      {/* ── Add / Edit Recurring Bill Modal ── */}
       <Modal visible={modalVisible} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={[styles.modalCard, Shadows.lg, { maxHeight: '85%' }]}>
             <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.modalTitle}>{t.recurringExpensesScreen.modalAddTitle}</Text>
+              <Text style={styles.modalTitle}>
+                {editingBill
+                  ? lang === 'fr'
+                    ? 'Modifier la récurrence'
+                    : 'Edit Recurring Schedule'
+                  : t.recurringExpensesScreen.modalAddTitle}
+              </Text>
 
               <Text style={styles.fieldLabel}>{t.recurringExpensesScreen.nameLabel}</Text>
               <TextInput
@@ -647,75 +714,79 @@ export default function RecurringExpensesScreen() {
                 placeholderTextColor={Colors.OUTLINE}
               />
 
-              <Text style={styles.fieldLabel}>
-                {lang === 'fr' ? 'Portefeuille' : 'Wallet Scope'}
-              </Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.pickerRow}
-              >
-                <Pressable
-                  style={[
-                    styles.pickerChip,
-                    selectedGroupId === null && styles.pickerChipActive,
-                  ]}
-                  onPress={() => setSelectedGroupId(null)}
-                >
-                  <Text
-                    style={[
-                      styles.pickerChipText,
-                      selectedGroupId === null && styles.pickerChipTextActive,
-                    ]}
-                  >
-                    {t.personalWalletScreen.title}
+              {!editingBill && (
+                <>
+                  <Text style={styles.fieldLabel}>
+                    {lang === 'fr' ? 'Portefeuille' : 'Wallet Scope'}
                   </Text>
-                </Pressable>
-                {groups.map((grp) => {
-                  const active = selectedGroupId === grp.id;
-                  return (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.pickerRow}
+                  >
                     <Pressable
-                      key={grp.id}
-                      style={[styles.pickerChip, active && styles.pickerChipActive]}
-                      onPress={() => setSelectedGroupId(grp.id)}
+                      style={[
+                        styles.pickerChip,
+                        selectedGroupId === null && styles.pickerChipActive,
+                      ]}
+                      onPress={() => setSelectedGroupId(null)}
                     >
                       <Text
-                        style={[styles.pickerChipText, active && styles.pickerChipTextActive]}
-                        numberOfLines={1}
+                        style={[
+                          styles.pickerChipText,
+                          selectedGroupId === null && styles.pickerChipTextActive,
+                        ]}
                       >
-                        {grp.name}
+                        {t.personalWalletScreen.title}
                       </Text>
                     </Pressable>
-                  );
-                })}
-              </ScrollView>
+                    {groups.map((grp) => {
+                      const active = selectedGroupId === grp.id;
+                      return (
+                        <Pressable
+                          key={grp.id}
+                          style={[styles.pickerChip, active && styles.pickerChipActive]}
+                          onPress={() => setSelectedGroupId(grp.id)}
+                        >
+                          <Text
+                            style={[styles.pickerChipText, active && styles.pickerChipTextActive]}
+                            numberOfLines={1}
+                          >
+                            {grp.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
 
-              <Text style={styles.fieldLabel}>
-                {lang === 'fr' ? 'Catégorie (requise)' : 'Category (required)'}
-              </Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.pickerRow}
-              >
-                {expenseCategories.map((cat) => {
-                  const active = selectedCategoryId === cat.id;
-                  const label = (lang === 'fr' ? cat.nameFr : cat.nameEn) || cat.name;
-                  return (
-                    <Pressable
-                      key={cat.id}
-                      style={[styles.pickerChip, active && styles.pickerChipActive]}
-                      onPress={() => setSelectedCategoryId(cat.id)}
-                    >
-                      <Text
-                        style={[styles.pickerChipText, active && styles.pickerChipTextActive]}
-                      >
-                        {label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
+                  <Text style={styles.fieldLabel}>
+                    {lang === 'fr' ? 'Catégorie (requise)' : 'Category (required)'}
+                  </Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.pickerRow}
+                  >
+                    {expenseCategories.map((cat) => {
+                      const active = selectedCategoryId === cat.id;
+                      const label = (lang === 'fr' ? cat.nameFr : cat.nameEn) || cat.name;
+                      return (
+                        <Pressable
+                          key={cat.id}
+                          style={[styles.pickerChip, active && styles.pickerChipActive]}
+                          onPress={() => setSelectedCategoryId(cat.id)}
+                        >
+                          <Text
+                            style={[styles.pickerChipText, active && styles.pickerChipTextActive]}
+                          >
+                            {label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                </>
+              )}
 
               <Text style={styles.fieldLabel}>{t.recurringExpensesScreen.amountLabel}</Text>
               <View style={styles.currencyInputRow}>
@@ -770,6 +841,17 @@ export default function RecurringExpensesScreen() {
                 onChangeText={setDueDayInput}
                 keyboardType="numeric"
                 placeholder="1"
+                placeholderTextColor={Colors.OUTLINE}
+              />
+
+              <Text style={styles.fieldLabel}>
+                {lang === 'fr' ? 'Notes (facultatif)' : 'Notes (optional)'}
+              </Text>
+              <TextInput
+                style={styles.modalInput}
+                value={newNotes}
+                onChangeText={setNewNotes}
+                placeholder={lang === 'fr' ? 'Détails ou référence' : 'Schedule note or reference'}
                 placeholderTextColor={Colors.OUTLINE}
               />
 
@@ -1269,6 +1351,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEE2E2',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  editScheduleBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.PRIMARY_FIXED,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editScheduleBtnText: {
+    ...Typography.labelSm,
+    color: Colors.PRIMARY_DARK,
+    fontWeight: '700',
   },
   removeBtnText: {
     ...Typography.labelSm,
