@@ -25,13 +25,13 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Run offline queue tests
-        run: npx tsx scripts/test-offline-queue.js
+        run: npx --yes tsx scripts/test-offline-queue.js
 
       - name: Run realtime core tests
-        run: npx tsx scripts/test-realtime.js
+        run: npx --yes tsx scripts/test-realtime.js
 
       - name: Run language switching tests
-        run: npx tsx scripts/test-language-switch.js
+        run: npx --yes tsx scripts/test-language-switch.js
 
       - name: Run security suite
-        run: npx tsx scripts/test-security.js
+        run: npx --yes tsx scripts/test-security.js
