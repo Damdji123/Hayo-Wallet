@@ -17,7 +17,7 @@ import { useUser } from '@clerk/expo';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
-import { ApiError } from '@/services/api';
+import { ApiError, resolveMediaUrl } from '@/services/api';
 import {
   ExpenseRecord,
   GroupDetailsResponse,
@@ -207,6 +207,7 @@ export default function ExpenseDetailsScreen() {
   const receiptNameFromUrl = expense?.receiptUrl
     ? expense.receiptUrl.split('/').pop() || 'Receipt'
     : '';
+  const resolvedReceiptUrl = resolveMediaUrl(expense?.receiptUrl);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -611,18 +612,18 @@ export default function ExpenseDetailsScreen() {
                     {lang === 'fr' ? 'Justificatif de dépense' : 'Expense proof'}
                   </Text>
                 </View>
-                {expense.receiptUrl && (
+                {resolvedReceiptUrl && (
                   <View style={styles.verifiedPhotoPill}>
                     <Text style={styles.verifiedPhotoText}>{t.expenseDetails.verifiedPhoto}</Text>
                   </View>
                 )}
               </View>
 
-              {expense.receiptUrl ? (
+              {resolvedReceiptUrl ? (
                 <View style={styles.receiptProofBody}>
                   <View style={styles.receiptThumbSmall}>
                     <Image
-                      source={{ uri: expense.receiptUrl }}
+                      source={{ uri: resolvedReceiptUrl }}
                       style={{ width: 40, height: 40, borderRadius: Radius.sm }}
                       resizeMode="cover"
                     />
@@ -739,9 +740,9 @@ export default function ExpenseDetailsScreen() {
             </View>
 
             <View style={styles.receiptMockView}>
-              {expense?.receiptUrl ? (
+              {resolvedReceiptUrl ? (
                 <Image
-                  source={{ uri: expense.receiptUrl }}
+                  source={{ uri: resolvedReceiptUrl }}
                   style={styles.receiptFullImg}
                   resizeMode="contain"
                 />

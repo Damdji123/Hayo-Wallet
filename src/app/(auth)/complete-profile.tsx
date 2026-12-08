@@ -19,7 +19,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
-import { usersApi } from '@/services/backend';
+import { resolveMediaUrl } from '@/services/api';
+import { uploadsApi, usersApi } from '@/services/backend';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { getClerkErrorMessage } from '@/utils/clerk-errors';
 
@@ -103,6 +104,9 @@ export default function CompleteProfileScreen() {
   const [countryCode, setCountryCode] = useState(COUNTRY_CODES[0]);
   const [selectedCurrency, setSelectedCurrency] = useState(CURRENCY_OPTIONS[0]);
   const [avatarUri, setAvatarUri] = useState<string | null>(user?.imageUrl || null);
+  const [avatarFileName, setAvatarFileName] = useState<string>('');
+  const [avatarMimeType, setAvatarMimeType] = useState<string>('image/jpeg');
+  const pickedAvatarRef = useRef(false);
 
   const [showCurrencyPicker, setShowCurrencyPicker] = useState(false);
   const [showCountryPicker, setShowCountryPicker] = useState(false);
@@ -121,6 +125,23 @@ export default function CompleteProfileScreen() {
     if (user?.lastName && !lastName) setLastName(user.lastName);
     if (user?.imageUrl && !avatarUri) setAvatarUri(user.imageUrl);
   }, [user, firstName, lastName, avatarUri]);
+
+  // Hydrate existing backend avatarUrl unless user already picked a new photo
+  useEffect(() => {
+    let active = true;
+    usersApi
+      .getMe()
+      .then((me) => {
+        if (!active || pickedAvatarRef.current) return;
+        if (me.avatarUrl) {
+          setAvatarUri(me.avatarUrl);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -162,7 +183,10 @@ export default function CompleteProfileScreen() {
           showToast(t.completeProfile.toastImageError);
           return;
         }
+        pickedAvatarRef.current = true;
         setAvatarUri(asset.uri);
+        setAvatarFileName(asset.fileName || '');
+        setAvatarMimeType(asset.mimeType || 'image/jpeg');
       }
     } catch {
       showToast(lang === 'fr' ? 'Erreur lors du choix de l’image.' : 'Could not pick image.');
@@ -193,6 +217,17 @@ export default function CompleteProfileScreen() {
 
     try {
       const fullPhone = phone.trim() ? `${countryCode.code}${phone.trim()}` : null;
+      let resolvedAvatarToSave: string | null = avatarUri;
+
+      if (avatarUri && !/^(https?:\/\/|\/uploads\/)/i.test(avatarUri)) {
+        const uploaded = await uploadsApi.uploadAvatar({
+          uri: avatarUri,
+          name: avatarFileName || undefined,
+          mimeType: avatarMimeType || undefined,
+        });
+        resolvedAvatarToSave = uploaded.url;
+        setAvatarUri(uploaded.url);
+      }
 
       if (user) {
         await user.update({
@@ -201,7 +236,7 @@ export default function CompleteProfileScreen() {
           unsafeMetadata: {
             phone: fullPhone,
             defaultCurrency: selectedCurrency.code,
-            avatarUri: avatarUri || null,
+            avatarUri: resolvedAvatarToSave || null,
             profileCompleted: true,
           },
         });
@@ -214,7 +249,9 @@ export default function CompleteProfileScreen() {
           ...(fullPhone ? { phone: fullPhone } : {}),
           preferredCurrency: selectedCurrency.code,
           language: lang === 'fr' ? 'FR' : 'EN',
-          ...(avatarUri && /^https?:\/\//i.test(avatarUri) ? { avatarUrl: avatarUri } : {}),
+          ...(resolvedAvatarToSave && /^(https?:\/\/|\/uploads\/)/i.test(resolvedAvatarToSave)
+            ? { avatarUrl: resolvedAvatarToSave }
+            : {}),
         });
       } catch {
         // Keep Clerk update smooth even if backend sync waits until dashboard focus
@@ -316,7 +353,10 @@ export default function CompleteProfileScreen() {
                 accessibilityRole="button"
               >
                 {avatarUri ? (
-                  <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
+                  <Image
+                    source={{ uri: resolveMediaUrl(avatarUri) || avatarUri }}
+                    style={styles.avatarImage}
+                  />
                 ) : (
                   <View style={styles.avatarPlaceholder}>
                     <Image

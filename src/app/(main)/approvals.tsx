@@ -17,7 +17,7 @@ import { useUser } from '@clerk/expo';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
-import { ApiError } from '@/services/api';
+import { ApiError, resolveMediaUrl } from '@/services/api';
 import {
   ExpenseRecord,
   GroupRecord,
@@ -910,9 +910,9 @@ export default function ApprovalsScreen() {
             </View>
 
             <View style={styles.receiptBody}>
-              {selectedReceiptItem?.expense.receiptUrl ? (
+              {resolveMediaUrl(selectedReceiptItem?.expense.receiptUrl) ? (
                 <Image
-                  source={{ uri: selectedReceiptItem.expense.receiptUrl }}
+                  source={{ uri: resolveMediaUrl(selectedReceiptItem?.expense.receiptUrl)! }}
                   style={{ width: '100%', height: 220, borderRadius: Radius.md, marginBottom: Spacing.sm }}
                   resizeMode="contain"
                 />
