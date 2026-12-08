@@ -1,20 +1,23 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/expo';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { dashboardApi, DashboardResponse } from '@/services/backend';
+import { getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
 
@@ -26,9 +29,29 @@ export default function ProfileScreen() {
   const { lang, setLang, t } = useLanguage();
   const { currency, openCurrencySelector } = useCurrency();
 
+  const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
+
+  const loadProfileData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    try {
+      const data = await dashboardApi.getDashboard();
+      setDashboard(data);
+    } catch {
+      // Keep cached/fallback profile UI if backend is offline
+    } finally {
+      if (isRefresh) setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadProfileData(false);
+    }, [loadProfileData]),
+  );
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -65,15 +88,29 @@ export default function ProfileScreen() {
     }
   };
 
+  const backendUser = dashboard?.user;
   const userName =
+    [backendUser?.firstName, backendUser?.lastName].filter(Boolean).join(' ') ||
     user?.fullName ||
     [user?.firstName, user?.lastName].filter(Boolean).join(' ') ||
-    'John Doe';
-  const userHandle = user?.username || 'johndoe';
+    'User';
+  const userHandle =
+    user?.username ||
+    (backendUser?.email ? backendUser.email.split('@')[0] : '') ||
+    'member';
   const userEmail =
-    user?.primaryEmailAddress?.emailAddress || 'john.doe@email.com';
-  const avatarInitials =
-    (user?.firstName?.charAt(0) || 'J') + (user?.lastName?.charAt(0) || 'D');
+    backendUser?.email ||
+    user?.primaryEmailAddress?.emailAddress ||
+    '';
+  const userPhone = backendUser?.phone;
+  const avatarInitials = getInitials(
+    backendUser?.firstName || user?.firstName,
+    backendUser?.lastName || user?.lastName,
+    'SW',
+  );
+  const avatarUrl = backendUser?.avatarUrl || user?.imageUrl;
+  const groupCount = dashboard?.groupsSummary.length ?? 0;
+  const unreadNotificationsCount = dashboard?.unreadNotificationsCount ?? 0;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -110,7 +147,7 @@ export default function ProfileScreen() {
           {/* Notifications Bell */}
           <Pressable
             style={styles.notifBtn}
-            onPress={() => router.push('/(main)/approvals' as any)}
+            onPress={() => router.push('/(main)/notifications' as any)}
             accessibilityLabel="Notifications"
           >
             <Image
@@ -118,7 +155,7 @@ export default function ProfileScreen() {
               style={{ width: 20, height: 20, borderRadius: Radius.full }}
               resizeMode="cover"
             />
-            <View style={styles.notifBadge} />
+            {unreadNotificationsCount > 0 && <View style={styles.notifBadge} />}
           </Pressable>
 
           {/* User Profile Avatar */}
@@ -144,6 +181,13 @@ export default function ProfileScreen() {
         style={styles.scrollArea}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadProfileData(true)}
+            tintColor={Colors.PRIMARY}
+          />
+        }
       >
         {/* ── Profile Header Hero Card ── */}
         <View style={[styles.heroCard, Shadows.sm]}>
@@ -154,8 +198,8 @@ export default function ProfileScreen() {
           {/* Avatar with Camera Badge */}
           <View style={styles.avatarWrap}>
             <View style={styles.avatarCircle}>
-              {user?.imageUrl ? (
-                <Image source={{ uri: user.imageUrl }} style={styles.avatarImg} />
+              {avatarUrl ? (
+                <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
               ) : (
                 <View style={styles.avatarPlaceholder}>
                   <Text style={styles.avatarInitials}>{avatarInitials}</Text>
@@ -190,7 +234,7 @@ export default function ProfileScreen() {
 
           {/* Handle & Email */}
           <Text style={styles.heroHandle}>
-            @{userHandle} • {userEmail}
+            @{userHandle}{userEmail ? ` • ${userEmail}` : ''}{userPhone ? ` • ${userPhone}` : ''}
           </Text>
 
           {/* Group Role Pill */}
@@ -206,12 +250,14 @@ export default function ProfileScreen() {
           {/* Quick Stat Chips */}
           <View style={styles.statsGrid}>
             <View style={styles.statBox}>
-              <Text style={styles.statNum}>3</Text>
+              <Text style={styles.statNum}>{groupCount}</Text>
               <Text style={styles.statLabel}>{t.profile.statGroups}</Text>
             </View>
 
             <View style={styles.statBox}>
-              <Text style={[styles.statNum, { color: Colors.SECONDARY }]}>100%</Text>
+              <Text style={[styles.statNum, { color: Colors.SECONDARY }]}>
+                {dashboard ? `${dashboard.groupsSummary.filter((g) => g.currentBalance >= 0).length}/${Math.max(1, groupCount)}` : '100%'}
+              </Text>
               <Text style={styles.statLabel}>{t.profile.statSettledRate}</Text>
             </View>
 

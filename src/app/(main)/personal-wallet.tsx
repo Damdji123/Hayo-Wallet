@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Image,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,86 +13,51 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { ApiError, generateIdempotencyKey } from '@/services/api';
+import {
+  CategoryRecord,
+  PersonalWalletSummary,
+  budgetsApi,
+  categoriesApi,
+  personalWalletApi,
+} from '@/services/backend';
+import { formatRelativeDate, getCategoryImage } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
-
-interface PersonalTx {
-  id: string;
-  title: string;
-  type: 'INCOME' | 'EXPENSE';
-  category: string;
-  amount: number;
-  date: string;
-  image?: any;
-  icon?: string;
-}
-
-const INITIAL_TRANSACTIONS: PersonalTx[] = [
-  {
-    id: 'pt-1',
-    title: 'Monthly Salary',
-    type: 'INCOME',
-    category: 'Salary',
-    amount: 3500000,
-    date: 'Nov 01, 2026',
-    image: require('@/assets/images/salaire.jpeg'),
-  },
-  {
-    id: 'pt-2',
-    title: 'Studio Apartment Rent',
-    type: 'EXPENSE',
-    category: 'Housing',
-    amount: 850000,
-    date: 'Nov 02, 2026',
-    image: require('@/assets/images/house.jpeg'),
-  },
-  {
-    id: 'pt-3',
-    title: 'Personal Groceries & Market',
-    type: 'EXPENSE',
-    category: 'Food',
-    amount: 180000,
-    date: 'Nov 08, 2026',
-    image: require('@/assets/images/cart.jpeg'),
-  },
-  {
-    id: 'pt-4',
-    title: 'Freelance Design Retainer',
-    type: 'INCOME',
-    category: 'Freelance',
-    amount: 600000,
-    date: 'Nov 10, 2026',
-    image: require('@/assets/images/add revenu.jpeg'),
-  },
-  {
-    id: 'pt-5',
-    title: 'Pharmacy & Wellness',
-    type: 'EXPENSE',
-    category: 'Health',
-    amount: 45000,
-    date: 'Nov 12, 2026',
-    image: require('@/assets/images/depense.png'),
-  },
-];
 
 export default function PersonalWalletScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { lang, setLang, t } = useLanguage();
-  const { currency, formatAmount, openCurrencySelector } = useCurrency();
+  const {
+    currency,
+    formatMinorUnits,
+    fromMinorUnits,
+    toMinorUnits,
+    openCurrencySelector,
+  } = useCurrency();
 
-  const [transactions, setTransactions] = useState<PersonalTx[]>(INITIAL_TRANSACTIONS);
-  const [personalBudget, setPersonalBudget] = useState(2000000);
+  const [summary, setSummary] = useState<PersonalWalletSummary | null>(null);
+  const [incomeCategories, setIncomeCategories] = useState<CategoryRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   // Income Modal State
   const [incomeModalVisible, setIncomeModalVisible] = useState(false);
   const [incomeTitle, setIncomeTitle] = useState('');
   const [incomeAmountInput, setIncomeAmountInput] = useState('');
+  const [selectedIncomeCategoryId, setSelectedIncomeCategoryId] = useState<string | null>(null);
+
+  // Personal Budget Cap Modal State
+  const [budgetModalVisible, setBudgetModalVisible] = useState(false);
+  const [budgetCapInput, setBudgetCapInput] = useState('');
 
   // Toast State
   const [toastMsg, setToastMsg] = useState('');
@@ -101,47 +69,205 @@ export default function PersonalWalletScreen() {
     setTimeout(() => setToastVisible(false), 3500);
   };
 
-  // Aggregated Metrics
-  const totalIncome = transactions
-    .filter((tx) => tx.type === 'INCOME')
-    .reduce((acc, tx) => acc + tx.amount, 0);
+  const loadWallet = useCallback(async () => {
+    try {
+      setErrorMsg(null);
+      const [summaryRes, cats] = await Promise.all([
+        personalWalletApi.getSummary(),
+        categoriesApi.list({ type: 'INCOME' }).catch(() => [] as CategoryRecord[]),
+      ]);
+      setSummary(summaryRes);
+      setIncomeCategories(cats);
+      setSelectedIncomeCategoryId((prev) =>
+        prev && cats.some((c) => c.id === prev) ? prev : cats[0]?.id || null
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de charger votre portefeuille personnel.'
+            : 'Unable to load your personal wallet.'
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [lang]);
 
-  const totalExpense = transactions
-    .filter((tx) => tx.type === 'EXPENSE')
-    .reduce((acc, tx) => acc + tx.amount, 0);
+  useFocusEffect(
+    useCallback(() => {
+      loadWallet();
+    }, [loadWallet])
+  );
 
-  const netAvailable = totalIncome - totalExpense;
-  const budgetPercent = Math.min(100, Math.round((totalExpense / personalBudget) * 100));
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadWallet();
+  }, [loadWallet]);
 
-  const handleSaveIncome = () => {
+  const walletCurrency = summary?.currency || currency.code;
+  const transactions = useMemo(() => summary?.transactions || [], [summary]);
+  const totalIncomeMinor = summary?.totalIncome ?? 0;
+  const totalExpenseMinor = summary?.totalExpenses ?? 0;
+  const netAvailableMinor = summary?.netBalance ?? totalIncomeMinor - totalExpenseMinor;
+  const personalBudgetMinor = summary?.monthlyBudget ?? 0;
+  const budgetPercent =
+    personalBudgetMinor > 0
+      ? Math.min(100, Math.round((totalExpenseMinor / personalBudgetMinor) * 100))
+      : 0;
+
+  const categoryBreakdown = useMemo(() => {
+    const palette = ['#5B4DFF', '#006E2D', '#FF8F00', Colors.TERTIARY];
+    const bucket = new Map<string, { label: string; icon?: string | null; amountMinor: number }>();
+
+    for (const tx of transactions) {
+      if (tx.type !== 'EXPENSE') continue;
+      const catLabel =
+        (lang === 'fr' ? tx.categoryObj?.nameFr : tx.categoryObj?.nameEn) ||
+        tx.categoryObj?.name ||
+        tx.category ||
+        t.addExpense.other;
+      const prev = bucket.get(catLabel) || {
+        label: catLabel,
+        icon: tx.categoryObj?.icon || catLabel,
+        amountMinor: 0,
+      };
+      prev.amountMinor += tx.amount;
+      bucket.set(catLabel, prev);
+    }
+
+    const sorted = Array.from(bucket.values()).sort((a, b) => b.amountMinor - a.amountMinor);
+    const maxMinor = Math.max(1, sorted[0]?.amountMinor || 1);
+    return sorted.slice(0, 5).map((item, idx) => ({
+      ...item,
+      widthPct: Math.max(6, Math.round((item.amountMinor / maxMinor) * 100)),
+      color: palette[idx % palette.length],
+    }));
+  }, [lang, t.addExpense.other, transactions]);
+
+  const handleSaveIncome = async () => {
+    if (submitting) return;
     const amountNum = parseFloat(incomeAmountInput.replace(/[^0-9.]/g, '')) || 0;
-    if (!incomeTitle.trim() || amountNum <= 0) {
+    const amountMinor = amountNum > 0 ? toMinorUnits(amountNum, walletCurrency) : 0;
+    if (!incomeTitle.trim() || amountMinor < 1) {
       showToast(t.contributionsScreen.toastInvalidAmount);
       return;
     }
 
     const rateCheck = RateLimiter.check('add_personal_income');
     if (!rateCheck.allowed) {
-      showToast(t.personalWalletScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds)));
+      showToast(
+        t.personalWalletScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds))
+      );
       return;
     }
     RateLimiter.record('add_personal_income', true);
+    setSubmitting(true);
 
-    const newTx: PersonalTx = {
-      id: `pt-${Date.now()}`,
-      title: incomeTitle.trim(),
-      type: 'INCOME',
-      category: 'Inflow',
-      amount: amountNum,
-      date: 'Today',
-      image: require('@/assets/images/add revenu.jpeg'),
-    };
+    try {
+      await personalWalletApi.createIncome({
+        title: incomeTitle.trim(),
+        amount: amountMinor,
+        currency: walletCurrency,
+        categoryId: selectedIncomeCategoryId || undefined,
+        idempotencyKey: generateIdempotencyKey('idem_inc'),
+      });
+      setIncomeTitle('');
+      setIncomeAmountInput('');
+      setIncomeModalVisible(false);
+      await loadWallet();
+      showToast(t.personalWalletScreen.toastIncomeSaved);
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible d’enregistrer le revenu.'
+            : 'Unable to record personal income.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
-    setTransactions((prev) => [newTx, ...prev]);
-    setIncomeTitle('');
-    setIncomeAmountInput('');
-    setIncomeModalVisible(false);
-    showToast(t.personalWalletScreen.toastIncomeSaved);
+  const handleOpenBudgetModal = () => {
+    const major =
+      personalBudgetMinor > 0 ? fromMinorUnits(personalBudgetMinor, walletCurrency) : 0;
+    setBudgetCapInput(major > 0 ? String(Math.round(major)) : '');
+    setBudgetModalVisible(true);
+  };
+
+  const handleSavePersonalBudget = async () => {
+    if (submitting) return;
+    const amountNum = parseFloat(budgetCapInput.replace(/[^0-9.]/g, '')) || 0;
+    const capMinor = amountNum > 0 ? toMinorUnits(amountNum, walletCurrency) : 0;
+    if (capMinor < 1) {
+      showToast(t.contributionsScreen.toastInvalidAmount);
+      return;
+    }
+
+    setSubmitting(true);
+    const now = new Date();
+    const startDate = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1)).toISOString();
+    const endDate = new Date(
+      Date.UTC(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59)
+    ).toISOString();
+
+    try {
+      await budgetsApi.create({
+        name: lang === 'fr' ? 'Plafond mensuel personnel' : 'Monthly Personal Cap',
+        amount: capMinor,
+        currency: walletCurrency,
+        period: 'MONTHLY',
+        startDate,
+        endDate,
+      });
+      setBudgetModalVisible(false);
+      await loadWallet();
+      showToast(lang === 'fr' ? 'Plafond personnel mis à jour.' : 'Personal budget cap updated.');
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible d’enregistrer le plafond.'
+            : 'Unable to save personal budget cap.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteIncome = (txId: string, title: string) => {
+    Alert.alert(
+      lang === 'fr' ? 'Supprimer ce revenu ?' : 'Delete Income Entry?',
+      lang === 'fr'
+        ? `Voulez-vous supprimer « ${title} » ?`
+        : `Remove "${title}" from your personal wallet?`,
+      [
+        { text: t.contributionsScreen.cancelBtn, style: 'cancel' },
+        {
+          text: lang === 'fr' ? 'Supprimer' : 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await personalWalletApi.deleteIncome(txId);
+              await loadWallet();
+              showToast(lang === 'fr' ? 'Revenu supprimé.' : 'Income entry removed.');
+            } catch (err) {
+              showToast(
+                err instanceof ApiError
+                  ? err.message
+                  : lang === 'fr'
+                    ? 'Échec de la suppression.'
+                    : 'Unable to delete income entry.'
+              );
+            }
+          },
+        },
+      ]
+    );
   };
 
   return (
@@ -198,6 +324,14 @@ export default function PersonalWalletScreen() {
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={Colors.PRIMARY}
+            colors={[Colors.PRIMARY]}
+          />
+        }
       >
         {/* ── Privacy Guarantee Banner (Section 20) ── */}
         <View style={styles.privacyBanner}>
@@ -206,182 +340,233 @@ export default function PersonalWalletScreen() {
             style={{ width: 16, height: 16, marginRight: 6 }}
             resizeMode="contain"
           />
-          <Text style={styles.privacyBannerText}>
-            {t.personalWalletScreen.privacyNotice}
-          </Text>
+          <Text style={styles.privacyBannerText}>{t.personalWalletScreen.privacyNotice}</Text>
         </View>
 
-        {/* ── Net Balance & Monthly Inflow/Outflow ── */}
-        <View style={[styles.balanceCard, Shadows.sm]}>
-          <Text style={styles.balanceLabel}>{t.personalWalletScreen.netBalance}</Text>
-          <Text style={styles.balanceAmount}>{formatAmount(netAvailable)}</Text>
+        {errorMsg && (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+            <Pressable style={styles.retryBtn} onPress={loadWallet}>
+              <Text style={styles.retryBtnText}>{lang === 'fr' ? 'Réessayer' : 'Retry'}</Text>
+            </Pressable>
+          </View>
+        )}
 
-          <View style={styles.inflowOutflowRow}>
-            <View style={styles.flowCol}>
-              <Text style={styles.flowLabel}>▲ {t.personalWalletScreen.monthlyIncome}</Text>
-              <Text style={[styles.flowVal, { color: '#006E2D' }]}>
-                +{formatAmount(totalIncome)}
+        {loading && !summary ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.PRIMARY} />
+          </View>
+        ) : (
+          <>
+            {/* ── Net Balance & Monthly Inflow/Outflow ── */}
+            <View style={[styles.balanceCard, Shadows.sm]}>
+              <Text style={styles.balanceLabel}>{t.personalWalletScreen.netBalance}</Text>
+              <Text style={styles.balanceAmount}>
+                {formatMinorUnits(netAvailableMinor, walletCurrency)}
               </Text>
-            </View>
 
-            <View style={styles.flowDivider} />
-
-            <View style={styles.flowCol}>
-              <Text style={styles.flowLabel}>▼ {t.personalWalletScreen.monthlyExpenses}</Text>
-              <Text style={[styles.flowVal, { color: '#B91C1C' }]}>
-                -{formatAmount(totalExpense)}
-              </Text>
-            </View>
-          </View>
-
-          {/* Personal Budget Utilization Meter */}
-          <View style={styles.budgetBox}>
-            <View style={styles.budgetHeader}>
-              <Text style={styles.budgetLabel}>{t.personalWalletScreen.budgetUtilization}</Text>
-              <Text style={styles.budgetMeta}>
-                {formatAmount(totalExpense)} {t.personalWalletScreen.spentOf} {formatAmount(personalBudget)} ({budgetPercent}%)
-              </Text>
-            </View>
-            <View style={styles.budgetProgressBg}>
-              <View
-                style={[
-                  styles.budgetProgressFill,
-                  {
-                    width: `${budgetPercent}%`,
-                    backgroundColor: budgetPercent > 85 ? '#B91C1C' : Colors.PRIMARY,
-                  },
-                ]}
-              />
-            </View>
-          </View>
-        </View>
-
-        {/* ── Action Buttons (+ Income, - Expense, Recurring) ── */}
-        <View style={styles.actionsRow}>
-          <Pressable
-            style={[styles.actionBtn, { backgroundColor: '#006E2D' }]}
-            onPress={() => setIncomeModalVisible(true)}
-          >
-            <Text style={styles.actionBtnText}>{t.personalWalletScreen.addIncomeBtn}</Text>
-          </Pressable>
-
-          <Pressable
-            style={[styles.actionBtn, { backgroundColor: Colors.PRIMARY }]}
-            onPress={() => router.push('/(main)/add-expense' as any)}
-          >
-            <Text style={styles.actionBtnText}>{t.personalWalletScreen.addExpenseBtn}</Text>
-          </Pressable>
-
-          <Pressable
-            style={[styles.actionBtn, { backgroundColor: Colors.SURFACE_HIGH }]}
-            onPress={() => router.push('/(main)/recurring-expenses' as any)}
-          >
-            <Text style={[styles.actionBtnText, { color: Colors.ON_SURFACE }]}>
-              {t.recurringExpensesScreen.title}
-            </Text>
-          </Pressable>
-        </View>
-
-        {/* ── Personal Spending by Category ── */}
-        <View style={[styles.card, Shadows.sm]}>
-          <Text style={styles.cardTitle}>{t.personalWalletScreen.categoriesTitle}</Text>
-
-          <View style={styles.categoryBarRow}>
-            <View style={styles.catInfo}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Image
-                  source={require('@/assets/images/house.jpeg')}
-                  style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
-                  resizeMode="contain"
-                />
-                <Text style={styles.catName}>Housing & Rent</Text>
-              </View>
-              <Text style={styles.catAmount}>{formatAmount(850000)}</Text>
-            </View>
-            <View style={styles.catBarBg}>
-              <View style={[styles.catBarFill, { width: '80%', backgroundColor: '#5B4DFF' }]} />
-            </View>
-          </View>
-
-          <View style={styles.categoryBarRow}>
-            <View style={styles.catInfo}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Image
-                  source={require('@/assets/images/cart.jpeg')}
-                  style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
-                  resizeMode="contain"
-                />
-                <Text style={styles.catName}>Food & Groceries</Text>
-              </View>
-              <Text style={styles.catAmount}>{formatAmount(180000)}</Text>
-            </View>
-            <View style={styles.catBarBg}>
-              <View style={[styles.catBarFill, { width: '20%', backgroundColor: '#006E2D' }]} />
-            </View>
-          </View>
-
-          <View style={styles.categoryBarRow}>
-            <View style={styles.catInfo}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Image
-                  source={require('@/assets/images/depense.png')}
-                  style={{ width: 14, height: 14, marginRight: 4 }}
-                  resizeMode="contain"
-                />
-                <Text style={styles.catName}>Health & Pharmacy</Text>
-              </View>
-              <Text style={styles.catAmount}>{formatAmount(45000)}</Text>
-            </View>
-            <View style={styles.catBarBg}>
-              <View style={[styles.catBarFill, { width: '8%', backgroundColor: '#FF8F00' }]} />
-            </View>
-          </View>
-        </View>
-
-        {/* ── Private Transactions Feed ── */}
-        <View style={styles.txSection}>
-          <Text style={styles.sectionTitle}>{t.personalWalletScreen.recentTransactions}</Text>
-
-          <View style={styles.txList}>
-            {transactions.map((tx) => (
-              <View key={tx.id} style={[styles.txCard, Shadows.sm]}>
-                <View style={styles.txIconWrap}>
-                  {tx.image ? (
-                    <Image
-                      source={tx.image}
-                      style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                      resizeMode="contain"
-                    />
-                  ) : (
-                    <Text style={{ fontSize: 18 }}>{tx.icon}</Text>
-                  )}
-                </View>
-
-                <View style={{ flex: 1 }}>
-                  <View style={styles.txTitleRow}>
-                    <Text style={styles.txTitle}>{tx.title}</Text>
-                    <View style={styles.privatePill}>
-                      <Text style={styles.privatePillText}>{t.personalWalletScreen.privateBadge}</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.txMeta}>
-                    {tx.category} • {tx.date}
+              <View style={styles.inflowOutflowRow}>
+                <View style={styles.flowCol}>
+                  <Text style={styles.flowLabel}>▲ {t.personalWalletScreen.monthlyIncome}</Text>
+                  <Text style={[styles.flowVal, { color: '#006E2D' }]}>
+                    +{formatMinorUnits(totalIncomeMinor, walletCurrency)}
                   </Text>
                 </View>
 
-                <Text
-                  style={[
-                    styles.txAmount,
-                    { color: tx.type === 'INCOME' ? '#006E2D' : Colors.ON_SURFACE },
-                  ]}
-                >
-                  {tx.type === 'INCOME' ? '+' : '-'}
-                  {formatAmount(tx.amount)}
-                </Text>
+                <View style={styles.flowDivider} />
+
+                <View style={styles.flowCol}>
+                  <Text style={styles.flowLabel}>▼ {t.personalWalletScreen.monthlyExpenses}</Text>
+                  <Text style={[styles.flowVal, { color: '#B91C1C' }]}>
+                    -{formatMinorUnits(totalExpenseMinor, walletCurrency)}
+                  </Text>
+                </View>
               </View>
-            ))}
-          </View>
-        </View>
+
+              {/* Personal Budget Utilization Meter */}
+              <View style={styles.budgetBox}>
+                <View style={styles.budgetHeader}>
+                  <Text style={styles.budgetLabel}>{t.personalWalletScreen.budgetUtilization}</Text>
+                  <View style={styles.budgetHeaderRight}>
+                    <Text style={styles.budgetMeta}>
+                      {personalBudgetMinor > 0
+                        ? `${formatMinorUnits(totalExpenseMinor, walletCurrency)} ${t.personalWalletScreen.spentOf} ${formatMinorUnits(personalBudgetMinor, walletCurrency)} (${budgetPercent}%)`
+                        : lang === 'fr'
+                          ? 'Aucun plafond défini'
+                          : 'No monthly cap set'}
+                    </Text>
+                    <Pressable style={styles.setCapBtn} onPress={handleOpenBudgetModal}>
+                      <Text style={styles.setCapBtnText}>
+                        {lang === 'fr' ? 'Plafond' : 'Set Cap'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+                <View style={styles.budgetProgressBg}>
+                  <View
+                    style={[
+                      styles.budgetProgressFill,
+                      {
+                        width: `${budgetPercent}%`,
+                        backgroundColor: budgetPercent > 85 ? '#B91C1C' : Colors.PRIMARY,
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+            </View>
+
+            {/* ── Action Buttons (+ Income, - Expense, Recurring) ── */}
+            <View style={styles.actionsRow}>
+              <Pressable
+                style={[styles.actionBtn, { backgroundColor: '#006E2D' }]}
+                onPress={() => setIncomeModalVisible(true)}
+              >
+                <Text style={styles.actionBtnText}>{t.personalWalletScreen.addIncomeBtn}</Text>
+              </Pressable>
+
+              <Pressable
+                style={[styles.actionBtn, { backgroundColor: Colors.PRIMARY }]}
+                onPress={() => router.push('/(main)/add-expense?mode=personal' as any)}
+              >
+                <Text style={styles.actionBtnText}>{t.personalWalletScreen.addExpenseBtn}</Text>
+              </Pressable>
+
+              <Pressable
+                style={[styles.actionBtn, { backgroundColor: Colors.SURFACE_HIGH }]}
+                onPress={() => router.push('/(main)/recurring-expenses' as any)}
+              >
+                <Text style={[styles.actionBtnText, { color: Colors.ON_SURFACE }]}>
+                  {t.recurringExpensesScreen.title}
+                </Text>
+              </Pressable>
+            </View>
+
+            {/* ── Personal Spending by Category ── */}
+            <View style={[styles.card, Shadows.sm]}>
+              <Text style={styles.cardTitle}>{t.personalWalletScreen.categoriesTitle}</Text>
+
+              {categoryBreakdown.length === 0 ? (
+                <Text style={styles.emptySubText}>
+                  {lang === 'fr'
+                    ? 'Aucune dépense personnelle ce mois-ci.'
+                    : 'No personal expenses logged yet.'}
+                </Text>
+              ) : (
+                categoryBreakdown.map((cat) => (
+                  <View key={cat.label} style={styles.categoryBarRow}>
+                    <View style={styles.catInfo}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <Image
+                          source={getCategoryImage(cat.icon || cat.label)}
+                          style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
+                          resizeMode="contain"
+                        />
+                        <Text style={styles.catName}>{cat.label}</Text>
+                      </View>
+                      <Text style={styles.catAmount}>
+                        {formatMinorUnits(cat.amountMinor, walletCurrency)}
+                      </Text>
+                    </View>
+                    <View style={styles.catBarBg}>
+                      <View
+                        style={[
+                          styles.catBarFill,
+                          { width: `${cat.widthPct}%`, backgroundColor: cat.color },
+                        ]}
+                      />
+                    </View>
+                  </View>
+                ))
+              )}
+            </View>
+
+            {/* ── Private Transactions Feed ── */}
+            <View style={styles.txSection}>
+              <Text style={styles.sectionTitle}>{t.personalWalletScreen.recentTransactions}</Text>
+
+              {transactions.length === 0 ? (
+                <View style={[styles.emptyCard, Shadows.sm]}>
+                  <Text style={styles.emptyTitle}>
+                    {lang === 'fr' ? 'Aucune transaction privée' : 'No Personal Transactions'}
+                  </Text>
+                  <Text style={styles.emptySubText}>
+                    {lang === 'fr'
+                      ? 'Ajoutez un revenu ou une dépense personnelle pour commencer.'
+                      : 'Record a personal income or expense to track your private cash flow.'}
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.txList}>
+                  {transactions.map((tx) => {
+                    const catDisplay =
+                      (lang === 'fr' ? tx.categoryObj?.nameFr : tx.categoryObj?.nameEn) ||
+                      tx.categoryObj?.name ||
+                      tx.category;
+                    return (
+                      <Pressable
+                        key={tx.id}
+                        style={[styles.txCard, Shadows.sm]}
+                        onPress={
+                          tx.type === 'EXPENSE'
+                            ? () =>
+                                router.push(`/(main)/expense-details?expenseId=${tx.id}` as any)
+                            : undefined
+                        }
+                      >
+                        <View style={styles.txIconWrap}>
+                          <Image
+                            source={getCategoryImage(tx.categoryObj?.icon || catDisplay)}
+                            style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                            resizeMode="contain"
+                          />
+                        </View>
+
+                        <View style={{ flex: 1 }}>
+                          <View style={styles.txTitleRow}>
+                            <Text style={styles.txTitle} numberOfLines={1}>
+                              {tx.title}
+                            </Text>
+                            <View style={styles.privatePill}>
+                              <Text style={styles.privatePillText}>
+                                {t.personalWalletScreen.privateBadge}
+                              </Text>
+                            </View>
+                          </View>
+                          <Text style={styles.txMeta}>
+                            {catDisplay} • {formatRelativeDate(tx.date, lang)}
+                          </Text>
+                        </View>
+
+                        <View style={styles.txRightCol}>
+                          <Text
+                            style={[
+                              styles.txAmount,
+                              { color: tx.type === 'INCOME' ? '#006E2D' : Colors.ON_SURFACE },
+                            ]}
+                          >
+                            {tx.type === 'INCOME' ? '+' : '-'}
+                            {formatMinorUnits(tx.amount, tx.currency || walletCurrency)}
+                          </Text>
+                          {tx.type === 'INCOME' && (
+                            <Pressable
+                              style={styles.deleteMiniBtn}
+                              onPress={() => handleDeleteIncome(tx.id, tx.title)}
+                            >
+                              <Text style={styles.deleteMiniText}>
+                                {lang === 'fr' ? 'Supprimer' : 'Delete'}
+                              </Text>
+                            </Pressable>
+                          )}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          </>
+        )}
       </ScrollView>
 
       {/* ── Add Income Modal ── */}
@@ -398,6 +583,36 @@ export default function PersonalWalletScreen() {
               placeholder="e.g. Freelance Consulting, Salary"
               placeholderTextColor={Colors.OUTLINE}
             />
+
+            {incomeCategories.length > 0 && (
+              <>
+                <Text style={styles.fieldLabel}>
+                  {lang === 'fr' ? 'Catégorie' : 'Category'}
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.catChipRow}
+                >
+                  {incomeCategories.map((cat) => {
+                    const active = selectedIncomeCategoryId === cat.id;
+                    const label =
+                      (lang === 'fr' ? cat.nameFr : cat.nameEn) || cat.name;
+                    return (
+                      <Pressable
+                        key={cat.id}
+                        style={[styles.catChip, active && styles.catChipActive]}
+                        onPress={() => setSelectedIncomeCategoryId(cat.id)}
+                      >
+                        <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
+                          {label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </>
+            )}
 
             <Text style={styles.fieldLabel}>{t.personalWalletScreen.incomeAmountLabel}</Text>
             <View style={styles.currencyInputRow}>
@@ -421,8 +636,60 @@ export default function PersonalWalletScreen() {
               >
                 <Text style={styles.modalCancelText}>{t.contributionsScreen.cancelBtn}</Text>
               </Pressable>
-              <Pressable style={styles.modalSaveBtn} onPress={handleSaveIncome}>
-                <Text style={styles.modalSaveText}>{t.personalWalletScreen.saveBtn}</Text>
+              <Pressable
+                style={[styles.modalSaveBtn, submitting && { opacity: 0.6 }]}
+                onPress={handleSaveIncome}
+                disabled={submitting}
+              >
+                <Text style={styles.modalSaveText}>
+                  {submitting ? '...' : t.personalWalletScreen.saveBtn}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Personal Monthly Cap Modal ── */}
+      <Modal visible={budgetModalVisible} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, Shadows.lg]}>
+            <Text style={styles.modalTitle}>
+              {lang === 'fr' ? 'Plafond mensuel personnel' : 'Monthly Personal Budget Cap'}
+            </Text>
+
+            <Text style={styles.fieldLabel}>
+              {lang === 'fr' ? `Montant (${walletCurrency})` : `Cap Amount (${walletCurrency})`}
+            </Text>
+            <View style={styles.currencyInputRow}>
+              <View style={styles.currencyPrefix}>
+                <Text style={styles.prefixText}>{walletCurrency}</Text>
+              </View>
+              <TextInput
+                style={styles.flexInput}
+                value={budgetCapInput}
+                onChangeText={setBudgetCapInput}
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor={Colors.OUTLINE}
+              />
+            </View>
+
+            <View style={styles.modalBtnsRow}>
+              <Pressable
+                style={styles.modalCancelBtn}
+                onPress={() => setBudgetModalVisible(false)}
+              >
+                <Text style={styles.modalCancelText}>{t.contributionsScreen.cancelBtn}</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.modalSaveBtn, submitting && { opacity: 0.6 }]}
+                onPress={handleSavePersonalBudget}
+                disabled={submitting}
+              >
+                <Text style={styles.modalSaveText}>
+                  {submitting ? '...' : t.personalWalletScreen.saveBtn}
+                </Text>
               </Pressable>
             </View>
           </View>
@@ -828,6 +1095,111 @@ const styles = StyleSheet.create({
     ...Typography.labelSm,
     color: Colors.ON_PRIMARY,
     fontWeight: '700',
+  },
+  errorBanner: {
+    backgroundColor: '#FEE2E2',
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  errorText: {
+    ...Typography.bodySm,
+    color: '#991B1B',
+    flex: 1,
+  },
+  retryBtn: {
+    backgroundColor: Colors.PRIMARY,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Radius.md,
+  },
+  retryBtnText: {
+    ...Typography.labelSm,
+    color: Colors.ON_PRIMARY,
+    fontWeight: '700',
+  },
+  loadingBox: {
+    paddingVertical: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  budgetHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  setCapBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.SURFACE_CONTAINER_HIGH,
+  },
+  setCapBtnText: {
+    ...Typography.labelSm,
+    color: Colors.PRIMARY,
+    fontWeight: '700',
+    fontSize: 11,
+  },
+  emptyCard: {
+    backgroundColor: Colors.SURFACE_CONTAINER_LOWEST,
+    borderRadius: Radius.lg,
+    padding: Spacing.xl,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyTitle: {
+    ...Typography.headlineSm,
+    color: Colors.ON_SURFACE,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  emptySubText: {
+    ...Typography.bodySm,
+    color: Colors.ON_SURFACE_VARIANT,
+    textAlign: 'center',
+  },
+  txRightCol: {
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  deleteMiniBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.sm,
+    backgroundColor: '#FEE2E2',
+  },
+  deleteMiniText: {
+    ...Typography.labelSm,
+    color: '#991B1B',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  catChipRow: {
+    gap: 8,
+    paddingVertical: 6,
+  },
+  catChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.SURFACE_CONTAINER,
+    borderWidth: 1,
+    borderColor: Colors.OUTLINE_VARIANT,
+  },
+  catChipActive: {
+    backgroundColor: Colors.PRIMARY,
+    borderColor: Colors.PRIMARY,
+  },
+  catChipText: {
+    ...Typography.labelSm,
+    color: Colors.ON_SURFACE_VARIANT,
+    fontWeight: '600',
+  },
+  catChipTextActive: {
+    color: Colors.ON_PRIMARY,
   },
   toast: {
     position: 'absolute',

@@ -18,6 +18,8 @@ import { useUser } from '@clerk/expo';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { ApiError } from '@/services/api';
+import { groupsApi, invitationsApi } from '@/services/backend';
 import { RateLimiter } from '@/utils/rate-limiter';
 
 interface GroupCategory {
@@ -40,7 +42,7 @@ export default function CreateGroupScreen() {
   const insets = useSafeAreaInsets();
   const { lang, setLang, t } = useLanguage();
   const { user } = useUser();
-  const { currency, formatAmount, openCurrencySelector } = useCurrency();
+  const { currency, formatAmount, toMinorUnits, openCurrencySelector } = useCurrency();
 
   // Form State
   const [groupName, setGroupName] = useState('');
@@ -51,11 +53,8 @@ export default function CreateGroupScreen() {
   const [approvalPolicy, setApprovalPolicy] = useState<'admin' | 'auto'>('admin');
 
   // Invitations State
-  const [inviteCode] = useState(() => 'SHW-' + Math.floor(1000 + Math.random() * 9000));
   const [memberEmailInput, setMemberEmailInput] = useState('');
-  const [invitedEmails, setInvitedEmails] = useState<string[]>([
-    'sarah.nakato@example.com',
-  ]);
+  const [invitedEmails, setInvitedEmails] = useState<string[]>([]);
 
   // UI / Feedback State
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -88,8 +87,12 @@ export default function CreateGroupScreen() {
   };
 
   const handleShareInvite = async () => {
+    const label = groupName.trim() || t.createGroupScreen.title;
     try {
-      const shareMsg = `${t.createGroupScreen.title}: Join my wallet with invite code ${inviteCode}. Download SharedWallet to start!`;
+      const shareMsg =
+        lang === 'fr'
+          ? `Rejoignez mon portefeuille "${label}" sur SharedWallet. Les invitations sont générées dès la création du groupe.`
+          : `Join my wallet "${label}" on SharedWallet. Live invite tokens are generated once the group is created.`;
       await Share.share({
         message: shareMsg,
         title: t.createGroupScreen.title,
@@ -101,12 +104,16 @@ export default function CreateGroupScreen() {
   };
 
   const handleCopyCode = () => {
-    showToast(`${t.createGroupScreen.toastCodeCopied} (${inviteCode})`);
+    showToast(
+      lang === 'fr'
+        ? 'Le code d’invitation sera généré après la création du groupe'
+        : 'Live invite code will be generated after creating the group'
+    );
   };
 
-  const handleCreateGroup = () => {
+  const handleCreateGroup = async () => {
     const trimmedName = groupName.trim();
-    if (!trimmedName) {
+    if (trimmedName.length < 2) {
       showToast(t.createGroupScreen.toastNameRequired);
       return;
     }
@@ -125,13 +132,52 @@ export default function CreateGroupScreen() {
     setIsSubmitting(true);
     RateLimiter.record('create_group', true);
 
-    setTimeout(() => {
-      setIsSubmitting(false);
-      showToast(t.createGroupScreen.toastCreated);
+    try {
+      const monthlyBudgetMinor =
+        numericBudget > 0 ? toMinorUnits(numericBudget, currency.code) : undefined;
+      const created = await groupsApi.create({
+        name: trimmedName,
+        type: selectedCategory.id,
+        description: description.trim() || undefined,
+        baseCurrency: currency.code,
+        monthlyBudget: monthlyBudgetMinor,
+        approvalPolicy: approvalPolicy === 'admin' ? 'STRICT' : 'OPEN',
+      });
+
+      let failedInvites = 0;
+      if (invitedEmails.length > 0) {
+        const results = await Promise.allSettled(
+          invitedEmails.map((email) =>
+            invitationsApi.create(created.id, { email, role: 'MEMBER' })
+          )
+        );
+        failedInvites = results.filter((r) => r.status === 'rejected').length;
+      }
+
+      if (failedInvites > 0) {
+        showToast(
+          lang === 'fr'
+            ? `${t.createGroupScreen.toastCreated} (${failedInvites} invitation(s) non envoyée(s))`
+            : `${t.createGroupScreen.toastCreated} (${failedInvites} invite(s) failed)`
+        );
+      } else {
+        showToast(t.createGroupScreen.toastCreated);
+      }
+
       setTimeout(() => {
-        router.replace('/(main)/groups' as any);
-      }, 1000);
-    }, 1200);
+        router.replace(`/(main)/group-details?groupId=${created.id}` as any);
+      }, 700);
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de créer le groupe'
+            : 'Unable to create group';
+      showToast(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const numericBudget = parseFloat(rawBudget.replace(/[^0-9.]/g, '')) || 0;
@@ -387,9 +433,11 @@ export default function CreateGroupScreen() {
 
             {/* Code & Quick Share Banner */}
             <View style={styles.inviteCodeCard}>
-              <View>
+              <View style={{ flex: 1, marginRight: Spacing.sm }}>
                 <Text style={styles.inviteCodeLabel}>{t.createGroupScreen.inviteCodeLabel}</Text>
-                <Text style={styles.inviteCodeValue}>{inviteCode}</Text>
+                <Text style={[styles.inviteCodeValue, { fontSize: 13 }]}>
+                  {lang === 'fr' ? 'Généré à la création' : 'Generated on create'}
+                </Text>
               </View>
 
               <View style={styles.inviteActionBtns}>
@@ -433,7 +481,9 @@ export default function CreateGroupScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.qrTitle}>{t.createGroupScreen.qrScanTitle}</Text>
                 <Text style={styles.qrSub}>
-                  Camera-ready deep link: sharedwallet://join?code={inviteCode}
+                  {lang === 'fr'
+                    ? 'Chaque e-mail ci-dessous recevra un jeton d’invitation unique dès la création.'
+                    : 'Each invited email below receives a unique live token when created.'}
                 </Text>
               </View>
             </View>

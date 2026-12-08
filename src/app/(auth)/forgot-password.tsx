@@ -43,9 +43,8 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
     <Animated.View
       style={[
         styles.toast,
-        { opacity: anim, transform: [{ translateY }] },
+        { opacity: anim, transform: [{ translateY }], pointerEvents: 'none' },
       ]}
-      pointerEvents="none"
     >
       <Image
         source={require('@/assets/images/padlock.jpeg')}
@@ -321,13 +320,15 @@ export default function ForgotPasswordScreen() {
       </View>
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
       >
         <ScrollView
           style={styles.scroll}
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + Spacing.xl }]}
+          contentContainerStyle={[styles.scrollContent, { flexGrow: 1, paddingBottom: insets.bottom + 80 }]}
           keyboardShouldPersistTaps="handled"
+          removeClippedSubviews={false}
+          showsVerticalScrollIndicator={false}
         >
 
           {/* ── Hero Section ── */}
@@ -777,7 +778,6 @@ const styles = StyleSheet.create({
   inputFocused: {
     borderColor: Colors.PRIMARY,
     backgroundColor: Colors.SURFACE_LOWEST,
-    ...Shadows.sm,
   },
   inputPrefix: {
     fontSize: 16,
@@ -785,8 +785,11 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    minWidth: 0,
     height: '100%',
-    ...Typography.bodyMd,
+    paddingVertical: 0,
+    fontSize: Typography.bodyMd.fontSize,
+    fontWeight: Typography.bodyMd.fontWeight,
     color: Colors.ON_SURFACE,
   },
   eyeBtn: {

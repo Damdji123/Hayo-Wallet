@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Image,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,101 +13,53 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { ApiError, generateIdempotencyKey } from '@/services/api';
+import {
+  CategoryRecord,
+  GroupRecord,
+  RecurringExpenseRecord,
+  RecurringFrequency,
+  categoriesApi,
+  groupsApi,
+  recurringApi,
+  usersApi,
+} from '@/services/backend';
+import { getCategoryImage } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
 
 type FilterTab = 'all' | 'dueSoon' | 'active' | 'paused';
-type Frequency = 'weekly' | 'monthly' | 'yearly';
-
-interface RecurringBill {
-  id: string;
-  name: string;
-  amount: number;
-  frequency: Frequency;
-  dueDay: number;
-  daysUntilDue: number;
-  walletName: string;
-  category: string;
-  categoryImage?: any;
-  categoryIcon?: string;
-  isActive: boolean;
-  responsibleMember: string;
-}
-
-const INITIAL_RECURRING: RecurringBill[] = [
-  {
-    id: 'rec-1',
-    name: 'Apartment WiFi Fiber 50Mbps',
-    amount: 150000,
-    frequency: 'monthly',
-    dueDay: 16,
-    daysUntilDue: 3,
-    walletName: 'Kampala Apartment',
-    category: 'Utilities',
-    categoryImage: require('@/assets/images/cloud.jpeg'),
-    isActive: true,
-    responsibleMember: 'Sarah Nakato',
-  },
-  {
-    id: 'rec-2',
-    name: 'National Water & Sewerage',
-    amount: 45000,
-    frequency: 'monthly',
-    dueDay: 13,
-    daysUntilDue: 0,
-    walletName: 'Kampala Apartment',
-    category: 'Utilities',
-    categoryImage: require('@/assets/images/house.jpeg'),
-    isActive: true,
-    responsibleMember: 'Ahmed Mukasa',
-  },
-  {
-    id: 'rec-3',
-    name: 'Shared Entertainment / Streaming',
-    amount: 40000,
-    frequency: 'monthly',
-    dueDay: 28,
-    daysUntilDue: 15,
-    walletName: 'Friends Circle',
-    category: 'Leisure',
-    categoryImage: require('@/assets/images/friends circle.jpeg'),
-    isActive: true,
-    responsibleMember: 'Mike Okello',
-  },
-  {
-    id: 'rec-4',
-    name: 'Weekly Apartment Cleaning Service',
-    amount: 25000,
-    frequency: 'weekly',
-    dueDay: 7,
-    daysUntilDue: 2,
-    walletName: 'Kampala Apartment',
-    category: 'Services',
-    categoryImage: require('@/assets/images/depense.png'),
-    isActive: false,
-    responsibleMember: 'Jane Doe',
-  },
-];
 
 export default function RecurringExpensesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { lang, setLang, t } = useLanguage();
-  const { currency, formatAmount, openCurrencySelector } = useCurrency();
+  const { currency, formatMinorUnits, toMinorUnits, openCurrencySelector } = useCurrency();
 
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
-  const [bills, setBills] = useState<RecurringBill[]>(INITIAL_RECURRING);
+  const [scopeFilter, setScopeFilter] = useState<string>('all'); // 'all' | 'personal' | groupId
+  const [bills, setBills] = useState<RecurringExpenseRecord[]>([]);
+  const [groups, setGroups] = useState<GroupRecord[]>([]);
+  const [expenseCategories, setExpenseCategories] = useState<CategoryRecord[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   // New Recurring Bill Modal State
   const [modalVisible, setModalVisible] = useState(false);
   const [newName, setNewName] = useState('');
   const [newAmount, setNewAmount] = useState('');
-  const [newFrequency, setNewFrequency] = useState<Frequency>('monthly');
+  const [newFrequency, setNewFrequency] = useState<RecurringFrequency>('MONTHLY');
+  const [dueDayInput, setDueDayInput] = useState('1');
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
 
   // Toast State
   const [toastMsg, setToastMsg] = useState('');
@@ -116,80 +71,266 @@ export default function RecurringExpensesScreen() {
     setTimeout(() => setToastVisible(false), 3500);
   };
 
-  const activeBills = bills.filter((b) => b.isActive);
-  const totalMonthlyCommitment = activeBills.reduce((acc, b) => {
-    if (b.frequency === 'weekly') return acc + b.amount * 4;
-    if (b.frequency === 'yearly') return acc + Math.round(b.amount / 12);
-    return acc + b.amount;
-  }, 0);
+  const loadRecurring = useCallback(async () => {
+    try {
+      setErrorMsg(null);
+      const [recList, groupList, catList, me] = await Promise.all([
+        recurringApi.list(),
+        groupsApi.list().catch(() => [] as GroupRecord[]),
+        categoriesApi.list({ type: 'EXPENSE' }).catch(() => [] as CategoryRecord[]),
+        usersApi.getMe().catch(() => null),
+      ]);
+      setBills(recList.items || []);
+      setGroups(groupList);
+      setExpenseCategories(catList);
+      if (me?.id) {
+        setCurrentUserId(me.id);
+      }
+      setSelectedCategoryId((prev) =>
+        prev && catList.some((c) => c.id === prev) ? prev : catList[0]?.id || null
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de charger les dépenses récurrentes.'
+            : 'Unable to load recurring expenses.'
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [lang]);
 
-  const filteredBills = bills.filter((item) => {
-    if (activeTab === 'dueSoon') return item.isActive && item.daysUntilDue <= 3;
-    if (activeTab === 'active') return item.isActive;
-    if (activeTab === 'paused') return !item.isActive;
-    return true;
-  });
+  useFocusEffect(
+    useCallback(() => {
+      loadRecurring();
+    }, [loadRecurring])
+  );
 
-  const handleToggleActive = (id: string) => {
-    setBills((prev) =>
-      prev.map((b) => {
-        if (b.id === id) {
-          const toggled = !b.isActive;
-          showToast(
-            toggled
-              ? t.recurringExpensesScreen.toastResumed
-              : t.recurringExpensesScreen.toastPaused
-          );
-          return { ...b, isActive: toggled };
-        }
-        return b;
-      })
-    );
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadRecurring();
+  }, [loadRecurring]);
+
+  const computeDaysUntilDue = (item: RecurringExpenseRecord): number => {
+    if (typeof item.daysUntilDue === 'number') {
+      return Math.max(0, item.daysUntilDue);
+    }
+    if (item.nextDueDate) {
+      const target = new Date(item.nextDueDate).getTime();
+      if (!Number.isNaN(target)) {
+        return Math.max(0, Math.ceil((target - Date.now()) / (24 * 60 * 60 * 1000)));
+      }
+    }
+    if (typeof item.dueDay === 'number') {
+      const now = new Date();
+      const candidate = new Date(now.getFullYear(), now.getMonth(), item.dueDay);
+      if (candidate.getTime() < now.setHours(0, 0, 0, 0)) {
+        candidate.setMonth(candidate.getMonth() + 1);
+      }
+      return Math.max(0, Math.ceil((candidate.getTime() - Date.now()) / (24 * 60 * 60 * 1000)));
+    }
+    return 0;
   };
 
-  const handleLogExpenseNow = (bill: RecurringBill) => {
+  const scopedBills = useMemo(() => {
+    if (scopeFilter === 'all') return bills;
+    if (scopeFilter === 'personal') return bills.filter((b) => !b.groupId);
+    return bills.filter((b) => b.groupId === scopeFilter);
+  }, [bills, scopeFilter]);
+
+  const activeBills = useMemo(() => scopedBills.filter((b) => b.isActive), [scopedBills]);
+
+  const summaryCurrency = useMemo(() => {
+    if (scopeFilter !== 'all' && scopeFilter !== 'personal') {
+      const grp = groups.find((g) => g.id === scopeFilter);
+      if (grp?.baseCurrency) return grp.baseCurrency;
+    }
+    return activeBills[0]?.currency || currency.code;
+  }, [activeBills, currency.code, groups, scopeFilter]);
+
+  const totalMonthlyCommitmentMinor = useMemo(
+    () =>
+      activeBills.reduce((acc, b) => {
+        if (b.frequency === 'WEEKLY') return acc + b.amount * 4;
+        if (b.frequency === 'YEARLY') return acc + Math.round(b.amount / 12);
+        return acc + b.amount;
+      }, 0),
+    [activeBills]
+  );
+
+  const filteredBills = useMemo(
+    () =>
+      scopedBills.filter((item) => {
+        const dueDays = computeDaysUntilDue(item);
+        if (activeTab === 'dueSoon') return item.isActive && dueDays <= 3;
+        if (activeTab === 'active') return item.isActive;
+        if (activeTab === 'paused') return !item.isActive;
+        return true;
+      }),
+    [activeTab, scopedBills]
+  );
+
+  const handleToggleActive = async (bill: RecurringExpenseRecord) => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const nextActive = !bill.isActive;
+      await recurringApi.update(bill.id, { isActive: nextActive });
+      await loadRecurring();
+      showToast(
+        nextActive
+          ? t.recurringExpensesScreen.toastResumed
+          : t.recurringExpensesScreen.toastPaused
+      );
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de mettre à jour la récurrence.'
+            : 'Unable to update schedule.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleLogExpenseNow = async (bill: RecurringExpenseRecord) => {
+    if (submitting) return;
     const rateCheck = RateLimiter.check('log_recurring_expense');
     if (!rateCheck.allowed) {
-      showToast(t.recurringExpensesScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds)));
+      showToast(
+        t.recurringExpensesScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds))
+      );
       return;
     }
     RateLimiter.record('log_recurring_expense', true);
-    showToast(`${t.recurringExpensesScreen.toastLogged} (${bill.name})`);
+    setSubmitting(true);
+
+    try {
+      await recurringApi.logNow(bill.id, {
+        idempotencyKey: generateIdempotencyKey('idem_rec_log'),
+      });
+      await loadRecurring();
+      showToast(`${t.recurringExpensesScreen.toastLogged} (${bill.name})`);
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible d’enregistrer cette occurrence.'
+            : 'Unable to log recurring expense.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleCreateRecurring = () => {
+  const handleDeleteBill = (bill: RecurringExpenseRecord) => {
+    Alert.alert(
+      lang === 'fr' ? 'Supprimer cette récurrence ?' : 'Remove Recurring Schedule?',
+      lang === 'fr'
+        ? `Supprimer « ${bill.name} » ?`
+        : `Delete recurring bill "${bill.name}"?`,
+      [
+        { text: t.contributionsScreen.cancelBtn, style: 'cancel' },
+        {
+          text: lang === 'fr' ? 'Supprimer' : 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await recurringApi.remove(bill.id);
+              await loadRecurring();
+              showToast(lang === 'fr' ? 'Récurrence supprimée.' : 'Recurring schedule deleted.');
+            } catch (err) {
+              showToast(
+                err instanceof ApiError
+                  ? err.message
+                  : lang === 'fr'
+                    ? 'Échec de la suppression.'
+                    : 'Unable to delete recurring schedule.'
+              );
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const targetCreateCurrency = useMemo(() => {
+    if (selectedGroupId) {
+      const grp = groups.find((g) => g.id === selectedGroupId);
+      if (grp?.baseCurrency) return grp.baseCurrency;
+    }
+    return currency.code;
+  }, [currency.code, groups, selectedGroupId]);
+
+  const handleCreateRecurring = async () => {
+    if (submitting) return;
     const amountNum = parseFloat(newAmount.replace(/[^0-9.]/g, '')) || 0;
-    if (!newName.trim() || amountNum <= 0) {
+    const amountMinor = amountNum > 0 ? toMinorUnits(amountNum, targetCreateCurrency) : 0;
+
+    if (!newName.trim() || amountMinor < 1) {
       showToast(t.contributionsScreen.toastInvalidAmount);
+      return;
+    }
+
+    if (!selectedCategoryId) {
+      showToast(
+        lang === 'fr'
+          ? 'Veuillez sélectionner une catégorie.'
+          : 'Please select an expense category.'
+      );
       return;
     }
 
     const rateCheck = RateLimiter.check('create_recurring_expense');
     if (!rateCheck.allowed) {
-      showToast(t.recurringExpensesScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds)));
+      showToast(
+        t.recurringExpensesScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds))
+      );
       return;
     }
     RateLimiter.record('create_recurring_expense', true);
+    setSubmitting(true);
 
-    const newBill: RecurringBill = {
-      id: `rec-${Date.now()}`,
-      name: newName.trim(),
-      amount: amountNum,
-      frequency: newFrequency,
-      dueDay: 1,
-      daysUntilDue: 14,
-      walletName: 'Kampala Apartment',
-      category: 'Utilities',
-      categoryImage: require('@/assets/images/depense.png'),
-      isActive: true,
-      responsibleMember: 'You',
-    };
+    const parsedDue = parseInt(dueDayInput.replace(/[^0-9]/g, ''), 10);
+    const maxDay = newFrequency === 'WEEKLY' ? 7 : 28;
+    const safeDueDay =
+      !Number.isNaN(parsedDue) && parsedDue >= 1 ? Math.min(maxDay, parsedDue) : 1;
 
-    setBills((prev) => [newBill, ...prev]);
-    setNewName('');
-    setNewAmount('');
-    setModalVisible(false);
-    showToast(t.recurringExpensesScreen.toastCreated);
+    try {
+      await recurringApi.create({
+        name: newName.trim(),
+        amount: amountMinor,
+        currency: targetCreateCurrency,
+        categoryId: selectedCategoryId,
+        frequency: newFrequency,
+        dueDay: safeDueDay,
+        groupId: selectedGroupId || undefined,
+        responsibleUserId: currentUserId || undefined,
+      });
+
+      setNewName('');
+      setNewAmount('');
+      setDueDayInput('1');
+      setModalVisible(false);
+      await loadRecurring();
+      showToast(t.recurringExpensesScreen.toastCreated);
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de créer la dépense récurrente.'
+            : 'Unable to create recurring expense.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -248,20 +389,73 @@ export default function RecurringExpensesScreen() {
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={Colors.PRIMARY}
+            colors={[Colors.PRIMARY]}
+          />
+        }
       >
-        {/* ── Total Commitments Card (Section 19) ── */}
+        {/* ── Total Commitments Card ── */}
         <View style={[styles.heroCard, Shadows.sm]}>
           <Text style={styles.heroSub}>{t.recurringExpensesScreen.subtitle}</Text>
           <Text style={styles.heroLabel}>{t.recurringExpensesScreen.totalMonthly}</Text>
-          <Text style={styles.heroAmount}>{formatAmount(totalMonthlyCommitment)}</Text>
+          <Text style={styles.heroAmount}>
+            {formatMinorUnits(totalMonthlyCommitmentMinor, summaryCurrency)}
+          </Text>
 
-          <Pressable
-            style={styles.heroAddBtn}
-            onPress={() => setModalVisible(true)}
-          >
+          <Pressable style={styles.heroAddBtn} onPress={() => setModalVisible(true)}>
             <Text style={styles.heroAddBtnText}>{t.recurringExpensesScreen.addRecurringBtn}</Text>
           </Pressable>
         </View>
+
+        {/* ── Wallet Scope Filter Strip ── */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.scopeStrip}
+        >
+          <Pressable
+            style={[styles.scopeChip, scopeFilter === 'all' && styles.scopeChipActive]}
+            onPress={() => setScopeFilter('all')}
+          >
+            <Text style={[styles.scopeChipText, scopeFilter === 'all' && styles.scopeChipTextActive]}>
+              {t.recurringExpensesScreen.tabAll}
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[styles.scopeChip, scopeFilter === 'personal' && styles.scopeChipActive]}
+            onPress={() => setScopeFilter('personal')}
+          >
+            <Text
+              style={[
+                styles.scopeChipText,
+                scopeFilter === 'personal' && styles.scopeChipTextActive,
+              ]}
+            >
+              {t.personalWalletScreen.title}
+            </Text>
+          </Pressable>
+          {groups.map((grp) => {
+            const active = scopeFilter === grp.id;
+            return (
+              <Pressable
+                key={grp.id}
+                style={[styles.scopeChip, active && styles.scopeChipActive]}
+                onPress={() => setScopeFilter(grp.id)}
+              >
+                <Text
+                  style={[styles.scopeChipText, active && styles.scopeChipTextActive]}
+                  numberOfLines={1}
+                >
+                  {grp.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
 
         {/* ── Segment Tabs ── */}
         <View style={styles.filterTabsRow}>
@@ -284,170 +478,319 @@ export default function RecurringExpensesScreen() {
           })}
         </View>
 
-        {/* ── Recurring Bills List ── */}
-        <View style={styles.billsList}>
-          {filteredBills.map((item) => {
-            const isDueToday = item.daysUntilDue === 0;
+        {errorMsg && (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+            <Pressable style={styles.retryBtn} onPress={loadRecurring}>
+              <Text style={styles.retryBtnText}>{lang === 'fr' ? 'Réessayer' : 'Retry'}</Text>
+            </Pressable>
+          </View>
+        )}
 
-            return (
-              <View
-                key={item.id}
-                style={[
-                  styles.billCard,
-                  isDueToday && styles.billCardDueToday,
-                  !item.isActive && styles.billCardPaused,
-                  Shadows.sm,
-                ]}
-              >
-                <View style={styles.cardTopRow}>
-                  <View style={styles.categoryIconCircle}>
-                    {item.categoryImage ? (
+        {/* ── Recurring Bills List ── */}
+        {loading && bills.length === 0 ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.PRIMARY} />
+          </View>
+        ) : filteredBills.length === 0 ? (
+          <View style={[styles.emptyCard, Shadows.sm]}>
+            <Text style={styles.emptyTitle}>
+              {lang === 'fr' ? 'Aucune dépense récurrente' : 'No Recurring Bills Here'}
+            </Text>
+            <Text style={styles.emptySubText}>
+              {lang === 'fr'
+                ? 'Créez un abonnement ou une facture périodique pour automatiser le suivi.'
+                : 'Add a subscription, rent, or utility bill to automate recurring tracking.'}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.billsList}>
+            {filteredBills.map((item) => {
+              const dueDays = computeDaysUntilDue(item);
+              const isDueToday = dueDays === 0;
+              const catLabel =
+                (lang === 'fr' ? item.category?.nameFr : item.category?.nameEn) ||
+                item.category?.name ||
+                t.addExpense.other;
+              const walletLabel =
+                item.group?.name ||
+                groups.find((g) => g.id === item.groupId)?.name ||
+                t.personalWalletScreen.title;
+              const responsibleName =
+                [item.responsibleUser?.firstName, item.responsibleUser?.lastName]
+                  .filter(Boolean)
+                  .join(' ')
+                  .trim() ||
+                item.responsibleUser?.email ||
+                (lang === 'fr' ? 'Vous' : 'You');
+
+              return (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.billCard,
+                    isDueToday && styles.billCardDueToday,
+                    !item.isActive && styles.billCardPaused,
+                    Shadows.sm,
+                  ]}
+                >
+                  <View style={styles.cardTopRow}>
+                    <View style={styles.categoryIconCircle}>
                       <Image
-                        source={item.categoryImage}
+                        source={getCategoryImage(item.category?.icon || catLabel)}
                         style={{ width: 20, height: 20, borderRadius: Radius.xs }}
                         resizeMode="contain"
                       />
-                    ) : item.categoryIcon ? (
-                      <Text style={{ fontSize: 18 }}>{item.categoryIcon}</Text>
-                    ) : null}
-                  </View>
+                    </View>
 
-                  <View style={{ flex: 1 }}>
-                    <View style={styles.titleFreqRow}>
-                      <Text style={styles.billTitle}>{item.name}</Text>
-                      <View style={styles.freqBadge}>
-                        <Text style={styles.freqBadgeText}>
-                          {item.frequency === 'monthly' && t.recurringExpensesScreen.freqMonthly}
-                          {item.frequency === 'weekly' && t.recurringExpensesScreen.freqWeekly}
-                          {item.frequency === 'yearly' && t.recurringExpensesScreen.freqYearly}
+                    <View style={{ flex: 1 }}>
+                      <View style={styles.titleFreqRow}>
+                        <Text style={styles.billTitle} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        <View style={styles.freqBadge}>
+                          <Text style={styles.freqBadgeText}>
+                            {item.frequency === 'MONTHLY' && t.recurringExpensesScreen.freqMonthly}
+                            {item.frequency === 'WEEKLY' && t.recurringExpensesScreen.freqWeekly}
+                            {item.frequency === 'YEARLY' && t.recurringExpensesScreen.freqYearly}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <Image
+                          source={require('@/assets/images/house.jpeg')}
+                          style={{ width: 12, height: 12, borderRadius: 2, marginRight: 4 }}
+                          resizeMode="contain"
+                        />
+                        <Text style={styles.billWallet} numberOfLines={1}>
+                          {walletLabel} • {catLabel} • {responsibleName}
+                        </Text>
+                      </View>
+
+                      <View style={styles.dueRow}>
+                        <Text
+                          style={[
+                            styles.dueText,
+                            isDueToday && { color: '#B91C1C', fontWeight: '800' },
+                          ]}
+                        >
+                          {isDueToday
+                            ? t.recurringExpensesScreen.dueToday
+                            : t.recurringExpensesScreen.dueInDays.replace(
+                                '{days}',
+                                String(dueDays)
+                              )}
                         </Text>
                       </View>
                     </View>
 
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <Image
-                        source={require('@/assets/images/house.jpeg')}
-                        style={{ width: 12, height: 12, borderRadius: 2, marginRight: 4 }}
-                        resizeMode="contain"
-                      />
-                      <Text style={styles.billWallet}>
-                        {item.walletName} • Responsible: {item.responsibleMember}
-                      </Text>
-                    </View>
-
-                    {/* Due Notice */}
-                    <View style={styles.dueRow}>
-                      <Text
-                        style={[
-                          styles.dueText,
-                          isDueToday && { color: '#B91C1C', fontWeight: '800' },
-                        ]}
-                      >
-                        {isDueToday
-                          ? t.recurringExpensesScreen.dueToday
-                          : t.recurringExpensesScreen.dueInDays.replace(
-                              '{days}',
-                              String(item.daysUntilDue)
-                            )}
-                      </Text>
-                    </View>
+                    <Text style={styles.billAmount}>
+                      {formatMinorUnits(item.amount, item.currency || currency.code)}
+                    </Text>
                   </View>
 
-                  <Text style={styles.billAmount}>{formatAmount(item.amount)}</Text>
-                </View>
+                  {/* Action Buttons */}
+                  <View style={styles.actionsRow}>
+                    <Pressable
+                      style={styles.logNowBtn}
+                      onPress={() => handleLogExpenseNow(item)}
+                      disabled={submitting}
+                    >
+                      <Text style={styles.logNowBtnText}>
+                        {t.recurringExpensesScreen.logExpenseNow}
+                      </Text>
+                    </Pressable>
 
-                {/* Action Buttons */}
-                <View style={styles.actionsRow}>
-                  <Pressable
-                    style={styles.logNowBtn}
-                    onPress={() => handleLogExpenseNow(item)}
-                  >
-                    <Text style={styles.logNowBtnText}>
-                      {t.recurringExpensesScreen.logExpenseNow}
-                    </Text>
-                  </Pressable>
+                    <Pressable
+                      style={styles.pauseBtn}
+                      onPress={() => handleToggleActive(item)}
+                      disabled={submitting}
+                    >
+                      <Text style={styles.pauseBtnText}>
+                        {item.isActive
+                          ? t.recurringExpensesScreen.pauseSchedule
+                          : t.recurringExpensesScreen.resumeSchedule}
+                      </Text>
+                    </Pressable>
 
-                  <Pressable
-                    style={styles.pauseBtn}
-                    onPress={() => handleToggleActive(item.id)}
-                  >
-                    <Text style={styles.pauseBtnText}>
-                      {item.isActive
-                        ? t.recurringExpensesScreen.pauseSchedule
-                        : t.recurringExpensesScreen.resumeSchedule}
-                    </Text>
-                  </Pressable>
+                    <Pressable
+                      style={styles.removeBtn}
+                      onPress={() => handleDeleteBill(item)}
+                      disabled={submitting}
+                    >
+                      <Text style={styles.removeBtnText}>
+                        {lang === 'fr' ? 'Suppr.' : 'Delete'}
+                      </Text>
+                    </Pressable>
+                  </View>
                 </View>
-              </View>
-            );
-          })}
-        </View>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
 
       {/* ── Add Recurring Bill Modal ── */}
       <Modal visible={modalVisible} transparent animationType="fade">
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, Shadows.lg]}>
-            <Text style={styles.modalTitle}>{t.recurringExpensesScreen.modalAddTitle}</Text>
+          <View style={[styles.modalCard, Shadows.lg, { maxHeight: '85%' }]}>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={styles.modalTitle}>{t.recurringExpensesScreen.modalAddTitle}</Text>
 
-            <Text style={styles.fieldLabel}>{t.recurringExpensesScreen.nameLabel}</Text>
-            <TextInput
-              style={styles.modalInput}
-              value={newName}
-              onChangeText={setNewName}
-              placeholder={t.recurringExpensesScreen.namePlaceholder}
-              placeholderTextColor={Colors.OUTLINE}
-            />
-
-            <Text style={styles.fieldLabel}>{t.recurringExpensesScreen.amountLabel}</Text>
-            <View style={styles.currencyInputRow}>
-              <View style={styles.currencyPrefix}>
-                <Text style={styles.prefixText}>{currency.symbol}</Text>
-              </View>
+              <Text style={styles.fieldLabel}>{t.recurringExpensesScreen.nameLabel}</Text>
               <TextInput
-                style={styles.flexInput}
-                value={newAmount}
-                onChangeText={setNewAmount}
-                keyboardType="numeric"
-                placeholder="0"
+                style={styles.modalInput}
+                value={newName}
+                onChangeText={setNewName}
+                placeholder={t.recurringExpensesScreen.namePlaceholder}
                 placeholderTextColor={Colors.OUTLINE}
               />
-            </View>
 
-            <Text style={styles.fieldLabel}>{t.recurringExpensesScreen.frequencyLabel}</Text>
-            <View style={styles.freqChoicesRow}>
-              {(['weekly', 'monthly', 'yearly'] as const).map((f) => {
-                const isSelected = newFrequency === f;
-                return (
-                  <Pressable
-                    key={f}
-                    style={[styles.freqChoiceBtn, isSelected && styles.freqChoiceBtnActive]}
-                    onPress={() => setNewFrequency(f)}
-                  >
-                    <Text
-                      style={[
-                        styles.freqChoiceText,
-                        isSelected && styles.freqChoiceTextActive,
-                      ]}
-                    >
-                      {f.toUpperCase()}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <View style={styles.modalBtnsRow}>
-              <Pressable
-                style={styles.modalCancelBtn}
-                onPress={() => setModalVisible(false)}
+              <Text style={styles.fieldLabel}>
+                {lang === 'fr' ? 'Portefeuille' : 'Wallet Scope'}
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.pickerRow}
               >
-                <Text style={styles.modalCancelText}>{t.contributionsScreen.cancelBtn}</Text>
-              </Pressable>
-              <Pressable style={styles.modalSaveBtn} onPress={handleCreateRecurring}>
-                <Text style={styles.modalSaveText}>{t.personalWalletScreen.saveBtn}</Text>
-              </Pressable>
-            </View>
+                <Pressable
+                  style={[
+                    styles.pickerChip,
+                    selectedGroupId === null && styles.pickerChipActive,
+                  ]}
+                  onPress={() => setSelectedGroupId(null)}
+                >
+                  <Text
+                    style={[
+                      styles.pickerChipText,
+                      selectedGroupId === null && styles.pickerChipTextActive,
+                    ]}
+                  >
+                    {t.personalWalletScreen.title}
+                  </Text>
+                </Pressable>
+                {groups.map((grp) => {
+                  const active = selectedGroupId === grp.id;
+                  return (
+                    <Pressable
+                      key={grp.id}
+                      style={[styles.pickerChip, active && styles.pickerChipActive]}
+                      onPress={() => setSelectedGroupId(grp.id)}
+                    >
+                      <Text
+                        style={[styles.pickerChipText, active && styles.pickerChipTextActive]}
+                        numberOfLines={1}
+                      >
+                        {grp.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              <Text style={styles.fieldLabel}>
+                {lang === 'fr' ? 'Catégorie (requise)' : 'Category (required)'}
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.pickerRow}
+              >
+                {expenseCategories.map((cat) => {
+                  const active = selectedCategoryId === cat.id;
+                  const label = (lang === 'fr' ? cat.nameFr : cat.nameEn) || cat.name;
+                  return (
+                    <Pressable
+                      key={cat.id}
+                      style={[styles.pickerChip, active && styles.pickerChipActive]}
+                      onPress={() => setSelectedCategoryId(cat.id)}
+                    >
+                      <Text
+                        style={[styles.pickerChipText, active && styles.pickerChipTextActive]}
+                      >
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              <Text style={styles.fieldLabel}>{t.recurringExpensesScreen.amountLabel}</Text>
+              <View style={styles.currencyInputRow}>
+                <View style={styles.currencyPrefix}>
+                  <Text style={styles.prefixText}>{targetCreateCurrency}</Text>
+                </View>
+                <TextInput
+                  style={styles.flexInput}
+                  value={newAmount}
+                  onChangeText={setNewAmount}
+                  keyboardType="numeric"
+                  placeholder="0"
+                  placeholderTextColor={Colors.OUTLINE}
+                />
+              </View>
+
+              <Text style={styles.fieldLabel}>{t.recurringExpensesScreen.frequencyLabel}</Text>
+              <View style={styles.freqChoicesRow}>
+                {(['WEEKLY', 'MONTHLY', 'YEARLY'] as const).map((f) => {
+                  const isSelected = newFrequency === f;
+                  return (
+                    <Pressable
+                      key={f}
+                      style={[styles.freqChoiceBtn, isSelected && styles.freqChoiceBtnActive]}
+                      onPress={() => setNewFrequency(f)}
+                    >
+                      <Text
+                        style={[
+                          styles.freqChoiceText,
+                          isSelected && styles.freqChoiceTextActive,
+                        ]}
+                      >
+                        {f}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Text style={styles.fieldLabel}>
+                {newFrequency === 'WEEKLY'
+                  ? lang === 'fr'
+                    ? 'Jour de la semaine (1–7)'
+                    : 'Day of Week (1–7)'
+                  : lang === 'fr'
+                    ? 'Jour d’échéance (1–28)'
+                    : 'Due Day (1–28)'}
+              </Text>
+              <TextInput
+                style={styles.modalInput}
+                value={dueDayInput}
+                onChangeText={setDueDayInput}
+                keyboardType="numeric"
+                placeholder="1"
+                placeholderTextColor={Colors.OUTLINE}
+              />
+
+              <View style={styles.modalBtnsRow}>
+                <Pressable
+                  style={styles.modalCancelBtn}
+                  onPress={() => setModalVisible(false)}
+                >
+                  <Text style={styles.modalCancelText}>{t.contributionsScreen.cancelBtn}</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.modalSaveBtn, submitting && { opacity: 0.6 }]}
+                  onPress={handleCreateRecurring}
+                  disabled={submitting}
+                >
+                  <Text style={styles.modalSaveText}>
+                    {submitting ? '...' : t.personalWalletScreen.saveBtn}
+                  </Text>
+                </Pressable>
+              </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -845,6 +1188,117 @@ const styles = StyleSheet.create({
     ...Typography.labelSm,
     color: Colors.ON_PRIMARY,
     fontWeight: '700',
+  },
+  scopeStrip: {
+    gap: 8,
+    paddingVertical: 4,
+  },
+  scopeChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.SURFACE_CONTAINER_LOWEST,
+    borderWidth: 1,
+    borderColor: Colors.OUTLINE_VARIANT,
+  },
+  scopeChipActive: {
+    backgroundColor: Colors.PRIMARY,
+    borderColor: Colors.PRIMARY,
+  },
+  scopeChipText: {
+    ...Typography.labelSm,
+    color: Colors.ON_SURFACE_VARIANT,
+    fontWeight: '700',
+    maxWidth: 130,
+  },
+  scopeChipTextActive: {
+    color: Colors.ON_PRIMARY,
+  },
+  errorBanner: {
+    backgroundColor: '#FEE2E2',
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  errorText: {
+    ...Typography.bodySm,
+    color: '#991B1B',
+    flex: 1,
+  },
+  retryBtn: {
+    backgroundColor: Colors.PRIMARY,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Radius.md,
+  },
+  retryBtnText: {
+    ...Typography.labelSm,
+    color: Colors.ON_PRIMARY,
+    fontWeight: '700',
+  },
+  loadingBox: {
+    paddingVertical: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyCard: {
+    backgroundColor: Colors.SURFACE_CONTAINER_LOWEST,
+    borderRadius: Radius.lg,
+    padding: Spacing.xl,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyTitle: {
+    ...Typography.headlineSm,
+    color: Colors.ON_SURFACE,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  emptySubText: {
+    ...Typography.bodySm,
+    color: Colors.ON_SURFACE_VARIANT,
+    textAlign: 'center',
+  },
+  removeBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radius.md,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removeBtnText: {
+    ...Typography.labelSm,
+    color: '#991B1B',
+    fontWeight: '700',
+  },
+  pickerRow: {
+    gap: 8,
+    paddingVertical: 6,
+  },
+  pickerChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.SURFACE_CONTAINER,
+    borderWidth: 1,
+    borderColor: Colors.OUTLINE_VARIANT,
+  },
+  pickerChipActive: {
+    backgroundColor: Colors.PRIMARY,
+    borderColor: Colors.PRIMARY,
+  },
+  pickerChipText: {
+    ...Typography.labelSm,
+    color: Colors.ON_SURFACE_VARIANT,
+    fontWeight: '600',
+    maxWidth: 140,
+  },
+  pickerChipTextActive: {
+    color: Colors.ON_PRIMARY,
   },
   toast: {
     position: 'absolute',

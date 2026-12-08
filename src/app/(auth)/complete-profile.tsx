@@ -17,7 +17,9 @@ import { useUser } from '@clerk/expo';
 import * as ImagePicker from 'expo-image-picker';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
+import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { usersApi } from '@/services/backend';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { getClerkErrorMessage } from '@/utils/clerk-errors';
 
@@ -92,6 +94,7 @@ export default function CompleteProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { lang, setLang, t } = useLanguage();
+  const { setCurrencyCode } = useCurrency();
   const { user, isLoaded } = useUser();
 
   const [firstName, setFirstName] = useState(user?.firstName || '');
@@ -189,12 +192,14 @@ export default function CompleteProfileScreen() {
     setIsSaving(true);
 
     try {
+      const fullPhone = phone.trim() ? `${countryCode.code}${phone.trim()}` : null;
+
       if (user) {
         await user.update({
           firstName: firstName.trim(),
           lastName: lastName.trim(),
           unsafeMetadata: {
-            phone: phone.trim() ? `${countryCode.code}${phone.trim()}` : null,
+            phone: fullPhone,
             defaultCurrency: selectedCurrency.code,
             avatarUri: avatarUri || null,
             profileCompleted: true,
@@ -202,6 +207,20 @@ export default function CompleteProfileScreen() {
         });
       }
 
+      try {
+        await usersApi.updateMe({
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          ...(fullPhone ? { phone: fullPhone } : {}),
+          preferredCurrency: selectedCurrency.code,
+          language: lang === 'fr' ? 'FR' : 'EN',
+          ...(avatarUri && /^https?:\/\//i.test(avatarUri) ? { avatarUrl: avatarUri } : {}),
+        });
+      } catch {
+        // Keep Clerk update smooth even if backend sync waits until dashboard focus
+      }
+
+      setCurrencyCode(selectedCurrency.code);
       RateLimiter.record('profile_save', true);
       showToast(t.completeProfile.toastSuccess);
 

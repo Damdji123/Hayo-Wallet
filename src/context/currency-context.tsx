@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import currencyCodes from 'currency-codes';
+import { getAuthToken } from '@/services/api';
+import { usersApi } from '@/services/backend';
 
 // ─── Common Currency Symbols & Country Flags ─────────────────────────────────
 const POPULAR_CURRENCY_SYMBOLS: Record<string, { symbol: string; flag: string }> = {
@@ -40,7 +42,9 @@ export interface CurrencyInfo {
 export interface CurrencyContextType {
   currency: CurrencyInfo;
   setCurrencyCode: (code: string) => void;
+  hydrateCurrencyCode: (code: string) => void;
   formatAmount: (amount: number, overrideCode?: string) => string;
+  formatMinorUnits: (minorUnits: number, overrideCode?: string) => string;
   toMinorUnits: (amount: number, overrideCode?: string) => number;
   fromMinorUnits: (minorUnits: number, overrideCode?: string) => number;
   allCurrencies: CurrencyInfo[];
@@ -79,7 +83,9 @@ const DEFAULT_CURRENCY = ALL_CURRENCIES.find((c) => c.code === 'UGX') || {
 const CurrencyContext = createContext<CurrencyContextType>({
   currency: DEFAULT_CURRENCY,
   setCurrencyCode: () => {},
+  hydrateCurrencyCode: () => {},
   formatAmount: (amount: number) => `UGX ${amount.toLocaleString()}`,
+  formatMinorUnits: (minorUnits: number) => `UGX ${minorUnits.toLocaleString()}`,
   toMinorUnits: (amount: number) => Math.round(amount),
   fromMinorUnits: (minorUnits: number) => minorUnits,
   allCurrencies: ALL_CURRENCIES,
@@ -97,55 +103,85 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
     return ALL_CURRENCIES.find((c) => c.code === currentCode) || DEFAULT_CURRENCY;
   }, [currentCode]);
 
-  const setCurrencyCode = (code: string) => {
+  const hydrateCurrencyCode = useCallback((code: string) => {
     const found = ALL_CURRENCIES.find((c) => c.code === code.toUpperCase());
     if (found) {
       setCurrentCode(found.code);
     }
-  };
+  }, []);
+
+  const setCurrencyCode = useCallback((code: string) => {
+    const found = ALL_CURRENCIES.find((c) => c.code === code.toUpperCase());
+    if (found) {
+      setCurrentCode(found.code);
+      void getAuthToken().then((token) => {
+        if (token) {
+          usersApi.updateMe({ preferredCurrency: found.code }).catch(() => {});
+        }
+      });
+    }
+  }, []);
 
   /**
    * Formats a financial amount according to currency precision and symbol.
    * e.g. formatAmount(80000, 'UGX') -> "UGX 80,000"
    * e.g. formatAmount(45.5, 'USD') -> "USD 45.50"
    */
-  const formatAmount = (amount: number, overrideCode?: string): string => {
-    const cur = overrideCode
-      ? ALL_CURRENCIES.find((c) => c.code === overrideCode) || currency
-      : currency;
+  const formatAmount = useCallback(
+    (amount: number, overrideCode?: string): string => {
+      const cur = overrideCode
+        ? ALL_CURRENCIES.find((c) => c.code === overrideCode) || currency
+        : currency;
 
-    const formattedNumber = amount.toLocaleString('en-US', {
-      minimumFractionDigits: cur.digits,
-      maximumFractionDigits: cur.digits,
-    });
+      const formattedNumber = amount.toLocaleString('en-US', {
+        minimumFractionDigits: cur.digits,
+        maximumFractionDigits: cur.digits,
+      });
 
-    return `${cur.code} ${formattedNumber}`;
-  };
+      return `${cur.code} ${formattedNumber}`;
+    },
+    [currency],
+  );
 
   /**
    * Section 23 compliance: Financial integers without float drift.
    */
-  const toMinorUnits = (amount: number, overrideCode?: string): number => {
-    const cur = overrideCode
-      ? ALL_CURRENCIES.find((c) => c.code === overrideCode) || currency
-      : currency;
-    const factor = Math.pow(10, cur.digits);
-    return Math.round(amount * factor);
-  };
+  const toMinorUnits = useCallback(
+    (amount: number, overrideCode?: string): number => {
+      const cur = overrideCode
+        ? ALL_CURRENCIES.find((c) => c.code === overrideCode) || currency
+        : currency;
+      const factor = Math.pow(10, cur.digits);
+      return Math.round(amount * factor);
+    },
+    [currency],
+  );
 
-  const fromMinorUnits = (minorUnits: number, overrideCode?: string): number => {
-    const cur = overrideCode
-      ? ALL_CURRENCIES.find((c) => c.code === overrideCode) || currency
-      : currency;
-    const factor = Math.pow(10, cur.digits);
-    return minorUnits / factor;
-  };
+  const fromMinorUnits = useCallback(
+    (minorUnits: number, overrideCode?: string): number => {
+      const cur = overrideCode
+        ? ALL_CURRENCIES.find((c) => c.code === overrideCode) || currency
+        : currency;
+      const factor = Math.pow(10, cur.digits);
+      return minorUnits / factor;
+    },
+    [currency],
+  );
+
+  const formatMinorUnits = useCallback(
+    (minorUnits: number, overrideCode?: string): string => {
+      return formatAmount(fromMinorUnits(minorUnits, overrideCode), overrideCode);
+    },
+    [formatAmount, fromMinorUnits],
+  );
 
   const value = useMemo(
     () => ({
       currency,
       setCurrencyCode,
+      hydrateCurrencyCode,
       formatAmount,
+      formatMinorUnits,
       toMinorUnits,
       fromMinorUnits,
       allCurrencies: ALL_CURRENCIES,
@@ -154,7 +190,16 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
       closeCurrencySelector: () => setIsSelectorOpen(false),
       openCurrencyModal: () => setIsSelectorOpen(true),
     }),
-    [currency, isSelectorOpen],
+    [
+      currency,
+      setCurrencyCode,
+      hydrateCurrencyCode,
+      formatAmount,
+      formatMinorUnits,
+      toMinorUnits,
+      fromMinorUnits,
+      isSelectorOpen,
+    ],
   );
 
   return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;

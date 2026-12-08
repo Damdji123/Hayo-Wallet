@@ -1,19 +1,23 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useUser } from '@clerk/expo';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { dashboardApi, DashboardResponse } from '@/services/backend';
+import { formatRelativeDate, getActivityImage, getGroupImage } from '@/utils/asset-helpers';
 import { BottomNav } from '@/components/bottom-nav';
 
 export default function DashboardScreen() {
@@ -21,11 +25,51 @@ export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const { lang, setLang, t } = useLanguage();
   const { user } = useUser();
-  const { currency, formatAmount, openCurrencyModal } = useCurrency();
+  const { currency, formatMinorUnits, openCurrencyModal } = useCurrency();
 
   const [balanceVisible, setBalanceVisible] = useState(true);
+  const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const userName = user?.firstName || 'John';
+  const loadDashboard = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    }
+    try {
+      const data = await dashboardApi.getDashboard();
+      setDashboard(data);
+      setLoadError(null);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to sync dashboard with server.';
+      setLoadError(msg);
+    } finally {
+      setLoading(false);
+      if (isRefresh) {
+        setRefreshing(false);
+      }
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadDashboard(false);
+    }, [loadDashboard]),
+  );
+
+  const userName = dashboard?.user?.firstName || user?.firstName || 'User';
+  const avatarUrl = dashboard?.user?.avatarUrl || user?.imageUrl;
+  const unreadNotifications = dashboard?.unreadNotificationsCount ?? 0;
+  const pendingApprovalsCount = dashboard?.pendingApprovalsCount ?? 0;
+  const groupsSummary = dashboard?.groupsSummary ?? [];
+  const recentActivity = dashboard?.recentActivity ?? [];
+
+  const displayCurrency = dashboard?.personalSummary.currency || currency.code;
+  const personalNetMinor = dashboard?.personalSummary.netBalance ?? 0;
+  const groupsTotalMinor = groupsSummary.reduce((sum, g) => sum + g.currentBalance, 0);
+  const combinedMinor = personalNetMinor + groupsTotalMinor;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -71,7 +115,7 @@ export default function DashboardScreen() {
               style={{ width: 20, height: 20, borderRadius: Radius.full }}
               resizeMode="contain"
             />
-            <View style={styles.notificationDot} />
+            {unreadNotifications > 0 && <View style={styles.notificationDot} />}
           </Pressable>
 
           {/* User Profile Avatar */}
@@ -81,8 +125,8 @@ export default function DashboardScreen() {
             accessibilityLabel="Profile settings"
             accessibilityRole="button"
           >
-            {user?.imageUrl ? (
-              <Image source={{ uri: user.imageUrl }} style={styles.avatarImg} />
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
             ) : (
               <Image
                 source={require('@/assets/images/profile.jpeg')}
@@ -99,7 +143,28 @@ export default function DashboardScreen() {
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadDashboard(true)}
+            tintColor={Colors.PRIMARY}
+          />
+        }
       >
+        {loadError && !loading && (
+          <Pressable
+            style={[styles.offlineReconcileBanner, { backgroundColor: Colors.ERROR_CONTAINER }]}
+            onPress={() => loadDashboard(true)}
+          >
+            <Text style={[styles.offlineReconcileText, { color: Colors.ON_ERROR_CONTAINER }]}>
+              {loadError}
+            </Text>
+            <Text style={[styles.activeTag, { color: Colors.ON_ERROR_CONTAINER }]}>
+              {lang === 'fr' ? 'Réessayer' : 'Retry'}
+            </Text>
+          </Pressable>
+        )}
+
         {/* ── Greeting Bar ── */}
         <View style={styles.greetingBar}>
           <View>
@@ -160,7 +225,7 @@ export default function DashboardScreen() {
             {/* Main Balance Display */}
             <View style={styles.amountWrap}>
               <Text style={styles.balanceAmount}>
-                {balanceVisible ? formatAmount(1250000) : '••••••••••••'}
+                {balanceVisible ? formatMinorUnits(combinedMinor, displayCurrency) : '••••••••••••'}
               </Text>
               <View style={styles.verifiedRow}>
                 <Image
@@ -177,14 +242,14 @@ export default function DashboardScreen() {
               <View style={styles.metricCol}>
                 <Text style={styles.metricLabel}>{t.dashboard.availablePersonal}</Text>
                 <Text style={styles.metricValue}>
-                  {balanceVisible ? formatAmount(950000) : '••••••••'}
+                  {balanceVisible ? formatMinorUnits(personalNetMinor, displayCurrency) : '••••••••'}
                 </Text>
               </View>
 
               <View style={[styles.metricCol, styles.metricColBorder]}>
                 <Text style={styles.metricLabel}>{t.dashboard.committedGroups}</Text>
                 <Text style={[styles.metricValue, { color: Colors.SECONDARY_CONTAINER }]}>
-                  {balanceVisible ? formatAmount(300000) : '••••••••'}
+                  {balanceVisible ? formatMinorUnits(groupsTotalMinor, displayCurrency) : '••••••••'}
                 </Text>
               </View>
             </View>
@@ -192,30 +257,34 @@ export default function DashboardScreen() {
         </View>
 
         {/* ── Pending Approvals Banner (Section 28 & Diagram rule) ── */}
-        <View style={[styles.pendingBanner, Shadows.sm]}>
-          <View style={styles.pendingLeft}>
-            <View style={styles.pendingIconWrap}>
-              <Image
-                source={require('@/assets/images/notification.jpg')}
-                style={{ width: 20, height: 20, borderRadius: Radius.full }}
-                resizeMode="contain"
-              />
+        {pendingApprovalsCount > 0 && (
+          <View style={[styles.pendingBanner, Shadows.sm]}>
+            <View style={styles.pendingLeft}>
+              <View style={styles.pendingIconWrap}>
+                <Image
+                  source={require('@/assets/images/notification.jpg')}
+                  style={{ width: 20, height: 20, borderRadius: Radius.full }}
+                  resizeMode="contain"
+                />
+              </View>
+              <View style={styles.pendingTextCol}>
+                <Text style={styles.pendingTitle}>
+                  {pendingApprovalsCount} • {t.dashboard.pendingBanner}
+                </Text>
+                <Text style={styles.pendingSub}>{t.dashboard.pendingSub}</Text>
+              </View>
             </View>
-            <View style={styles.pendingTextCol}>
-              <Text style={styles.pendingTitle}>{t.dashboard.pendingBanner}</Text>
-              <Text style={styles.pendingSub}>{t.dashboard.pendingSub}</Text>
-            </View>
-          </View>
 
-          <Pressable
-            style={styles.reviewBtn}
-            onPress={() => router.push('/(main)/approvals' as any)}
-            accessibilityLabel={t.dashboard.review}
-            accessibilityRole="button"
-          >
-            <Text style={styles.reviewBtnText}>{t.dashboard.review}</Text>
-          </Pressable>
-        </View>
+            <Pressable
+              style={styles.reviewBtn}
+              onPress={() => router.push('/(main)/approvals' as any)}
+              accessibilityLabel={t.dashboard.review}
+              accessibilityRole="button"
+            >
+              <Text style={styles.reviewBtnText}>{t.dashboard.review}</Text>
+            </Pressable>
+          </View>
+        )}
 
         {/* ── Quick Action Buttons Grid ── */}
         <View style={styles.sectionWrap}>
@@ -296,83 +365,77 @@ export default function DashboardScreen() {
             </Pressable>
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.groupsScrollContent}
-          >
-            {/* Group 1: Family */}
+          {loading && !dashboard ? (
+            <View style={{ paddingVertical: Spacing.lg, alignItems: 'center' }}>
+              <ActivityIndicator color={Colors.PRIMARY} />
+            </View>
+          ) : groupsSummary.length === 0 ? (
             <Pressable
-              style={[styles.groupCard, Shadows.sm]}
-              onPress={() => router.push('/(main)/groups' as any)}
+              style={[styles.groupCard, Shadows.sm, { width: '100%' }]}
+              onPress={() => router.push('/(main)/create-group' as any)}
             >
               <View style={styles.groupCardTop}>
                 <View style={[styles.groupIconCircle, { backgroundColor: Colors.PRIMARY_FIXED }]}>
                   <Image
-                    source={require('@/assets/images/house.jpeg')}
+                    source={require('@/assets/images/group.jpeg')}
                     style={{ width: 24, height: 24, borderRadius: Radius.xs }}
                     resizeMode="contain"
                   />
                 </View>
-                <View style={styles.roleBadge}>
-                  <Text style={styles.roleBadgeText}>Owner</Text>
-                </View>
+                <Text style={styles.viewAllLink}>{t.dashboard.createGroup}</Text>
               </View>
               <View style={styles.groupCardBottom}>
-                <Text style={styles.groupCardTitle}>Family</Text>
-                <Text style={styles.groupCardSub}>4 members</Text>
-                <Text style={styles.groupCardAmount}>{formatAmount(750000)}</Text>
+                <Text style={styles.groupCardTitle}>
+                  {lang === 'fr' ? 'Aucun groupe actif' : 'No shared groups yet'}
+                </Text>
+                <Text style={styles.groupCardSub}>
+                  {lang === 'fr'
+                    ? 'Créez un groupe ou rejoignez-en un avec un code.'
+                    : 'Create your first shared wallet or join with an invite code.'}
+                </Text>
               </View>
             </Pressable>
-
-            {/* Group 2: Vacation Trip */}
-            <Pressable
-              style={[styles.groupCard, Shadows.sm]}
-              onPress={() => router.push('/(main)/groups' as any)}
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.groupsScrollContent}
             >
-              <View style={styles.groupCardTop}>
-                <View style={[styles.groupIconCircle, { backgroundColor: '#FFDDB8' }]}>
-                  <Image
-                    source={require('@/assets/images/trip.jpeg')}
-                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View style={styles.roleBadge}>
-                  <Text style={styles.roleBadgeText}>Member</Text>
-                </View>
-              </View>
-              <View style={styles.groupCardBottom}>
-                <Text style={styles.groupCardTitle}>Vacation Trip</Text>
-                <Text style={styles.groupCardSub}>6 members</Text>
-                <Text style={styles.groupCardAmount}>{formatAmount(230000)}</Text>
-              </View>
-            </Pressable>
-
-            {/* Group 3: Friends Circle */}
-            <Pressable
-              style={[styles.groupCard, Shadows.sm]}
-              onPress={() => router.push('/(main)/groups' as any)}
-            >
-              <View style={styles.groupCardTop}>
-                <View style={[styles.groupIconCircle, { backgroundColor: Colors.SECONDARY_CONTAINER }]}>
-                  <Image
-                    source={require('@/assets/images/friends circle.jpeg')}
-                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View style={styles.roleBadge}>
-                  <Text style={styles.roleBadgeText}>Member</Text>
-                </View>
-              </View>
-              <View style={styles.groupCardBottom}>
-                <Text style={styles.groupCardTitle}>Friends Circle</Text>
-                <Text style={styles.groupCardSub}>8 members</Text>
-                <Text style={styles.groupCardAmount}>{formatAmount(120000)}</Text>
-              </View>
-            </Pressable>
-          </ScrollView>
+              {groupsSummary.map((group) => (
+                <Pressable
+                  key={group.id}
+                  style={[styles.groupCard, Shadows.sm]}
+                  onPress={() =>
+                    router.push(`/(main)/group-details?groupId=${group.id}` as any)
+                  }
+                >
+                  <View style={styles.groupCardTop}>
+                    <View style={[styles.groupIconCircle, { backgroundColor: Colors.PRIMARY_FIXED }]}>
+                      <Image
+                        source={getGroupImage(group.type)}
+                        style={{ width: 24, height: 24, borderRadius: Radius.xs }}
+                        resizeMode="contain"
+                      />
+                    </View>
+                    <View style={styles.roleBadge}>
+                      <Text style={styles.roleBadgeText}>{group.userRole}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.groupCardBottom}>
+                    <Text style={styles.groupCardTitle} numberOfLines={1}>
+                      {group.name}
+                    </Text>
+                    <Text style={styles.groupCardSub}>
+                      {group.memberCount} {lang === 'fr' ? 'membres' : 'members'}
+                    </Text>
+                    <Text style={styles.groupCardAmount}>
+                      {formatMinorUnits(group.currentBalance, group.baseCurrency)}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
         </View>
 
         {/* ── Recent Activity List ── */}
@@ -382,111 +445,81 @@ export default function DashboardScreen() {
               <Text style={styles.sectionTitle}>{t.dashboard.recentActivity}</Text>
               <View style={styles.activityGreenDot} />
             </View>
-            <Pressable onPress={() => router.push('/(main)/approvals' as any)}>
+            <Pressable onPress={() => router.push('/(main)/activity' as any)}>
               <Text style={styles.viewAllLink}>{t.dashboard.seeAll}</Text>
             </Pressable>
           </View>
 
           <View style={[styles.activityDeck, Shadows.sm]}>
-            {/* Item 1: Salary */}
-            <View style={styles.activityItem}>
-              <View style={styles.activityLeft}>
-                <View style={[styles.activityIconCircle, { backgroundColor: Colors.SECONDARY_CONTAINER + '60' }]}>
-                  <Image
-                    source={require('@/assets/images/salaire.jpeg')}
-                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View style={styles.activityInfo}>
-                  <Text style={styles.activityTitle}>{t.dashboard.salary}</Text>
-                  <Text style={styles.activitySub}>Today, 09:30 • Primary Income</Text>
-                </View>
+            {recentActivity.length === 0 ? (
+              <View style={styles.activityItem}>
+                <Text style={styles.activitySub}>
+                  {lang === 'fr'
+                    ? 'Aucune activité récente dans vos groupes.'
+                    : 'No recent group activity yet.'}
+                </Text>
               </View>
-              <View style={styles.activityRight}>
-                <Text style={[styles.activityAmount, { color: Colors.SECONDARY }]}>+ {formatAmount(800000)}</Text>
-                <View style={styles.clearedBadge}>
-                  <Text style={styles.clearedBadgeText}>{t.dashboard.cleared}</Text>
-                </View>
-              </View>
-            </View>
+            ) : (
+              recentActivity.map((item, idx) => {
+                const isContribution = item.type === 'contribution';
+                const isExpense = item.type === 'expense';
+                const amountPrefix = isContribution ? '+ ' : isExpense ? '- ' : '';
+                const amountColor = isContribution
+                  ? Colors.SECONDARY
+                  : item.type === 'settlement'
+                    ? Colors.PRIMARY
+                    : Colors.ON_SURFACE;
 
-            <View style={styles.activityDivider} />
-
-            {/* Item 2: Groceries (Tap navigates to Expense Details) */}
-            <Pressable
-              style={styles.activityItem}
-              onPress={() => router.push('/(main)/expense-details' as any)}
-            >
-              <View style={styles.activityLeft}>
-                <View style={[styles.activityIconCircle, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                  <Image
-                    source={require('@/assets/images/cart.jpeg')}
-                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View style={styles.activityInfo}>
-                  <Text style={styles.activityTitle}>{t.dashboard.groceries}</Text>
-                  <Text style={styles.activitySub}>Yesterday • Family</Text>
-                </View>
-              </View>
-              <View style={styles.activityRight}>
-                <Text style={styles.activityAmount}>- {formatAmount(45000)}</Text>
-                <Text style={styles.splitSub}>Split (4)</Text>
-              </View>
-            </Pressable>
-
-            <View style={styles.activityDivider} />
-
-            {/* Item 3: Transport (Tap navigates to Expense Details) */}
-            <Pressable
-              style={styles.activityItem}
-              onPress={() => router.push('/(main)/expense-details' as any)}
-            >
-              <View style={styles.activityLeft}>
-                <View style={[styles.activityIconCircle, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                  <Image
-                    source={require('@/assets/images/transport.jpeg')}
-                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View style={styles.activityInfo}>
-                  <Text style={styles.activityTitle}>{t.dashboard.transport}</Text>
-                  <Text style={styles.activitySub}>Yesterday • Vacation Trip</Text>
-                </View>
-              </View>
-              <View style={styles.activityRight}>
-                <Text style={styles.activityAmount}>- {formatAmount(5000)}</Text>
-                <Text style={styles.splitSub}>Split (6)</Text>
-              </View>
-            </Pressable>
-
-            <View style={styles.activityDivider} />
-
-            {/* Item 4: Settlement */}
-            <View style={styles.activityItem}>
-              <View style={styles.activityLeft}>
-                <View style={[styles.activityIconCircle, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                  <Image
-                    source={require('@/assets/images/Reglement.jpeg')}
-                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View style={styles.activityInfo}>
-                  <Text style={styles.activityTitle}>{t.dashboard.settlementMike}</Text>
-                  <Text style={styles.activitySub}>May 20, 2025 • Family</Text>
-                </View>
-              </View>
-              <View style={styles.activityRight}>
-                <Text style={[styles.activityAmount, { color: Colors.PRIMARY }]}>{formatAmount(50000)}</Text>
-                <View style={styles.settledBadge}>
-                  <Text style={styles.settledBadgeText}>{t.dashboard.settled}</Text>
-                </View>
-              </View>
-            </View>
+                return (
+                  <View key={item.id}>
+                    {idx > 0 && <View style={styles.activityDivider} />}
+                    <Pressable
+                      style={styles.activityItem}
+                      onPress={() => {
+                        if (isExpense) {
+                          router.push(
+                            `/(main)/expense-details?expenseId=${item.referenceId}` as any,
+                          );
+                        } else if (item.groupId) {
+                          router.push(
+                            `/(main)/group-details?groupId=${item.groupId}` as any,
+                          );
+                        }
+                      }}
+                    >
+                      <View style={styles.activityLeft}>
+                        <View style={[styles.activityIconCircle, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
+                          <Image
+                            source={getActivityImage(item.type, item.category)}
+                            style={{ width: 24, height: 24, borderRadius: Radius.xs }}
+                            resizeMode="contain"
+                          />
+                        </View>
+                        <View style={styles.activityInfo}>
+                          <Text style={styles.activityTitle} numberOfLines={1}>
+                            {item.description}
+                          </Text>
+                          <Text style={styles.activitySub} numberOfLines={1}>
+                            {formatRelativeDate(item.createdAt, lang)} • {item.groupName}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={styles.activityRight}>
+                        {item.amount !== null && (
+                          <Text style={[styles.activityAmount, { color: amountColor }]}>
+                            {amountPrefix}
+                            {formatMinorUnits(item.amount, item.currency)}
+                          </Text>
+                        )}
+                        <View style={styles.clearedBadge}>
+                          <Text style={styles.clearedBadgeText}>{item.status}</Text>
+                        </View>
+                      </View>
+                    </Pressable>
+                  </View>
+                );
+              })
+            )}
           </View>
         </View>
 

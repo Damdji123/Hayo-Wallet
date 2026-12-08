@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   Share,
   StyleSheet,
@@ -12,77 +14,54 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useUser } from '@clerk/expo';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { ApiError } from '@/services/api';
+import {
+  GroupDetailsResponse,
+  GroupInvitationRecord,
+  GroupMemberRecord,
+  GroupRole,
+  groupsApi,
+  invitationsApi,
+  membersApi,
+  usersApi,
+} from '@/services/backend';
+import { formatRelativeDate, getGroupImage, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
-
-interface MemberItem {
-  id: string;
-  name: string;
-  email: string;
-  role: 'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER';
-  avatarInitials: string;
-  joinedDate: string;
-}
-
-const INITIAL_MEMBERS: MemberItem[] = [
-  {
-    id: 'm1',
-    name: 'Sarah Nakato',
-    email: 'sarah.nakato@example.com',
-    role: 'OWNER',
-    avatarInitials: 'SN',
-    joinedDate: 'Oct 15, 2026',
-  },
-  {
-    id: 'm2',
-    name: 'Ahmed Mukasa',
-    email: 'ahmed.m@example.com',
-    role: 'ADMIN',
-    avatarInitials: 'AM',
-    joinedDate: 'Oct 18, 2026',
-  },
-  {
-    id: 'm3',
-    name: 'Jane Doe',
-    email: 'jane.doe@example.com',
-    role: 'MEMBER',
-    avatarInitials: 'JD',
-    joinedDate: 'Oct 22, 2026',
-  },
-  {
-    id: 'm4',
-    name: 'Mike Okello',
-    email: 'mike.okello@example.com',
-    role: 'VIEWER',
-    avatarInitials: 'MO',
-    joinedDate: 'Nov 02, 2026',
-  },
-];
 
 export default function GroupDetailsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ groupId?: string | string[] }>();
+  const paramGroupId = Array.isArray(params.groupId) ? params.groupId[0] : params.groupId;
+
   const { lang, setLang, t } = useLanguage();
   const { user } = useUser();
-  const { currency, formatAmount, openCurrencySelector } = useCurrency();
+  const { currency, formatMinorUnits, fromMinorUnits, toMinorUnits, openCurrencySelector } =
+    useCurrency();
 
   const [activeTab, setActiveTab] = useState<'members' | 'settings' | 'invitations'>('members');
-  const [members, setMembers] = useState<MemberItem[]>(INITIAL_MEMBERS);
-  const [targetBudget, setTargetBudget] = useState(1200000);
-  const [spentAmount] = useState(744000); // 62%
-  const [inviteCode] = useState('SHW-4921');
+  const [resolvedGroupId, setResolvedGroupId] = useState<string | null>(paramGroupId || null);
+  const [groupDetails, setGroupDetails] = useState<GroupDetailsResponse | null>(null);
+  const [invitations, setInvitations] = useState<GroupInvitationRecord[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submittingAction, setSubmittingAction] = useState(false);
+  const [inviteEmailInput, setInviteEmailInput] = useState('');
 
   // Modal State
   const [roleModalVisible, setRoleModalVisible] = useState(false);
-  const [selectedMember, setSelectedMember] = useState<MemberItem | null>(null);
+  const [selectedMember, setSelectedMember] = useState<GroupMemberRecord | null>(null);
   const [budgetModalVisible, setBudgetModalVisible] = useState(false);
-  const [editBudgetInput, setEditBudgetInput] = useState('1200000');
+  const [editBudgetInput, setEditBudgetInput] = useState('');
 
   // Toast State
   const [toastMsg, setToastMsg] = useState('');
@@ -94,71 +73,377 @@ export default function GroupDetailsScreen() {
     setTimeout(() => setToastVisible(false), 3500);
   };
 
-  const remainingBuffer = Math.max(0, targetBudget - spentAmount);
-  const spentPercent = Math.min(100, Math.round((spentAmount / targetBudget) * 100));
-
-  const handleShareInvite = async () => {
+  const loadGroupDetails = useCallback(async () => {
     try {
-      const shareMsg = `Join our shared wallet "Kampala Apartment" on SharedWallet with code: ${inviteCode}`;
-      await Share.share({ message: shareMsg, title: 'SharedWallet Invitation' });
+      setErrorMsg(null);
+      let targetId = paramGroupId || null;
+
+      if (!targetId) {
+        const list = await groupsApi.list();
+        targetId = list[0]?.id || null;
+      }
+
+      if (!targetId) {
+        setResolvedGroupId(null);
+        setGroupDetails(null);
+        setInvitations([]);
+        return;
+      }
+
+      setResolvedGroupId(targetId);
+
+      const [details, me] = await Promise.all([
+        groupsApi.getDetails(targetId),
+        usersApi.getMe().catch(() => null),
+      ]);
+
+      setGroupDetails(details);
+      if (me?.id) {
+        setCurrentUserId(me.id);
+      }
+
+      const groupCur = details.financials?.currency || details.baseCurrency || currency.code;
+      const budgetMajor = details.financials?.monthlyBudget
+        ? fromMinorUnits(details.financials.monthlyBudget, groupCur)
+        : 0;
+      setEditBudgetInput(budgetMajor > 0 ? String(Math.round(budgetMajor)) : '');
+
+      if (details.userRole === 'OWNER' || details.userRole === 'ADMIN') {
+        try {
+          const inviteList = await invitationsApi.list(targetId);
+          setInvitations(inviteList);
+        } catch {
+          setInvitations([]);
+        }
+      } else {
+        setInvitations([]);
+      }
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de charger les détails du groupe'
+            : 'Unable to load group details';
+      setErrorMsg(msg);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [currency.code, fromMinorUnits, lang, paramGroupId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadGroupDetails();
+    }, [loadGroupDetails])
+  );
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadGroupDetails();
+  }, [loadGroupDetails]);
+
+  const members = groupDetails?.members || [];
+  const groupCurrency =
+    groupDetails?.financials?.currency || groupDetails?.baseCurrency || currency.code;
+  const targetBudgetMinor = groupDetails?.financials?.monthlyBudget ?? 0;
+  const spentAmountMinor = groupDetails?.financials?.totalSpent ?? 0;
+  const currentBalanceMinor = groupDetails?.financials?.currentBalance ?? 0;
+  const remainingBufferMinor = Math.max(0, targetBudgetMinor - spentAmountMinor);
+  const spentPercent =
+    groupDetails?.financials?.budgetUsedPercentage != null
+      ? Math.min(100, Math.max(0, Math.round(groupDetails.financials.budgetUsedPercentage)))
+      : targetBudgetMinor > 0
+        ? Math.min(100, Math.round((spentAmountMinor / targetBudgetMinor) * 100))
+        : 0;
+
+  const canManageGroup =
+    groupDetails?.userRole === 'OWNER' || groupDetails?.userRole === 'ADMIN';
+  const isOwner = groupDetails?.userRole === 'OWNER';
+  const myMember = members.find(
+    (m) =>
+      (currentUserId && m.userId === currentUserId) ||
+      (user?.primaryEmailAddress?.emailAddress &&
+        m.user.email?.toLowerCase() === user.primaryEmailAddress.emailAddress.toLowerCase())
+  );
+
+  const pendingInvites = invitations.filter((inv) => inv.status === 'PENDING');
+  const latestPendingInvite = pendingInvites[0] || null;
+
+  const getCategoryLabel = (type?: string | null) => {
+    const key = (type || '').toLowerCase();
+    if (key.includes('family') || key.includes('famille')) return t.createGroupScreen.catFamily;
+    if (key.includes('room')) return t.createGroupScreen.catRoommates;
+    if (key.includes('trip') || key.includes('travel') || key.includes('voyage')) {
+      return t.createGroupScreen.catTrip;
+    }
+    if (key.includes('project')) return t.createGroupScreen.catProject;
+    if (key.includes('couple')) return t.createGroupScreen.catCouple;
+    return t.createGroupScreen.catOther;
+  };
+
+  const getMemberDisplayName = (member: GroupMemberRecord) =>
+    [member.user.firstName, member.user.lastName].filter(Boolean).join(' ').trim() ||
+    member.user.email ||
+    'Member';
+
+  const handleShareInvite = async (tokenToShare?: string) => {
+    const token = tokenToShare || latestPendingInvite?.token;
+    if (!token) {
+      showToast(
+        lang === 'fr'
+          ? 'Envoyez d’abord une invitation par e-mail pour générer un jeton.'
+          : 'Send an email invite first to generate a live token.'
+      );
+      return;
+    }
+    try {
+      const groupName = groupDetails?.name || 'SharedWallet';
+      const shareMsg =
+        lang === 'fr'
+          ? `Rejoignez notre portefeuille "${groupName}" sur SharedWallet avec le jeton : ${token}`
+          : `Join our shared wallet "${groupName}" on SharedWallet with invite token: ${token}`;
+      await Share.share({ message: shareMsg, title: t.groupDetailsScreen.inviteCodeTitle });
       showToast(t.createGroupScreen.toastInviteShared);
     } catch {
       showToast(t.createGroupScreen.toastInviteShared);
     }
   };
 
-  const handleCopyCode = () => {
-    showToast(`${t.groupDetailsScreen.copyCode}: ${inviteCode}`);
+  const handleCopyCode = (tokenToCopy?: string) => {
+    const token = tokenToCopy || latestPendingInvite?.token;
+    if (!token) {
+      showToast(
+        lang === 'fr'
+          ? 'Aucun jeton actif. Envoyez une invitation ci-dessous.'
+          : 'No active invite token yet. Send an invitation below.'
+      );
+      return;
+    }
+    showToast(`${t.groupDetailsScreen.copyCode}: ${token}`);
   };
 
-  const handleOpenRoleModal = (member: MemberItem) => {
-    if (member.role === 'OWNER') return; // Cannot edit owner role
+  const handleSendInvitation = async () => {
+    if (!resolvedGroupId || submittingAction) return;
+    const trimmed = inviteEmailInput.trim().toLowerCase();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!trimmed || !emailRegex.test(trimmed)) {
+      showToast(t.createGroupScreen.toastEmailInvalid);
+      return;
+    }
+
+    setSubmittingAction(true);
+    try {
+      const created = await invitationsApi.create(resolvedGroupId, {
+        email: trimmed,
+        role: 'MEMBER',
+      });
+      setInviteEmailInput('');
+      setInvitations((prev) => [created, ...prev]);
+      showToast(
+        lang === 'fr'
+          ? 'Invitation envoyée avec succès'
+          : 'Invitation sent successfully'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible d’envoyer l’invitation'
+            : 'Unable to send invitation'
+      );
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleOpenRoleModal = (member: GroupMemberRecord) => {
+    if (!canManageGroup || member.role === 'OWNER' || member.userId === currentUserId) return;
     setSelectedMember(member);
     setRoleModalVisible(true);
   };
 
-  const handleUpdateRole = (newRole: 'ADMIN' | 'MEMBER' | 'VIEWER') => {
-    if (!selectedMember) return;
+  const handleUpdateRole = async (newRole: 'ADMIN' | 'MEMBER' | 'VIEWER') => {
+    if (!selectedMember || !resolvedGroupId || submittingAction) return;
     const rateCheck = RateLimiter.check('update_member_role');
     if (!rateCheck.allowed) {
-      showToast(t.groupDetailsScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds)));
+      showToast(
+        t.groupDetailsScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds))
+      );
       return;
     }
     RateLimiter.record('update_member_role', true);
-    setMembers((prev) =>
-      prev.map((m) => (m.id === selectedMember.id ? { ...m, role: newRole } : m))
-    );
-    setRoleModalVisible(false);
-    showToast(t.groupDetailsScreen.toastRoleUpdated);
+    setSubmittingAction(true);
+
+    try {
+      await membersApi.updateRole(resolvedGroupId, selectedMember.id, newRole);
+      setRoleModalVisible(false);
+      await loadGroupDetails();
+      showToast(t.groupDetailsScreen.toastRoleUpdated);
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de modifier le rôle'
+            : 'Unable to update member role'
+      );
+    } finally {
+      setSubmittingAction(false);
+    }
   };
 
-  const handleRemoveMember = (member: MemberItem) => {
-    if (member.role === 'OWNER') return;
+  const handleRemoveMember = (member: GroupMemberRecord) => {
+    if (!canManageGroup || member.role === 'OWNER' || !resolvedGroupId) return;
     const rateCheck = RateLimiter.check('remove_group_member');
     if (!rateCheck.allowed) {
-      showToast(t.groupDetailsScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds)));
+      showToast(
+        t.groupDetailsScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds))
+      );
       return;
     }
-    RateLimiter.record('remove_group_member', true);
-    setMembers((prev) => prev.filter((m) => m.id !== member.id));
-    showToast(t.groupDetailsScreen.toastMemberRemoved);
+
+    Alert.alert(
+      lang === 'fr' ? 'Retirer le membre' : 'Remove Member',
+      lang === 'fr'
+        ? `Retirer ${getMemberDisplayName(member)} de ce groupe ?`
+        : `Remove ${getMemberDisplayName(member)} from this group?`,
+      [
+        { text: t.contributionsScreen.cancelBtn, style: 'cancel' },
+        {
+          text: lang === 'fr' ? 'Retirer' : 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            RateLimiter.record('remove_group_member', true);
+            setSubmittingAction(true);
+            try {
+              await membersApi.remove(resolvedGroupId, member.id);
+              await loadGroupDetails();
+              showToast(t.groupDetailsScreen.toastMemberRemoved);
+            } catch (err) {
+              showToast(
+                err instanceof ApiError
+                  ? err.message
+                  : lang === 'fr'
+                    ? 'Impossible de retirer ce membre'
+                    : 'Unable to remove member'
+              );
+            } finally {
+              setSubmittingAction(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
-  const handleSaveBudget = () => {
+  const handleSaveBudget = async () => {
+    if (!resolvedGroupId || submittingAction) return;
     const num = parseFloat(editBudgetInput.replace(/[^0-9.]/g, '')) || 0;
     if (num <= 0) return;
     const rateCheck = RateLimiter.check('update_group_budget');
     if (!rateCheck.allowed) {
-      showToast(t.groupDetailsScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds)));
+      showToast(
+        t.groupDetailsScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds))
+      );
       return;
     }
     RateLimiter.record('update_group_budget', true);
-    setTargetBudget(num);
-    setBudgetModalVisible(false);
-    showToast(t.groupDetailsScreen.toastBudgetUpdated);
+    setSubmittingAction(true);
+
+    try {
+      const monthlyBudgetMinor = toMinorUnits(num, groupCurrency);
+      await groupsApi.update(resolvedGroupId, { monthlyBudget: monthlyBudgetMinor });
+      setBudgetModalVisible(false);
+      await loadGroupDetails();
+      showToast(t.groupDetailsScreen.toastBudgetUpdated);
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de mettre à jour le budget'
+            : 'Unable to update budget'
+      );
+    } finally {
+      setSubmittingAction(false);
+    }
   };
 
-  const getRoleBadge = (role: MemberItem['role']) => {
+  const handleLeaveOrDeleteGroup = () => {
+    if (!resolvedGroupId || submittingAction) return;
+    if (!isOwner && !myMember) {
+      showToast(
+        lang === 'fr'
+          ? 'Impossible d’identifier votre adhésion'
+          : 'Unable to resolve your membership record'
+      );
+      return;
+    }
+
+    Alert.alert(
+      isOwner
+        ? lang === 'fr'
+          ? 'Supprimer le groupe'
+          : 'Delete Group'
+        : t.groupDetailsScreen.leaveGroup,
+      isOwner
+        ? lang === 'fr'
+          ? 'Supprimer définitivement ce groupe partagé ? Cette action est irréversible.'
+          : 'Permanently delete this shared wallet group? This action cannot be undone.'
+        : lang === 'fr'
+          ? 'Quitter ce groupe partagé ?'
+          : 'Leave this shared wallet group?',
+      [
+        { text: t.contributionsScreen.cancelBtn, style: 'cancel' },
+        {
+          text: isOwner
+            ? lang === 'fr'
+              ? 'Supprimer'
+              : 'Delete'
+            : lang === 'fr'
+              ? 'Quitter'
+              : 'Leave',
+          style: 'destructive',
+          onPress: async () => {
+            setSubmittingAction(true);
+            try {
+              if (isOwner) {
+                await groupsApi.remove(resolvedGroupId);
+              } else if (myMember) {
+                await membersApi.remove(resolvedGroupId, myMember.id);
+              }
+              showToast(
+                isOwner
+                  ? lang === 'fr'
+                    ? 'Groupe supprimé'
+                    : 'Group deleted'
+                  : lang === 'fr'
+                    ? 'Vous avez quitté le groupe'
+                    : 'You left the group'
+              );
+              setTimeout(() => {
+                router.replace('/(main)/groups' as any);
+              }, 500);
+            } catch (err) {
+              showToast(
+                err instanceof ApiError
+                  ? err.message
+                  : lang === 'fr'
+                    ? 'Action impossible pour le moment'
+                    : 'Unable to complete action right now'
+              );
+            } finally {
+              setSubmittingAction(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const getRoleBadge = (role: GroupRole) => {
     switch (role) {
       case 'OWNER':
         return { label: t.groupDetailsScreen.roleOwner, bg: '#EDE7F6', text: '#5E35B1' };
@@ -170,6 +455,13 @@ export default function GroupDetailsScreen() {
         return { label: t.groupDetailsScreen.roleViewer, bg: '#FFF3E0', text: '#E65100' };
     }
   };
+
+  const createdDateFormatted = groupDetails?.createdAt
+    ? new Date(groupDetails.createdAt).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-US', {
+        month: 'short',
+        year: 'numeric',
+      })
+    : '—';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -188,15 +480,17 @@ export default function GroupDetailsScreen() {
             style={styles.headerLogo}
             resizeMode="cover"
           />
-          <View>
+          <View style={{ flexShrink: 1 }}>
             <Text style={styles.headerTitle}>{t.groupDetailsScreen.title}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Image
-                source={require('@/assets/images/house.jpeg')}
+                source={getGroupImage(groupDetails?.type)}
                 style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
                 resizeMode="contain"
               />
-              <Text style={styles.headerSub}>Kampala Apartment</Text>
+              <Text style={styles.headerSub} numberOfLines={1}>
+                {groupDetails?.name || t.groupDetailsScreen.title}
+              </Text>
             </View>
           </View>
         </View>
@@ -232,281 +526,479 @@ export default function GroupDetailsScreen() {
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.PRIMARY]} />
+        }
       >
-        {/* ── Group Banner & Financial Buffer Meter ── */}
-        <View style={[styles.heroCard, Shadows.sm]}>
-          <View style={styles.heroHeaderRow}>
-            <View style={styles.badgeWrap}>
-              <Text style={styles.badgeText}>{t.groupDetailsScreen.badge}</Text>
-            </View>
-            <Text style={styles.createdDateText}>
-              {t.groupDetailsScreen.createdOn.replace('{date}', 'Oct 2026')}
+        {loading && !groupDetails ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.PRIMARY} />
+            <Text style={styles.cardSub}>
+              {lang === 'fr' ? 'Chargement du groupe...' : 'Loading group wallet...'}
             </Text>
           </View>
-
-          <Text style={styles.groupHeroName}>Kampala Apartment</Text>
-          <Text style={styles.groupHeroCategory}>
-            {t.createGroupScreen.catRoommates} • 4 {t.groupDetailsScreen.tabMembers}
-          </Text>
-
-          <View style={styles.budgetGaugeBox}>
-            <View style={styles.gaugeHeader}>
-              <Text style={styles.gaugeLabel}>{t.groupDetailsScreen.monthlyBudget}</Text>
-              <Text style={styles.gaugeAmount}>{formatAmount(targetBudget)}</Text>
-            </View>
-
-            <View style={styles.gaugeProgressBg}>
-              <View style={[styles.gaugeProgressFill, { width: `${spentPercent}%` }]} />
-            </View>
-
-            <View style={styles.gaugeFooter}>
-              <Text style={styles.gaugeMeta}>
-                {t.groupDetailsScreen.poolSpent}: {formatAmount(spentAmount)} ({spentPercent}%)
+        ) : errorMsg ? (
+          <View style={[styles.errorBanner, Shadows.sm]}>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+            <Pressable style={styles.retryBtn} onPress={loadGroupDetails}>
+              <Text style={styles.retryBtnText}>
+                {lang === 'fr' ? 'Réessayer' : 'Retry'}
               </Text>
-              <Text style={styles.gaugeBuffer}>
-                {t.groupDetailsScreen.poolRemaining}: {formatAmount(remainingBuffer)}
-              </Text>
-            </View>
-          </View>
-
-          {/* Quick Shortcuts to Financial Sub-Flows */}
-          <View style={styles.quickShortcutsRow}>
-            <Pressable
-              style={styles.shortcutBtn}
-              onPress={() => router.push('/(main)/contributions' as any)}
-            >
-              <Image
-                source={require('@/assets/images/salaire.jpeg')}
-                style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                resizeMode="contain"
-              />
-              <Text style={styles.shortcutText}>{t.contributionsScreen.title}</Text>
-            </Pressable>
-
-            <Pressable
-              style={styles.shortcutBtn}
-              onPress={() => router.push('/(main)/add-expense' as any)}
-            >
-              <Image
-                source={require('@/assets/images/cart.jpeg')}
-                style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                resizeMode="contain"
-              />
-              <Text style={styles.shortcutText}>{t.addExpense.title}</Text>
-            </Pressable>
-
-            <Pressable
-              style={styles.shortcutBtn}
-              onPress={() => router.push('/(main)/balances' as any)}
-            >
-              <Image
-                source={require('@/assets/images/Reglement.jpeg')}
-                style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                resizeMode="contain"
-              />
-              <Text style={styles.shortcutText}>{t.balances.title}</Text>
             </Pressable>
           </View>
-        </View>
-
-        {/* ── Segment Tabs: Members vs Settings vs Invitations ── */}
-        <View style={styles.segmentTabs}>
-          <Pressable
-            style={[styles.tabBtn, activeTab === 'members' && styles.tabBtnActive]}
-            onPress={() => setActiveTab('members')}
-          >
-            <Text style={[styles.tabBtnText, activeTab === 'members' && styles.tabBtnTextActive]}>
-              {t.groupDetailsScreen.tabMembers} ({members.length})
+        ) : !groupDetails ? (
+          <View style={[styles.emptyCard, Shadows.sm]}>
+            <Image
+              source={require('@/assets/images/group.jpeg')}
+              style={{ width: 52, height: 52, borderRadius: Radius.lg }}
+              resizeMode="cover"
+            />
+            <Text style={styles.emptyTitle}>
+              {lang === 'fr' ? 'Aucun groupe trouvé' : 'No Group Found'}
             </Text>
-          </Pressable>
-
-          <Pressable
-            style={[styles.tabBtn, activeTab === 'invitations' && styles.tabBtnActive]}
-            onPress={() => setActiveTab('invitations')}
-          >
-            <Text style={[styles.tabBtnText, activeTab === 'invitations' && styles.tabBtnTextActive]}>
-              {t.groupDetailsScreen.tabInvitations}
+            <Text style={styles.emptySub}>
+              {lang === 'fr'
+                ? 'Créez un portefeuille partagé ou rejoignez un groupe existant.'
+                : 'Create a shared wallet or join an existing group to view its details.'}
             </Text>
-          </Pressable>
-
-          <Pressable
-            style={[styles.tabBtn, activeTab === 'settings' && styles.tabBtnActive]}
-            onPress={() => setActiveTab('settings')}
-          >
-            <Text style={[styles.tabBtnText, activeTab === 'settings' && styles.tabBtnTextActive]}>
-              {t.groupDetailsScreen.tabSettings}
-            </Text>
-          </Pressable>
-        </View>
-
-        {/* ── TAB 1: MEMBERS ROSTER (Section 4 & 5) ── */}
-        {activeTab === 'members' && (
-          <View style={styles.tabContent}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>{t.groupDetailsScreen.memberRoster}</Text>
-              <Pressable
-                style={styles.addMemberBtn}
-                onPress={() => setActiveTab('invitations')}
-              >
-                <Text style={styles.addMemberBtnText}>+ {t.groupDetailsScreen.addMemberBtn}</Text>
-              </Pressable>
-            </View>
-
-            <View style={styles.membersList}>
-              {members.map((member) => {
-                const badge = getRoleBadge(member.role);
-                return (
-                  <View key={member.id} style={[styles.memberCard, Shadows.sm]}>
-                    <View style={styles.memberAvatar}>
-                      <Text style={styles.avatarInitials}>{member.avatarInitials}</Text>
-                    </View>
-
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.memberNameRow}>
-                        <Text style={styles.memberName}>{member.name}</Text>
-                        <View style={[styles.roleBadge, { backgroundColor: badge.bg }]}>
-                          <Text style={[styles.roleBadgeText, { color: badge.text }]}>
-                            {badge.label}
-                          </Text>
-                        </View>
-                      </View>
-                      <Text style={styles.memberEmail}>{member.email}</Text>
-                      <Text style={styles.memberJoined}>Joined {member.joinedDate}</Text>
-                    </View>
-
-                    {member.role !== 'OWNER' && (
-                      <View style={styles.memberActions}>
-                        <Pressable
-                          style={styles.actionChip}
-                          onPress={() => handleOpenRoleModal(member)}
-                        >
-                          <Image
-                            source={require('@/assets/images/group.jpeg')}
-                            style={{ width: 14, height: 14, borderRadius: 7 }}
-                            resizeMode="cover"
-                          />
-                        </Pressable>
-                        <Pressable
-                          style={[styles.actionChip, { backgroundColor: '#FFEBEE' }]}
-                          onPress={() => handleRemoveMember(member)}
-                        >
-                          <Text style={[styles.actionChipText, { color: '#C62828', fontWeight: '700' }]}>-</Text>
-                        </Pressable>
-                      </View>
-                    )}
-                  </View>
-                );
-              })}
-            </View>
+            <Pressable
+              style={[styles.actionBtnOutline, { paddingHorizontal: Spacing.lg }]}
+              onPress={() => router.push('/(main)/create-group' as any)}
+            >
+              <Text style={styles.actionBtnOutlineText}>{t.createGroupScreen.createBtn}</Text>
+            </Pressable>
           </View>
-        )}
-
-        {/* ── TAB 2: INVITATIONS (Section 5) ── */}
-        {activeTab === 'invitations' && (
-          <View style={styles.tabContent}>
-            <View style={[styles.card, Shadows.sm]}>
-              <Text style={styles.cardTitle}>{t.groupDetailsScreen.inviteCodeTitle}</Text>
-              <Text style={styles.cardSub}>{t.groupDetailsScreen.inviteCodeSub}</Text>
-
-              <View style={styles.codeBanner}>
-                <Text style={styles.codeText}>{inviteCode}</Text>
-                <View style={styles.codeBtnsRow}>
-                  <Pressable style={styles.codeBtn} onPress={handleCopyCode}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <Image
-                        source={require('@/assets/images/key.jpeg')}
-                        style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
-                        resizeMode="cover"
-                      />
-                      <Text style={styles.codeBtnText}>{t.groupDetailsScreen.copyCode}</Text>
-                    </View>
-                  </Pressable>
-                  <Pressable
-                    style={[styles.codeBtn, { backgroundColor: Colors.PRIMARY }]}
-                    onPress={handleShareInvite}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <Image
-                        source={require('@/assets/images/invite.jpeg')}
-                        style={{ width: 14, height: 14, borderRadius: Radius.xs, marginRight: 4 }}
-                        resizeMode="contain"
-                      />
-                      <Text style={[styles.codeBtnText, { color: Colors.ON_PRIMARY }]}>
-                        {t.groupDetailsScreen.shareLink}
-                      </Text>
-                    </View>
-                  </Pressable>
+        ) : (
+          <>
+            {/* ── Group Banner & Financial Buffer Meter ── */}
+            <View style={[styles.heroCard, Shadows.sm]}>
+              <View style={styles.heroHeaderRow}>
+                <View style={styles.badgeWrap}>
+                  <Text style={styles.badgeText}>{t.groupDetailsScreen.badge}</Text>
                 </View>
+                <Text style={styles.createdDateText}>
+                  {t.groupDetailsScreen.createdOn.replace('{date}', createdDateFormatted)}
+                </Text>
               </View>
 
-              <View style={styles.qrRepresentation}>
-                <Image
-                  source={require('@/assets/images/key.jpeg')}
-                  style={{ width: 32, height: 32, borderRadius: Radius.xs }}
-                  resizeMode="contain"
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.qrTitle}>{t.createGroupScreen.qrScanTitle}</Text>
-                  <Text style={styles.qrSub}>
-                    Deep Link: sharedwallet://join?code={inviteCode}
+              <Text style={styles.groupHeroName}>{groupDetails.name}</Text>
+              <Text style={styles.groupHeroCategory}>
+                {getCategoryLabel(groupDetails.type)} • {members.length} {t.groupDetailsScreen.tabMembers} • {groupCurrency}
+              </Text>
+
+              <View style={styles.budgetGaugeBox}>
+                <View style={styles.gaugeHeader}>
+                  <Text style={styles.gaugeLabel}>{t.groupDetailsScreen.monthlyBudget}</Text>
+                  <Text style={styles.gaugeAmount}>
+                    {targetBudgetMinor > 0
+                      ? formatMinorUnits(targetBudgetMinor, groupCurrency)
+                      : lang === 'fr'
+                        ? 'Non défini'
+                        : 'Not set'}
+                  </Text>
+                </View>
+
+                <View style={styles.gaugeProgressBg}>
+                  <View style={[styles.gaugeProgressFill, { width: `${spentPercent}%` }]} />
+                </View>
+
+                <View style={styles.gaugeFooter}>
+                  <Text style={styles.gaugeMeta}>
+                    {t.groupDetailsScreen.poolSpent}: {formatMinorUnits(spentAmountMinor, groupCurrency)} ({spentPercent}%)
+                  </Text>
+                  <Text style={styles.gaugeBuffer}>
+                    {targetBudgetMinor > 0
+                      ? `${t.groupDetailsScreen.poolRemaining}: ${formatMinorUnits(remainingBufferMinor, groupCurrency)}`
+                      : `${lang === 'fr' ? 'Solde' : 'Pool'}: ${formatMinorUnits(currentBalanceMinor, groupCurrency)}`}
                   </Text>
                 </View>
               </View>
-            </View>
 
-            <View style={[styles.card, Shadows.sm]}>
-              <Text style={styles.cardTitle}>{t.groupDetailsScreen.activeInvites}</Text>
-              <View style={styles.inviteItem}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inviteEmail}>david.k@example.com</Text>
-                  <Text style={styles.inviteExp}>
-                    {t.groupDetailsScreen.expiresIn.replace('{days}', '5')}
-                  </Text>
-                </View>
+              {/* Quick Shortcuts to Financial Sub-Flows */}
+              <View style={styles.quickShortcutsRow}>
                 <Pressable
-                  style={styles.revokeBtn}
-                  onPress={() => showToast(t.groupDetailsScreen.toastInviteRevoked)}
+                  style={styles.shortcutBtn}
+                  onPress={() =>
+                    router.push(`/(main)/contributions?groupId=${resolvedGroupId}` as any)
+                  }
                 >
-                  <Text style={styles.revokeBtnText}>{t.groupDetailsScreen.revokeInvite}</Text>
+                  <Image
+                    source={require('@/assets/images/salaire.jpeg')}
+                    style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
+                  <Text style={styles.shortcutText}>{t.contributionsScreen.title}</Text>
+                </Pressable>
+
+                <Pressable
+                  style={styles.shortcutBtn}
+                  onPress={() =>
+                    router.push(`/(main)/add-expense?groupId=${resolvedGroupId}` as any)
+                  }
+                >
+                  <Image
+                    source={require('@/assets/images/cart.jpeg')}
+                    style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
+                  <Text style={styles.shortcutText}>{t.addExpense.title}</Text>
+                </Pressable>
+
+                <Pressable
+                  style={styles.shortcutBtn}
+                  onPress={() =>
+                    router.push(`/(main)/balances?groupId=${resolvedGroupId}` as any)
+                  }
+                >
+                  <Image
+                    source={require('@/assets/images/Reglement.jpeg')}
+                    style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
+                  <Text style={styles.shortcutText}>{t.balances.title}</Text>
                 </Pressable>
               </View>
             </View>
-          </View>
-        )}
 
-        {/* ── TAB 3: SETTINGS & CONTROLS (Section 17 & 20) ── */}
-        {activeTab === 'settings' && (
-          <View style={styles.tabContent}>
-            <View style={[styles.card, Shadows.sm]}>
-              <Text style={styles.cardTitle}>{t.groupDetailsScreen.monthlyBudget}</Text>
-              <Text style={styles.cardSub}>
-                Currently set at {formatAmount(targetBudget)} per month.
-              </Text>
+            {/* ── Segment Tabs: Members vs Invitations vs Settings ── */}
+            <View style={styles.segmentTabs}>
               <Pressable
-                style={styles.actionBtnOutline}
-                onPress={() => setBudgetModalVisible(true)}
+                style={[styles.tabBtn, activeTab === 'members' && styles.tabBtnActive]}
+                onPress={() => setActiveTab('members')}
               >
-                <Text style={styles.actionBtnOutlineText}>
-                  {t.groupDetailsScreen.editBudgetBtn}
+                <Text style={[styles.tabBtnText, activeTab === 'members' && styles.tabBtnTextActive]}>
+                  {t.groupDetailsScreen.tabMembers} ({members.length})
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={[styles.tabBtn, activeTab === 'invitations' && styles.tabBtnActive]}
+                onPress={() => setActiveTab('invitations')}
+              >
+                <Text
+                  style={[
+                    styles.tabBtnText,
+                    activeTab === 'invitations' && styles.tabBtnTextActive,
+                  ]}
+                >
+                  {t.groupDetailsScreen.tabInvitations}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={[styles.tabBtn, activeTab === 'settings' && styles.tabBtnActive]}
+                onPress={() => setActiveTab('settings')}
+              >
+                <Text
+                  style={[styles.tabBtnText, activeTab === 'settings' && styles.tabBtnTextActive]}
+                >
+                  {t.groupDetailsScreen.tabSettings}
                 </Text>
               </Pressable>
             </View>
 
-            <View style={[styles.card, Shadows.sm]}>
-              <Text style={styles.cardTitle}>{t.groupDetailsScreen.leaveGroup}</Text>
-              <Text style={styles.cardSub}>
-                Settle all pending dues before departing from this group wallet.
-              </Text>
-              <Pressable
-                style={[styles.actionBtnOutline, { borderColor: '#E53935' }]}
-                onPress={() => showToast(lang === 'fr' ? 'Règlement requis avant de quitter' : 'Settle balance before departure')}
-              >
-                <Text style={[styles.actionBtnOutlineText, { color: '#E53935' }]}>
-                  {t.groupDetailsScreen.leaveGroup}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
+            {/* ── TAB 1: MEMBERS ROSTER (Section 4 & 5) ── */}
+            {activeTab === 'members' && (
+              <View style={styles.tabContent}>
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={styles.sectionTitle}>{t.groupDetailsScreen.memberRoster}</Text>
+                  {canManageGroup && (
+                    <Pressable
+                      style={styles.addMemberBtn}
+                      onPress={() => setActiveTab('invitations')}
+                    >
+                      <Text style={styles.addMemberBtnText}>+ {t.groupDetailsScreen.addMemberBtn}</Text>
+                    </Pressable>
+                  )}
+                </View>
+
+                <View style={styles.membersList}>
+                  {members.map((member) => {
+                    const badge = getRoleBadge(member.role);
+                    const fullName = getMemberDisplayName(member);
+                    const initials = getInitials(
+                      member.user.firstName,
+                      member.user.lastName,
+                      fullName.slice(0, 2).toUpperCase() || 'SW'
+                    );
+                    const canActOnMember =
+                      canManageGroup &&
+                      member.role !== 'OWNER' &&
+                      member.userId !== currentUserId;
+
+                    return (
+                      <View key={member.id} style={[styles.memberCard, Shadows.sm]}>
+                        <View style={styles.memberAvatar}>
+                          <Text style={styles.avatarInitials}>{initials}</Text>
+                        </View>
+
+                        <View style={{ flex: 1 }}>
+                          <View style={styles.memberNameRow}>
+                            <Text style={styles.memberName} numberOfLines={1}>
+                              {fullName}
+                            </Text>
+                            <View style={[styles.roleBadge, { backgroundColor: badge.bg }]}>
+                              <Text style={[styles.roleBadgeText, { color: badge.text }]}>
+                                {badge.label}
+                              </Text>
+                            </View>
+                          </View>
+                          <Text style={styles.memberEmail} numberOfLines={1}>
+                            {member.user.email || '—'}
+                          </Text>
+                          <Text style={styles.memberJoined}>
+                            {lang === 'fr' ? 'Rejoint' : 'Joined'}{' '}
+                            {formatRelativeDate(member.joinedAt, lang)}
+                          </Text>
+                        </View>
+
+                        {canActOnMember && (
+                          <View style={styles.memberActions}>
+                            <Pressable
+                              style={styles.actionChip}
+                              onPress={() => handleOpenRoleModal(member)}
+                              disabled={submittingAction}
+                            >
+                              <Image
+                                source={require('@/assets/images/group.jpeg')}
+                                style={{ width: 14, height: 14, borderRadius: 7 }}
+                                resizeMode="cover"
+                              />
+                            </Pressable>
+                            <Pressable
+                              style={[styles.actionChip, { backgroundColor: '#FFEBEE' }]}
+                              onPress={() => handleRemoveMember(member)}
+                              disabled={submittingAction}
+                            >
+                              <Text
+                                style={[
+                                  styles.actionChipText,
+                                  { color: '#C62828', fontWeight: '700' },
+                                ]}
+                              >
+                                -
+                              </Text>
+                            </Pressable>
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
+            {/* ── TAB 2: INVITATIONS (Section 5) ── */}
+            {activeTab === 'invitations' && (
+              <View style={styles.tabContent}>
+                <View style={[styles.card, Shadows.sm]}>
+                  <Text style={styles.cardTitle}>{t.groupDetailsScreen.inviteCodeTitle}</Text>
+                  <Text style={styles.cardSub}>{t.groupDetailsScreen.inviteCodeSub}</Text>
+
+                  <View style={styles.codeBanner}>
+                    <Text
+                      style={[
+                        styles.codeText,
+                        !latestPendingInvite && { fontSize: 13, letterSpacing: 0 },
+                      ]}
+                      numberOfLines={1}
+                      selectable
+                    >
+                      {latestPendingInvite
+                        ? latestPendingInvite.token
+                        : lang === 'fr'
+                          ? 'Aucun jeton actif pour le moment'
+                          : 'No active invite token yet'}
+                    </Text>
+                    <View style={styles.codeBtnsRow}>
+                      <Pressable
+                        style={styles.codeBtn}
+                        onPress={() => handleCopyCode(latestPendingInvite?.token)}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <Image
+                            source={require('@/assets/images/key.jpeg')}
+                            style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
+                            resizeMode="cover"
+                          />
+                          <Text style={styles.codeBtnText}>{t.groupDetailsScreen.copyCode}</Text>
+                        </View>
+                      </Pressable>
+                      <Pressable
+                        style={[styles.codeBtn, { backgroundColor: Colors.PRIMARY }]}
+                        onPress={() => handleShareInvite(latestPendingInvite?.token)}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <Image
+                            source={require('@/assets/images/invite.jpeg')}
+                            style={{
+                              width: 14,
+                              height: 14,
+                              borderRadius: Radius.xs,
+                              marginRight: 4,
+                            }}
+                            resizeMode="contain"
+                          />
+                          <Text style={[styles.codeBtnText, { color: Colors.ON_PRIMARY }]}>
+                            {t.groupDetailsScreen.shareLink}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    </View>
+                  </View>
+
+                  {canManageGroup && (
+                    <View style={styles.addEmailRow}>
+                      <TextInput
+                        style={styles.emailInput}
+                        value={inviteEmailInput}
+                        onChangeText={setInviteEmailInput}
+                        placeholder={t.createGroupScreen.addEmailPlaceholder}
+                        placeholderTextColor={Colors.OUTLINE}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                      />
+                      <Pressable
+                        style={[styles.addEmailBtn, submittingAction && { opacity: 0.65 }]}
+                        onPress={handleSendInvitation}
+                        disabled={submittingAction}
+                      >
+                        <Text style={styles.addEmailBtnText}>
+                          + {t.createGroupScreen.addEmailBtn}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  )}
+
+                  <View style={styles.qrRepresentation}>
+                    <Image
+                      source={require('@/assets/images/key.jpeg')}
+                      style={{ width: 32, height: 32, borderRadius: Radius.xs }}
+                      resizeMode="contain"
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.qrTitle}>{t.createGroupScreen.qrScanTitle}</Text>
+                      <Text style={styles.qrSub}>
+                        {latestPendingInvite
+                          ? `sharedwallet://join?code=${latestPendingInvite.token}`
+                          : lang === 'fr'
+                            ? 'Invitez un membre par e-mail pour générer un code de groupe.'
+                            : 'Invite a member by email to generate a live shareable token.'}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={[styles.card, Shadows.sm]}>
+                  <Text style={styles.cardTitle}>{t.groupDetailsScreen.activeInvites}</Text>
+                  {!canManageGroup ? (
+                    <Text style={styles.cardSub}>
+                      {lang === 'fr'
+                        ? 'Seuls les propriétaires et administrateurs peuvent consulter les invitations.'
+                        : 'Only group owners and admins can send or view group invitations.'}
+                    </Text>
+                  ) : invitations.length === 0 ? (
+                    <Text style={styles.cardSub}>
+                      {lang === 'fr'
+                        ? 'Aucune invitation envoyée pour ce groupe.'
+                        : 'No invitations sent for this group yet.'}
+                    </Text>
+                  ) : (
+                    invitations.map((invite) => {
+                      const daysLeft = Math.max(
+                        0,
+                        Math.ceil(
+                          (new Date(invite.expiresAt).getTime() - Date.now()) / 86400000
+                        )
+                      );
+                      return (
+                        <View key={invite.id} style={styles.inviteItem}>
+                          <View style={{ flex: 1, marginRight: Spacing.sm }}>
+                            <Text style={styles.inviteEmail}>{invite.email}</Text>
+                            <Text style={styles.inviteExp}>
+                              {invite.status === 'PENDING'
+                                ? `${t.groupDetailsScreen.expiresIn.replace('{days}', String(daysLeft))} • ${invite.role}`
+                                : `${invite.status} • ${invite.role}`}
+                            </Text>
+                          </View>
+                          {invite.status === 'PENDING' && (
+                            <Pressable
+                              style={styles.inviteShareChip}
+                              onPress={() => handleShareInvite(invite.token)}
+                            >
+                              <Text style={styles.inviteShareChipText}>
+                                {t.groupDetailsScreen.shareLink}
+                              </Text>
+                            </Pressable>
+                          )}
+                        </View>
+                      );
+                    })
+                  )}
+                </View>
+              </View>
+            )}
+
+            {/* ── TAB 3: SETTINGS & CONTROLS (Section 17 & 20) ── */}
+            {activeTab === 'settings' && (
+              <View style={styles.tabContent}>
+                <View style={[styles.card, Shadows.sm]}>
+                  <Text style={styles.cardTitle}>{t.groupDetailsScreen.monthlyBudget}</Text>
+                  <Text style={styles.cardSub}>
+                    {targetBudgetMinor > 0
+                      ? lang === 'fr'
+                        ? `Budget mensuel actuel : ${formatMinorUnits(targetBudgetMinor, groupCurrency)}`
+                        : `Currently set at ${formatMinorUnits(targetBudgetMinor, groupCurrency)} per month.`
+                      : lang === 'fr'
+                        ? 'Aucun budget mensuel défini.'
+                        : 'No monthly budget configured yet.'}
+                  </Text>
+                  {canManageGroup && (
+                    <Pressable
+                      style={styles.actionBtnOutline}
+                      onPress={() => setBudgetModalVisible(true)}
+                    >
+                      <Text style={styles.actionBtnOutlineText}>
+                        {t.groupDetailsScreen.editBudgetBtn}
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+
+                <View style={[styles.card, Shadows.sm]}>
+                  <Text style={styles.cardTitle}>
+                    {isOwner
+                      ? lang === 'fr'
+                        ? 'Supprimer le groupe'
+                        : 'Delete Group'
+                      : t.groupDetailsScreen.leaveGroup}
+                  </Text>
+                  <Text style={styles.cardSub}>
+                    {isOwner
+                      ? lang === 'fr'
+                        ? 'En tant que propriétaire, vous pouvez supprimer ce groupe une fois les soldes réglés.'
+                        : 'As owner, you can permanently delete this group wallet when ready.'
+                      : lang === 'fr'
+                        ? 'Réglez les dettes en attente avant de quitter ce portefeuille.'
+                        : 'Settle all pending dues before departing from this group wallet.'}
+                  </Text>
+                  <Pressable
+                    style={[styles.actionBtnOutline, { borderColor: '#E53935' }]}
+                    onPress={handleLeaveOrDeleteGroup}
+                    disabled={submittingAction}
+                  >
+                    <Text style={[styles.actionBtnOutlineText, { color: '#E53935' }]}>
+                      {isOwner
+                        ? lang === 'fr'
+                          ? 'Supprimer le groupe'
+                          : 'Delete Group'
+                        : t.groupDetailsScreen.leaveGroup}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+          </>
         )}
       </ScrollView>
 
@@ -515,7 +1007,9 @@ export default function GroupDetailsScreen() {
         <View style={styles.modalOverlay}>
           <View style={[styles.modalCard, Shadows.lg]}>
             <Text style={styles.modalTitle}>{t.groupDetailsScreen.changeRole}</Text>
-            <Text style={styles.modalSub}>{selectedMember?.name}</Text>
+            <Text style={styles.modalSub}>
+              {selectedMember ? getMemberDisplayName(selectedMember) : ''}
+            </Text>
 
             <View style={styles.roleChoicesRow}>
               {(['ADMIN', 'MEMBER', 'VIEWER'] as const).map((r) => (
@@ -523,6 +1017,7 @@ export default function GroupDetailsScreen() {
                   key={r}
                   style={styles.roleChoiceBtn}
                   onPress={() => handleUpdateRole(r)}
+                  disabled={submittingAction}
                 >
                   <Text style={styles.roleChoiceText}>{r}</Text>
                 </Pressable>
@@ -541,7 +1036,7 @@ export default function GroupDetailsScreen() {
         <View style={styles.modalOverlay}>
           <View style={[styles.modalCard, Shadows.lg]}>
             <Text style={styles.modalTitle}>{t.groupDetailsScreen.editBudgetBtn}</Text>
-            <Text style={styles.modalSub}>{currency.code} ({currency.symbol})</Text>
+            <Text style={styles.modalSub}>{groupCurrency}</Text>
 
             <TextInput
               style={styles.modalInput}
@@ -557,7 +1052,11 @@ export default function GroupDetailsScreen() {
               >
                 <Text style={styles.modalCancelText}>{t.contributionsScreen.cancelBtn}</Text>
               </Pressable>
-              <Pressable style={styles.modalSaveBtn} onPress={handleSaveBudget}>
+              <Pressable
+                style={[styles.modalSaveBtn, submittingAction && { opacity: 0.65 }]}
+                onPress={handleSaveBudget}
+                disabled={submittingAction}
+              >
                 <Text style={styles.modalSaveText}>{t.personalWalletScreen.saveBtn}</Text>
               </Pressable>
             </View>
@@ -1091,6 +1590,92 @@ const styles = StyleSheet.create({
     ...Typography.labelSm,
     color: Colors.ON_PRIMARY,
     fontWeight: '700',
+  },
+  loadingBox: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  errorBanner: {
+    backgroundColor: '#FFEBEE',
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+    alignItems: 'center',
+  },
+  errorText: {
+    ...Typography.bodySm,
+    color: '#C62828',
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+  retryBtn: {
+    backgroundColor: Colors.PRIMARY,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: 8,
+    borderRadius: Radius.full,
+  },
+  retryBtnText: {
+    ...Typography.labelSm,
+    color: Colors.ON_PRIMARY,
+    fontWeight: '700',
+  },
+  emptyCard: {
+    backgroundColor: Colors.SURFACE_LOWEST,
+    borderRadius: Radius.xl,
+    padding: Spacing.xl,
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  emptyTitle: {
+    ...Typography.headlineSm,
+    fontWeight: '800',
+    color: Colors.ON_SURFACE,
+    textAlign: 'center',
+  },
+  emptySub: {
+    ...Typography.bodySm,
+    color: Colors.ON_SURFACE_VARIANT,
+    textAlign: 'center',
+  },
+  addEmailRow: {
+    flexDirection: 'row',
+    gap: Spacing.xs,
+    marginTop: Spacing.xs,
+  },
+  emailInput: {
+    flex: 1,
+    backgroundColor: Colors.SURFACE_LOW,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+    ...Typography.bodySm,
+    color: Colors.ON_SURFACE,
+    borderWidth: 1,
+    borderColor: Colors.SURFACE_HIGH,
+  },
+  addEmailBtn: {
+    backgroundColor: Colors.PRIMARY_CONTAINER,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  addEmailBtnText: {
+    ...Typography.labelSm,
+    color: Colors.PRIMARY,
+    fontWeight: '700',
+  },
+  inviteShareChip: {
+    backgroundColor: Colors.PRIMARY_CONTAINER,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.full,
+  },
+  inviteShareChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.PRIMARY,
   },
   toast: {
     position: 'absolute',

@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,25 +11,45 @@ import {
   Image,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useUser } from '@clerk/expo';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { ApiError } from '@/services/api';
+import {
+  ExpenseRecord,
+  GroupDetailsResponse,
+  approvalsApi,
+  dashboardApi,
+  expensesApi,
+  groupsApi,
+  usersApi,
+} from '@/services/backend';
+import { getCategoryImage, getGroupImage, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
 
 export default function ExpenseDetailsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ expenseId?: string | string[] }>();
+  const paramExpenseId = Array.isArray(params.expenseId) ? params.expenseId[0] : params.expenseId;
+
   const { lang, setLang, t } = useLanguage();
   const { user } = useUser();
-  const { currency, formatAmount } = useCurrency();
+  const { formatMinorUnits } = useCurrency();
+
+  const [expense, setExpense] = useState<ExpenseRecord | null>(null);
+  const [groupDetails, setGroupDetails] = useState<GroupDetailsResponse | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const [receiptModalVisible, setReceiptModalVisible] = useState(false);
-  const [isApproved, setIsApproved] = useState(false);
-  const [isRejected, setIsRejected] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
 
@@ -37,29 +59,154 @@ export default function ExpenseDetailsScreen() {
     setTimeout(() => setToastVisible(false), 3500);
   };
 
-  const handleApprove = () => {
-    const rateCheck = RateLimiter.check('approve_expense_share');
+  const loadExpenseDetails = useCallback(async () => {
+    try {
+      setErrorMsg(null);
+      let targetId = paramExpenseId || null;
+
+      if (!targetId) {
+        const feed = await dashboardApi.getActivity({ type: 'expense', limit: 1 }).catch(() => null);
+        targetId = feed?.data?.[0]?.referenceId || null;
+      }
+
+      if (!targetId) {
+        const personal = await expensesApi.listPersonal().catch(() => [] as ExpenseRecord[]);
+        targetId = personal[0]?.id || null;
+      }
+
+      if (!targetId) {
+        setExpense(null);
+        setGroupDetails(null);
+        return;
+      }
+
+      const [details, me] = await Promise.all([
+        expensesApi.getDetails(targetId),
+        usersApi.getMe().catch(() => null),
+      ]);
+
+      setExpense(details);
+      if (me?.id) {
+        setCurrentUserId(me.id);
+      }
+
+      if (details.groupId) {
+        const grp = await groupsApi.getDetails(details.groupId).catch(() => null);
+        setGroupDetails(grp);
+      } else {
+        setGroupDetails(null);
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de charger les détails de la dépense.'
+            : 'Unable to load expense details.'
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [lang, paramExpenseId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadExpenseDetails();
+    }, [loadExpenseDetails])
+  );
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadExpenseDetails();
+  }, [loadExpenseDetails]);
+
+  const canDecide = Boolean(
+    expense?.groupId &&
+      expense?.status === 'PENDING_APPROVAL' &&
+      (groupDetails?.userRole === 'OWNER' || groupDetails?.userRole === 'ADMIN')
+  );
+
+  const handleDecision = async (decision: 'APPROVED' | 'REJECTED') => {
+    if (!expense || submitting || !canDecide) return;
+    const bucket = decision === 'APPROVED' ? 'approve_expense_share' : 'reject_expense_share';
+    const rateCheck = RateLimiter.check(bucket);
     if (!rateCheck.allowed) {
       showToast(t.signIn.rateLimitWarning);
       return;
     }
-    RateLimiter.record('approve_expense_share', true);
-    setIsApproved(true);
-    setIsRejected(false);
-    showToast(t.expenseDetails.toastApproved);
+    RateLimiter.record(bucket, true);
+    setSubmitting(true);
+
+    try {
+      await approvalsApi.decide(expense.id, { decision });
+      await loadExpenseDetails();
+      showToast(
+        decision === 'APPROVED'
+          ? t.expenseDetails.toastApproved
+          : t.expenseDetails.toastRejected
+      );
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de traiter la décision.'
+            : 'Unable to record approval decision.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleReject = () => {
-    const rateCheck = RateLimiter.check('reject_expense_share');
-    if (!rateCheck.allowed) {
-      showToast(t.signIn.rateLimitWarning);
-      return;
-    }
-    RateLimiter.record('reject_expense_share', true);
-    setIsRejected(true);
-    setIsApproved(false);
-    showToast(t.expenseDetails.toastRejected);
-  };
+  const beneficiaries = expense?.beneficiaries || [];
+  const payerName =
+    [expense?.paidBy?.firstName, expense?.paidBy?.lastName].filter(Boolean).join(' ').trim() ||
+    expense?.paidBy?.email ||
+    'Member';
+  const payerInitials = getInitials(
+    expense?.paidBy?.firstName,
+    expense?.paidBy?.lastName,
+    payerName.slice(0, 2).toUpperCase() || 'SW'
+  );
+  const payerMemberRole =
+    groupDetails?.members.find((m) => m.userId === expense?.paidById)?.role || null;
+
+  const myShare = beneficiaries.find((b) => b.userId === currentUserId);
+  const isApproved = expense?.status === 'APPROVED' || expense?.status === 'SETTLED';
+  const isRejected = expense?.status === 'REJECTED';
+  const latestApproval = expense?.approvals?.[expense.approvals.length - 1] || null;
+  const latestApproverName = latestApproval?.approver
+    ? [latestApproval.approver.firstName, latestApproval.approver.lastName]
+        .filter(Boolean)
+        .join(' ')
+        .trim()
+    : '';
+
+  const categoryTitle = expense?.category
+    ? lang === 'fr'
+      ? expense.category.nameFr || expense.category.name
+      : expense.category.nameEn || expense.category.name
+    : t.addExpense.other;
+
+  const formattedExpenseDate = expense?.expenseDate
+    ? new Date(expense.expenseDate).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US', {
+        weekday: 'short',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '—';
+
+  const formattedCreatedAt = expense?.createdAt
+    ? new Date(expense.createdAt).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')
+    : '—';
+
+  const receiptNameFromUrl = expense?.receiptUrl
+    ? expense.receiptUrl.split('/').pop() || 'Receipt'
+    : '';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -121,292 +268,455 @@ export default function ExpenseDetailsScreen() {
       {/* ── Main Scroll ── */}
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: canDecide ? insets.bottom + 150 : insets.bottom + 100 },
+        ]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.PRIMARY]} />
+        }
       >
-        {/* ── Action Required Status Banner ── */}
-        <View style={[styles.statusBanner, Shadows.sm]}>
-          <View style={styles.statusBannerHeader}>
-            <View style={styles.statusIconWrap}>
-              <Image
-                source={require('@/assets/images/notification.jpg')}
-                style={{ width: 18, height: 18, borderRadius: Radius.full }}
-                resizeMode="cover"
-              />
-            </View>
-            <Text style={styles.statusBannerTitle}>{t.expenseDetails.actionRequired}</Text>
-            <View style={styles.pendingBadge}>
-              <Text style={styles.pendingBadgeText}>
-                {isApproved ? t.expenseDetails.approved : isRejected ? 'Rejected' : t.expenseDetails.pendingReview}
-              </Text>
-            </View>
+        {loading && !expense ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.PRIMARY} />
           </View>
-          <Text style={styles.statusBannerDesc}>{t.expenseDetails.actionDesc}</Text>
-        </View>
-
-        {/* ── Expense Hero Card ── */}
-        <View style={[styles.expenseHeroCard, Shadows.sm]}>
-          <View style={styles.groupPill}>
-            <Image
-              source={require('@/assets/images/group.jpeg')}
-              style={{ width: 14, height: 14, borderRadius: Radius.xs, marginRight: 4 }}
-              resizeMode="contain"
-            />
-            <Text style={styles.groupPillText}>Family • Famille</Text>
-          </View>
-
-          <Text style={styles.totalPaidLabel}>{t.expenseDetails.totalPaid}</Text>
-          <Text style={styles.totalPaidAmount}>{formatAmount(80000)}</Text>
-
-          {/* Payer Row */}
-          <View style={styles.payerRow}>
-            <View style={styles.payerAvatar}>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: Colors.PRIMARY_DARK }}>JD</Text>
-            </View>
-            <Text style={styles.payerName}>Jane Doe</Text>
-            <Text style={styles.dotSeparator}>•</Text>
-            <Text style={styles.payerRole}>{t.expenseDetails.member}</Text>
-          </View>
-
-          <View style={styles.dateRow}>
-            <Image
-              source={require('@/assets/images/depense.png')}
-              style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
-              resizeMode="cover"
-            />
-            <Text style={styles.dateText}>Wednesday, May 20, 2025 • 11:30 AM (UTC+3)</Text>
-          </View>
-        </View>
-
-        {/* ── Category Card ── */}
-        <View style={[styles.categoryCard, Shadows.sm]}>
-          <View style={styles.categoryLeft}>
-            <View style={styles.categoryIconCircle}>
-              <Image
-                source={require('@/assets/images/cart.jpeg')}
-                style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                resizeMode="contain"
-              />
-            </View>
-            <View>
-              <Text style={styles.cardSectionLabel}>CATEGORY / CATÉGORIE</Text>
-              <Text style={styles.categoryTitle}>{t.addExpense.foodGroc}</Text>
-            </View>
-          </View>
-          <View style={styles.essentialPill}>
-            <Text style={styles.essentialPillText}>{t.expenseDetails.essential}</Text>
-          </View>
-        </View>
-
-        {/* ── Merchant & Notes Card ── */}
-        <View style={[styles.notesCard, Shadows.sm]}>
-          <View style={styles.notesHeader}>
-            <Image
-              source={require('@/assets/images/depense.png')}
-              style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
-              resizeMode="cover"
-            />
-            <Text style={styles.cardSectionLabel}>{t.expenseDetails.merchantNote}</Text>
-          </View>
-          <Text style={styles.notesText}>
-            Weekly supermarket shopping at Carrefour Metro — includes fresh produce, dairy, pantry staples, and cleaning essentials for the household.
-          </Text>
-        </View>
-
-        {/* ── Split Breakdown Card ── */}
-        <View style={[styles.splitCard, Shadows.sm]}>
-          <View style={styles.splitHeader}>
-            <View>
-              <Text style={styles.splitTitle}>{t.expenseDetails.splitBreakdown}</Text>
-              <Text style={styles.splitSub}>
-                {t.expenseDetails.splitSub} / {formatAmount(20000)}
-              </Text>
-            </View>
-            <Image
-              source={require('@/assets/images/Reglement.jpeg')}
-              style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-              resizeMode="contain"
-            />
-          </View>
-
-          {/* Member 1: Jane Doe (Payer) */}
-          <View style={styles.splitMemberItem}>
-            <View style={styles.splitMemberLeft}>
-              <View style={[styles.memberInitialsCircle, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                <Text style={styles.memberInitials}>JD</Text>
-              </View>
-              <View>
-                <View style={styles.nameBadgeRow}>
-                  <Text style={styles.memberName}>Jane Doe</Text>
-                  <View style={styles.payerBadge}>
-                    <Text style={styles.payerBadgeText}>{t.expenseDetails.payer}</Text>
-                  </View>
-                </View>
-                <Text style={styles.memberSubGreen}>{t.expenseDetails.toReceive} +{formatAmount(60000)}</Text>
-              </View>
-            </View>
-            <View style={styles.splitMemberRight}>
-              <Text style={styles.memberAmount}>{formatAmount(80000)}</Text>
-              <Text style={styles.paidCheckText}>{t.expenseDetails.paid}</Text>
-            </View>
-          </View>
-
-          <View style={styles.divider} />
-
-          {/* Member 2: John (You) */}
-          <View style={[styles.splitMemberItem, styles.splitMemberActive]}>
-            <View style={styles.splitMemberLeft}>
-              <View style={[styles.memberInitialsCircle, { backgroundColor: '#FFDDB8' }]}>
-                <Text style={styles.memberInitials}>ME</Text>
-              </View>
-              <View>
-                <View style={styles.nameBadgeRow}>
-                  <Text style={styles.memberName}>John (You)</Text>
-                  <View style={styles.yourShareBadge}>
-                    <Text style={styles.yourShareBadgeText}>{t.expenseDetails.yourShare}</Text>
-                  </View>
-                </View>
-                <Text style={styles.memberSubAwaiting}>{t.expenseDetails.awaiting}</Text>
-              </View>
-            </View>
-            <View style={styles.splitMemberRight}>
-              <Text style={[styles.memberAmount, { color: Colors.PRIMARY }]}>{formatAmount(20000)}</Text>
-              <Text style={styles.needsReviewText}>
-                {isApproved ? 'Approved' : isRejected ? 'Rejected' : t.expenseDetails.needsReview}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.divider} />
-
-          {/* Member 3: Mike Doe */}
-          <View style={styles.splitMemberItem}>
-            <View style={styles.splitMemberLeft}>
-              <View style={[styles.memberInitialsCircle, { backgroundColor: Colors.SURFACE_CONTAINER_HIGH }]}>
-                <Text style={styles.memberInitials}>MD</Text>
-              </View>
-              <View>
-                <Text style={styles.memberName}>Mike Doe</Text>
-                <Text style={styles.memberSub}>{t.expenseDetails.owes} {formatAmount(20000)}</Text>
-              </View>
-            </View>
-            <View style={styles.splitMemberRight}>
-              <Text style={styles.memberAmount}>{formatAmount(20000)}</Text>
-              <Text style={styles.approvedCheckText}>{t.expenseDetails.approved}</Text>
-            </View>
-          </View>
-
-          <View style={styles.divider} />
-
-          {/* Member 4: Sara Doe */}
-          <View style={styles.splitMemberItem}>
-            <View style={styles.splitMemberLeft}>
-              <View style={[styles.memberInitialsCircle, { backgroundColor: Colors.SURFACE_CONTAINER_HIGH }]}>
-                <Text style={styles.memberInitials}>SD</Text>
-              </View>
-              <View>
-                <Text style={styles.memberName}>Sara Doe</Text>
-                <Text style={styles.memberSub}>{t.expenseDetails.owes} {formatAmount(20000)}</Text>
-              </View>
-            </View>
-            <View style={styles.splitMemberRight}>
-              <Text style={styles.memberAmount}>{formatAmount(20000)}</Text>
-              <Text style={styles.pendingText}>{t.expenseDetails.pending}</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* ── Receipt & Proof ── */}
-        <View style={[styles.receiptProofCard, Shadows.sm]}>
-          <View style={styles.receiptProofHeader}>
-            <View>
-              <Text style={styles.splitTitle}>{t.expenseDetails.receiptProof}</Text>
-              <Text style={styles.splitSub}>Justificatif de dépense</Text>
-            </View>
-            <View style={styles.verifiedPhotoPill}>
-              <Text style={styles.verifiedPhotoText}>{t.expenseDetails.verifiedPhoto}</Text>
-            </View>
-          </View>
-
-          <View style={styles.receiptProofBody}>
-            <View style={styles.receiptThumbSmall}>
-              <Image
-                source={require('@/assets/images/depense.png')}
-                style={{ width: 24, height: 24 }}
-                resizeMode="contain"
-              />
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={styles.receiptFileName}>Receipt_0520.jpg</Text>
-              <Text style={styles.receiptMeta}>150 KB • 1200×1600px • JPG</Text>
-              <Text style={styles.uploadSource}>Uploaded via Mobile Cam</Text>
-            </View>
-
-            <Pressable
-              style={styles.viewProofBtn}
-              onPress={() => setReceiptModalVisible(true)}
-              accessibilityLabel={t.expenseDetails.viewBtn}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Image
-                  source={require('@/assets/images/OpenEye.png')}
-                  style={{ width: 14, height: 14, marginRight: 4 }}
-                  resizeMode="contain"
-                />
-                <Text style={styles.viewProofBtnText}>{t.expenseDetails.viewBtn}</Text>
-              </View>
+        ) : errorMsg ? (
+          <View style={[styles.errorBanner, Shadows.sm]}>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+            <Pressable style={styles.retryBtn} onPress={loadExpenseDetails}>
+              <Text style={styles.retryBtnText}>{lang === 'fr' ? 'Réessayer' : 'Retry'}</Text>
             </Pressable>
           </View>
-        </View>
-
-        {/* ── Audit Trail & Idempotency ── */}
-        <View style={styles.auditCard}>
-          <View style={styles.auditHeader}>
+        ) : !expense ? (
+          <View style={[styles.emptyCard, Shadows.sm]}>
             <Image
-              source={require('@/assets/images/cloud.jpeg')}
-              style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 6 }}
+              source={require('@/assets/images/depense.png')}
+              style={{ width: 48, height: 48 }}
               resizeMode="contain"
             />
-            <Text style={styles.auditTitle}>{t.expenseDetails.auditTrail}</Text>
+            <Text style={styles.emptyTitle}>
+              {lang === 'fr' ? 'Aucune dépense trouvée' : 'No Expense Found'}
+            </Text>
+            <Text style={styles.emptySub}>
+              {lang === 'fr'
+                ? 'Enregistrez votre première dépense pour consulter sa répartition et son suivi.'
+                : 'Record your first expense to inspect its split breakdown and audit trail.'}
+            </Text>
+            <Pressable
+              style={styles.retryBtn}
+              onPress={() => router.push('/(main)/add-expense' as any)}
+            >
+              <Text style={styles.retryBtnText}>{t.addExpense.title}</Text>
+            </Pressable>
           </View>
-
-          <View style={styles.auditRow}>
-            <Text style={styles.auditKey}>{t.expenseDetails.loggedOffline}</Text>
-            <Text style={styles.auditVal}>May 20, 2025 at 11:30:14 UTC+3</Text>
-          </View>
-          <View style={styles.auditRow}>
-            <Text style={styles.auditKey}>{t.expenseDetails.syncedCloud}</Text>
-            <Text style={styles.auditVal}>May 20, 2025 at 11:32:02 UTC+3</Text>
-          </View>
-          <View style={styles.auditRow}>
-            <Text style={styles.auditKey}>{t.expenseDetails.idempotencyHash}</Text>
-            <View style={styles.hashPill}>
-              <Text style={styles.hashText}>TX-94821-{currency.code}</Text>
+        ) : (
+          <>
+            {/* ── Status Banner ── */}
+            <View
+              style={[
+                styles.statusBanner,
+                Shadows.sm,
+                isApproved && { backgroundColor: '#E8F5E9' },
+              ]}
+            >
+              <View style={styles.statusBannerHeader}>
+                <View
+                  style={[
+                    styles.statusIconWrap,
+                    isApproved && { backgroundColor: 'rgba(46, 125, 50, 0.15)' },
+                  ]}
+                >
+                  <Image
+                    source={require('@/assets/images/notification.jpg')}
+                    style={{ width: 18, height: 18, borderRadius: Radius.full }}
+                    resizeMode="cover"
+                  />
+                </View>
+                <Text
+                  style={[
+                    styles.statusBannerTitle,
+                    isApproved && { color: '#1B5E20' },
+                  ]}
+                >
+                  {isApproved
+                    ? t.expenseDetails.approved
+                    : isRejected
+                      ? lang === 'fr'
+                        ? 'Dépense Rejetée'
+                        : 'Expense Rejected'
+                      : t.expenseDetails.actionRequired}
+                </Text>
+                <View
+                  style={[
+                    styles.pendingBadge,
+                    isApproved && { backgroundColor: '#2E7D32' },
+                    isRejected && { backgroundColor: '#C62828' },
+                  ]}
+                >
+                  <Text style={styles.pendingBadgeText}>
+                    {isApproved
+                      ? t.expenseDetails.approved
+                      : isRejected
+                        ? lang === 'fr'
+                          ? 'Rejetée'
+                          : 'Rejected'
+                        : t.expenseDetails.pendingReview}
+                  </Text>
+                </View>
+              </View>
+              <Text
+                style={[
+                  styles.statusBannerDesc,
+                  isApproved && { color: '#2E7D32' },
+                ]}
+              >
+                {isApproved
+                  ? latestApproverName
+                    ? lang === 'fr'
+                      ? `Validée par ${latestApproverName}.`
+                      : `Approved by ${latestApproverName}.`
+                    : lang === 'fr'
+                      ? 'Cette dépense est validée et incluse dans les soldes.'
+                      : 'This expense is approved and included in group balances.'
+                  : isRejected
+                    ? latestApproval?.reason ||
+                      (lang === 'fr'
+                        ? 'Cette dépense a été rejetée.'
+                        : 'This expense was rejected.')
+                    : t.expenseDetails.actionDesc}
+              </Text>
             </View>
-          </View>
-        </View>
+
+            {/* ── Expense Hero Card ── */}
+            <View style={[styles.expenseHeroCard, Shadows.sm]}>
+              <View style={styles.groupPill}>
+                <Image
+                  source={
+                    expense.groupId
+                      ? getGroupImage(groupDetails?.type)
+                      : require('@/assets/images/salaire.jpeg')
+                  }
+                  style={{ width: 14, height: 14, borderRadius: Radius.xs, marginRight: 4 }}
+                  resizeMode="contain"
+                />
+                <Text style={styles.groupPillText}>
+                  {expense.groupId
+                    ? groupDetails?.name || t.groups.tabMyGroups
+                    : lang === 'fr'
+                      ? 'Dépense personnelle'
+                      : 'Personal Expense'}
+                </Text>
+              </View>
+
+              <Text style={styles.totalPaidLabel}>{t.expenseDetails.totalPaid}</Text>
+              <Text style={styles.totalPaidAmount}>
+                {formatMinorUnits(expense.amount, expense.currency)}
+              </Text>
+
+              {/* Payer Row */}
+              <View style={styles.payerRow}>
+                <View style={styles.payerAvatar}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: Colors.PRIMARY_DARK }}>
+                    {payerInitials}
+                  </Text>
+                </View>
+                <Text style={styles.payerName}>{payerName}</Text>
+                <Text style={styles.dotSeparator}>•</Text>
+                <Text style={styles.payerRole}>
+                  {payerMemberRole || t.expenseDetails.member}
+                </Text>
+              </View>
+
+              <View style={styles.dateRow}>
+                <Image
+                  source={require('@/assets/images/depense.png')}
+                  style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
+                  resizeMode="cover"
+                />
+                <Text style={styles.dateText}>{formattedExpenseDate}</Text>
+              </View>
+            </View>
+
+            {/* ── Category Card ── */}
+            <View style={[styles.categoryCard, Shadows.sm]}>
+              <View style={styles.categoryLeft}>
+                <View style={styles.categoryIconCircle}>
+                  <Image
+                    source={getCategoryImage(expense.category?.icon || expense.category?.name)}
+                    style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                    resizeMode="contain"
+                  />
+                </View>
+                <View>
+                  <Text style={styles.cardSectionLabel}>
+                    {lang === 'fr' ? 'CATÉGORIE' : 'CATEGORY'}
+                  </Text>
+                  <Text style={styles.categoryTitle}>{categoryTitle}</Text>
+                </View>
+              </View>
+              <View style={styles.essentialPill}>
+                <Text style={styles.essentialPillText}>{expense.currency}</Text>
+              </View>
+            </View>
+
+            {/* ── Merchant & Notes Card ── */}
+            <View style={[styles.notesCard, Shadows.sm]}>
+              <View style={styles.notesHeader}>
+                <Image
+                  source={require('@/assets/images/depense.png')}
+                  style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
+                  resizeMode="cover"
+                />
+                <Text style={styles.cardSectionLabel}>{t.expenseDetails.merchantNote}</Text>
+              </View>
+              <Text style={styles.notesText}>
+                {expense.description || expense.notes || '—'}
+              </Text>
+              {expense.notes && expense.description && expense.notes !== expense.description && (
+                <Text style={[styles.notesText, { color: Colors.ON_SURFACE_VARIANT }]}>
+                  {expense.notes}
+                </Text>
+              )}
+            </View>
+
+            {/* ── Split Breakdown Card ── */}
+            <View style={[styles.splitCard, Shadows.sm]}>
+              <View style={styles.splitHeader}>
+                <View>
+                  <Text style={styles.splitTitle}>{t.expenseDetails.splitBreakdown}</Text>
+                  <Text style={styles.splitSub}>
+                    {beneficiaries.length}{' '}
+                    {lang === 'fr' ? 'participant(s)' : 'participant(s)'}
+                  </Text>
+                </View>
+                <Image
+                  source={require('@/assets/images/Reglement.jpeg')}
+                  style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                  resizeMode="contain"
+                />
+              </View>
+
+              {beneficiaries.map((b, idx) => {
+                const memberName =
+                  [b.user?.firstName, b.user?.lastName].filter(Boolean).join(' ').trim() ||
+                  'Member';
+                const initials = getInitials(
+                  b.user?.firstName,
+                  b.user?.lastName,
+                  memberName.slice(0, 2).toUpperCase() || 'SW'
+                );
+                const isPayer = b.userId === expense.paidById;
+                const isCurrentUser = Boolean(currentUserId && b.userId === currentUserId);
+                const netReceivable = Math.max(0, expense.amount - b.shareAmount);
+
+                return (
+                  <React.Fragment key={b.id}>
+                    {idx > 0 && <View style={styles.divider} />}
+                    <View
+                      style={[
+                        styles.splitMemberItem,
+                        isCurrentUser && styles.splitMemberActive,
+                      ]}
+                    >
+                      <View style={styles.splitMemberLeft}>
+                        <View
+                          style={[
+                            styles.memberInitialsCircle,
+                            {
+                              backgroundColor: isCurrentUser
+                                ? '#FFDDB8'
+                                : isPayer
+                                  ? Colors.PRIMARY_FIXED
+                                  : Colors.SURFACE_CONTAINER_HIGH,
+                            },
+                          ]}
+                        >
+                          <Text style={styles.memberInitials}>{initials}</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <View style={styles.nameBadgeRow}>
+                            <Text style={styles.memberName} numberOfLines={1}>
+                              {memberName}
+                            </Text>
+                            {isPayer && (
+                              <View style={styles.payerBadge}>
+                                <Text style={styles.payerBadgeText}>{t.expenseDetails.payer}</Text>
+                              </View>
+                            )}
+                            {isCurrentUser && (
+                              <View style={styles.yourShareBadge}>
+                                <Text style={styles.yourShareBadgeText}>
+                                  {t.expenseDetails.yourShare}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text
+                            style={
+                              isPayer
+                                ? styles.memberSubGreen
+                                : isCurrentUser
+                                  ? styles.memberSubAwaiting
+                                  : styles.memberSub
+                            }
+                          >
+                            {isPayer
+                              ? `${t.expenseDetails.toReceive} +${formatMinorUnits(netReceivable, expense.currency)}`
+                              : `${t.expenseDetails.owes} ${formatMinorUnits(b.shareAmount, expense.currency)}`}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={styles.splitMemberRight}>
+                        <Text
+                          style={[
+                            styles.memberAmount,
+                            isCurrentUser && { color: Colors.PRIMARY },
+                          ]}
+                        >
+                          {formatMinorUnits(b.shareAmount, expense.currency)}
+                        </Text>
+                        <Text
+                          style={
+                            isPayer
+                              ? styles.paidCheckText
+                              : isApproved
+                                ? styles.approvedCheckText
+                                : styles.pendingText
+                          }
+                        >
+                          {isPayer
+                            ? t.expenseDetails.paid
+                            : isApproved
+                              ? t.expenseDetails.approved
+                              : isRejected
+                                ? lang === 'fr'
+                                  ? 'Rejetée'
+                                  : 'Rejected'
+                                : t.expenseDetails.pending}
+                        </Text>
+                      </View>
+                    </View>
+                  </React.Fragment>
+                );
+              })}
+            </View>
+
+            {/* ── Receipt & Proof ── */}
+            <View style={[styles.receiptProofCard, Shadows.sm]}>
+              <View style={styles.receiptProofHeader}>
+                <View>
+                  <Text style={styles.splitTitle}>{t.expenseDetails.receiptProof}</Text>
+                  <Text style={styles.splitSub}>
+                    {lang === 'fr' ? 'Justificatif de dépense' : 'Expense proof'}
+                  </Text>
+                </View>
+                {expense.receiptUrl && (
+                  <View style={styles.verifiedPhotoPill}>
+                    <Text style={styles.verifiedPhotoText}>{t.expenseDetails.verifiedPhoto}</Text>
+                  </View>
+                )}
+              </View>
+
+              {expense.receiptUrl ? (
+                <View style={styles.receiptProofBody}>
+                  <View style={styles.receiptThumbSmall}>
+                    <Image
+                      source={{ uri: expense.receiptUrl }}
+                      style={{ width: 40, height: 40, borderRadius: Radius.sm }}
+                      resizeMode="cover"
+                    />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.receiptFileName} numberOfLines={1}>
+                      {receiptNameFromUrl}
+                    </Text>
+                    <Text style={styles.receiptMeta}>{expense.idempotencyKey}</Text>
+                  </View>
+
+                  <Pressable
+                    style={styles.viewProofBtn}
+                    onPress={() => setReceiptModalVisible(true)}
+                    accessibilityLabel={t.expenseDetails.viewBtn}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Image
+                        source={require('@/assets/images/OpenEye.png')}
+                        style={{ width: 14, height: 14, marginRight: 4 }}
+                        resizeMode="contain"
+                      />
+                      <Text style={styles.viewProofBtnText}>{t.expenseDetails.viewBtn}</Text>
+                    </View>
+                  </Pressable>
+                </View>
+              ) : (
+                <Text style={styles.notesText}>
+                  {lang === 'fr' ? 'Aucun justificatif joint' : 'No receipt attached'}
+                </Text>
+              )}
+            </View>
+
+            {/* ── Audit Trail & Idempotency ── */}
+            <View style={styles.auditCard}>
+              <View style={styles.auditHeader}>
+                <Image
+                  source={require('@/assets/images/cloud.jpeg')}
+                  style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 6 }}
+                  resizeMode="contain"
+                />
+                <Text style={styles.auditTitle}>{t.expenseDetails.auditTrail}</Text>
+              </View>
+
+              <View style={styles.auditRow}>
+                <Text style={styles.auditKey}>{t.expenseDetails.loggedOffline}</Text>
+                <Text style={styles.auditVal}>{formattedExpenseDate}</Text>
+              </View>
+              <View style={styles.auditRow}>
+                <Text style={styles.auditKey}>{t.expenseDetails.syncedCloud}</Text>
+                <Text style={styles.auditVal}>{formattedCreatedAt}</Text>
+              </View>
+              <View style={styles.auditRow}>
+                <Text style={styles.auditKey}>{t.expenseDetails.idempotencyHash}</Text>
+                <View style={styles.hashPill}>
+                  <Text style={styles.hashText}>{expense.idempotencyKey}</Text>
+                </View>
+              </View>
+            </View>
+          </>
+        )}
       </ScrollView>
 
-      {/* ── Fixed Bottom Actions ── */}
-      <View style={[styles.bottomActionBar, Shadows.lg, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-        <Pressable
-          style={[styles.rejectBtn, isRejected && styles.rejectBtnActive]}
-          onPress={handleReject}
-          accessibilityLabel={t.expenseDetails.rejectBtn}
+      {/* ── Fixed Bottom Actions (OWNER/ADMIN & PENDING_APPROVAL only) ── */}
+      {canDecide && expense && (
+        <View
+          style={[
+            styles.bottomActionBar,
+            Shadows.lg,
+            { paddingBottom: Math.max(insets.bottom, 16) },
+          ]}
         >
-          <Text style={styles.rejectBtnText}>{t.expenseDetails.rejectBtn}</Text>
-        </Pressable>
+          <Pressable
+            style={[styles.rejectBtn, isRejected && styles.rejectBtnActive]}
+            onPress={() => handleDecision('REJECTED')}
+            disabled={submitting}
+            accessibilityLabel={t.expenseDetails.rejectBtn}
+          >
+            <Text style={styles.rejectBtnText}>{t.expenseDetails.rejectBtn}</Text>
+          </Pressable>
 
-        <Pressable
-          style={[styles.approveBtn, isApproved && styles.approveBtnActive, Shadows.md]}
-          onPress={handleApprove}
-          accessibilityLabel={t.expenseDetails.approveBtn}
-        >
-          <Text style={styles.approveBtnText}>
-            {t.expenseDetails.approveBtn} {formatAmount(20000)}
-          </Text>
-        </Pressable>
-      </View>
+          <Pressable
+            style={[styles.approveBtn, isApproved && styles.approveBtnActive, Shadows.md]}
+            onPress={() => handleDecision('APPROVED')}
+            disabled={submitting}
+            accessibilityLabel={t.expenseDetails.approveBtn}
+          >
+            <Text style={styles.approveBtnText}>
+              {t.expenseDetails.approveBtn} (
+              {formatMinorUnits(myShare?.shareAmount ?? expense.amount, expense.currency)})
+            </Text>
+          </Pressable>
+        </View>
+      )}
 
       {/* ── Receipt View Modal ── */}
       <Modal
@@ -418,22 +728,32 @@ export default function ExpenseDetailsScreen() {
         <View style={styles.modalBackdrop}>
           <View style={[styles.receiptModalCard, Shadows.lg]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Receipt_0520.jpg</Text>
+              <Text style={styles.modalTitle} numberOfLines={1}>
+                {receiptNameFromUrl || t.expenseDetails.receiptProof}
+              </Text>
               <Pressable onPress={() => setReceiptModalVisible(false)}>
-                <Text style={{ fontSize: 13, color: Colors.PRIMARY, fontWeight: '700' }}>Close</Text>
+                <Text style={{ fontSize: 13, color: Colors.PRIMARY, fontWeight: '700' }}>
+                  {lang === 'fr' ? 'Fermer' : 'Close'}
+                </Text>
               </Pressable>
             </View>
 
             <View style={styles.receiptMockView}>
-              <Image
-                source={require('@/assets/images/depense.png')}
-                style={{ width: 48, height: 48, marginBottom: 8 }}
-                resizeMode="contain"
-              />
-              <Text style={styles.mockReceiptTitle}>CARREFOUR METRO</Text>
-              <Text style={styles.mockReceiptTotal}>TOTAL: {formatAmount(80000)}</Text>
-              <Text style={styles.mockReceiptDate}>20/05/2025 • 11:30</Text>
-              <Text style={styles.mockReceiptHash}>HASH: TX-94821-{currency.code}</Text>
+              {expense?.receiptUrl ? (
+                <Image
+                  source={{ uri: expense.receiptUrl }}
+                  style={styles.receiptFullImg}
+                  resizeMode="contain"
+                />
+              ) : null}
+              <Text style={styles.mockReceiptTitle}>
+                {expense?.description || categoryTitle}
+              </Text>
+              <Text style={styles.mockReceiptTotal}>
+                {expense ? formatMinorUnits(expense.amount, expense.currency) : ''}
+              </Text>
+              <Text style={styles.mockReceiptDate}>{formattedExpenseDate}</Text>
+              <Text style={styles.mockReceiptHash}>{expense?.idempotencyKey || ''}</Text>
             </View>
           </View>
         </View>
@@ -1076,6 +1396,59 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: Colors.OUTLINE,
     marginTop: Spacing.sm,
+  },
+  loadingBox: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorBanner: {
+    backgroundColor: '#FFEBEE',
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+    alignItems: 'center',
+  },
+  errorText: {
+    ...Typography.bodySm,
+    color: '#C62828',
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+  retryBtn: {
+    backgroundColor: Colors.PRIMARY,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: 8,
+    borderRadius: Radius.full,
+  },
+  retryBtnText: {
+    ...Typography.labelSm,
+    color: Colors.ON_PRIMARY,
+    fontWeight: '700',
+  },
+  emptyCard: {
+    backgroundColor: Colors.SURFACE_LOWEST,
+    borderRadius: Radius.xl,
+    padding: Spacing.xl,
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  emptyTitle: {
+    ...Typography.headlineSm,
+    fontWeight: '800',
+    color: Colors.ON_SURFACE,
+    textAlign: 'center',
+  },
+  emptySub: {
+    ...Typography.bodySm,
+    color: Colors.ON_SURFACE_VARIANT,
+    textAlign: 'center',
+  },
+  receiptFullImg: {
+    width: '100%',
+    height: 220,
+    borderRadius: Radius.md,
+    marginBottom: Spacing.sm,
   },
   // ── Toast ──
   toast: {

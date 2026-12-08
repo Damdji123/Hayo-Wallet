@@ -1,103 +1,78 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useUser } from '@clerk/expo';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { ApiError } from '@/services/api';
+import {
+  BalancesResponse,
+  GroupRecord,
+  groupsApi,
+  settlementsApi,
+  usersApi,
+} from '@/services/backend';
+import { getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
 
-interface MemberLedgerItem {
+interface LiveLedgerItem {
   id: string;
-  name: string;
-  handle: string;
-  initials: string;
+  groupId: string;
   groupName: string;
-  reason: string;
+  currency: string;
+  counterpartyId: string;
+  name: string;
+  initials: string;
   relation: 'you_owe' | 'owes_you' | 'settled';
-  amountUgx: number;
-  dateInfo: string;
-  avatarBg: string;
-  avatarColor: string;
+  amountMinor: number;
+  reason: string;
 }
 
-const MEMBERS_LEDGER: MemberLedgerItem[] = [
-  {
-    id: 'mem-1',
-    name: 'Mike Doe',
-    handle: '@mikedoe',
-    initials: 'MD',
-    groupName: 'Family',
-    reason: 'Groceries settlement',
-    relation: 'you_owe',
-    amountUgx: 50000,
-    dateInfo: 'Since May 20, 2025',
-    avatarBg: Colors.ERROR_CONTAINER,
-    avatarColor: Colors.ON_ERROR_CONTAINER,
-  },
-  {
-    id: 'mem-2',
-    name: 'Sara Doe',
-    handle: '@saradoe',
-    initials: 'SD',
-    groupName: 'Family',
-    reason: 'Utilities & Wifi',
-    relation: 'owes_you',
-    amountUgx: 70000,
-    dateInfo: 'Due May 24, 2025',
-    avatarBg: Colors.SECONDARY_CONTAINER,
-    avatarColor: Colors.ON_SECONDARY_CONTAINER,
-  },
-  {
-    id: 'mem-3',
-    name: 'Alex Kintu',
-    handle: '@akintu',
-    initials: 'AK',
-    groupName: 'Vacation Trip',
-    reason: 'Resort Airbnb booking',
-    relation: 'owes_you',
-    amountUgx: 100000,
-    dateInfo: 'Safari split',
-    avatarBg: Colors.TERTIARY_FIXED,
-    avatarColor: Colors.ON_TERTIARY_FIXED,
-  },
-  {
-    id: 'mem-4',
-    name: 'Jane Doe',
-    handle: '@janedoe',
-    initials: 'JD',
-    groupName: 'Family',
-    reason: 'All accounts clear',
-    relation: 'settled',
-    amountUgx: 0,
-    dateInfo: 'Last paid May 18 via MTN MoMo',
-    avatarBg: Colors.SURFACE_CONTAINER_HIGH,
-    avatarColor: Colors.ON_SURFACE_VARIANT,
-  },
+const DOT_COLORS = [
+  Colors.PRIMARY,
+  Colors.TERTIARY,
+  Colors.SECONDARY,
+  Colors.OUTLINE_VARIANT,
 ];
 
 export default function BalancesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ groupId?: string | string[] }>();
+  const paramGroupId = Array.isArray(params.groupId) ? params.groupId[0] : params.groupId;
+
   const { lang, setLang, t } = useLanguage();
   const { user } = useUser();
-  const { currency, formatAmount, openCurrencySelector } = useCurrency();
+  const { currency, formatMinorUnits, openCurrencySelector } = useCurrency();
 
   const [privacyHidden, setPrivacyHidden] = useState(false);
-  const [selectedGroup, setSelectedGroup] = useState<string>('all');
+  const [groups, setGroups] = useState<GroupRecord[]>([]);
+  const [selectedGroupId, setSelectedGroupId] = useState<string>(paramGroupId || 'all');
+  const [ledgerItems, setLedgerItems] = useState<LiveLedgerItem[]>([]);
   const [sortByDebt, setSortByDebt] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+
   const [toastMsg, setToastMsg] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
+
+  const lastParamGroupRef = useRef<string | undefined>(paramGroupId);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -105,17 +80,199 @@ export default function BalancesScreen() {
     setTimeout(() => setToastVisible(false), 3000);
   };
 
-  const handleRemind = (name: string) => {
+  const loadBalances = useCallback(async () => {
+    try {
+      setErrorMsg(null);
+      const [allGroups, me] = await Promise.all([
+        groupsApi.list(),
+        usersApi.getMe().catch(() => null),
+      ]);
+      setGroups(allGroups);
+
+      if (paramGroupId && lastParamGroupRef.current !== paramGroupId) {
+        lastParamGroupRef.current = paramGroupId;
+        if (allGroups.some((g) => g.id === paramGroupId)) {
+          setSelectedGroupId(paramGroupId);
+        }
+      } else {
+        setSelectedGroupId((prev) =>
+          prev !== 'all' && !allGroups.some((g) => g.id === prev) ? 'all' : prev
+        );
+      }
+
+      if (allGroups.length === 0) {
+        setLedgerItems([]);
+        setLastUpdatedAt(new Date());
+        return;
+      }
+
+      const myId = me?.id || null;
+      const results = await Promise.allSettled(
+        allGroups.map(async (g) => {
+          const data: BalancesResponse = await settlementsApi.getGroupBalances(g.id);
+          return { group: g, data };
+        })
+      );
+
+      const nextItems: LiveLedgerItem[] = [];
+
+      for (const res of results) {
+        if (res.status !== 'fulfilled') continue;
+        const { group, data } = res.value;
+        const bilateralCounterparties = new Set<string>();
+
+        for (const s of data.suggestedSettlements) {
+          if (myId && s.fromUser.id === myId) {
+            bilateralCounterparties.add(s.toUser.id);
+            const name =
+              [s.toUser.firstName, s.toUser.lastName].filter(Boolean).join(' ').trim() ||
+              s.toUser.email ||
+              'Member';
+            nextItems.push({
+              id: `${group.id}_owe_${s.toUser.id}`,
+              groupId: group.id,
+              groupName: group.name,
+              currency: group.baseCurrency,
+              counterpartyId: s.toUser.id,
+              name,
+              initials: getInitials(s.toUser.firstName, s.toUser.lastName, 'SW'),
+              relation: 'you_owe',
+              amountMinor: s.amount,
+              reason: lang === 'fr' ? 'Règlement simplifié' : 'Suggested settlement',
+            });
+          } else if (myId && s.toUser.id === myId) {
+            bilateralCounterparties.add(s.fromUser.id);
+            const name =
+              [s.fromUser.firstName, s.fromUser.lastName].filter(Boolean).join(' ').trim() ||
+              s.fromUser.email ||
+              'Member';
+            nextItems.push({
+              id: `${group.id}_recv_${s.fromUser.id}`,
+              groupId: group.id,
+              groupName: group.name,
+              currency: group.baseCurrency,
+              counterpartyId: s.fromUser.id,
+              name,
+              initials: getInitials(s.fromUser.firstName, s.fromUser.lastName, 'SW'),
+              relation: 'owes_you',
+              amountMinor: s.amount,
+              reason: lang === 'fr' ? 'Solde à recevoir' : 'Suggested receivable',
+            });
+          }
+        }
+
+        for (const mb of data.membersBalances) {
+          if (myId && mb.user.id === myId) continue;
+          if (bilateralCounterparties.has(mb.user.id)) continue;
+
+          const name =
+            [mb.user.firstName, mb.user.lastName].filter(Boolean).join(' ').trim() ||
+            mb.user.email ||
+            'Member';
+          nextItems.push({
+            id: `${group.id}_settled_${mb.user.id}`,
+            groupId: group.id,
+            groupName: group.name,
+            currency: group.baseCurrency,
+            counterpartyId: mb.user.id,
+            name,
+            initials: getInitials(mb.user.firstName, mb.user.lastName, 'SW'),
+            relation: 'settled',
+            amountMinor: 0,
+            reason:
+              lang === 'fr'
+                ? `${mb.role} • Comptes équilibrés`
+                : `${mb.role} • All accounts clear`,
+          });
+        }
+      }
+
+      setLedgerItems(nextItems);
+      setLastUpdatedAt(new Date());
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de charger les soldes.'
+            : 'Unable to load balances.'
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [lang, paramGroupId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadBalances();
+    }, [loadBalances])
+  );
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadBalances();
+  }, [loadBalances]);
+
+  // Filter & sort
+  let items = ledgerItems.filter((item) => {
+    if (selectedGroupId === 'all') return true;
+    return item.groupId === selectedGroupId;
+  });
+
+  if (sortByDebt) {
+    items = [...items].sort((a, b) => b.amountMinor - a.amountMinor);
+  }
+
+  const selectedGroupObj = groups.find((g) => g.id === selectedGroupId) || null;
+  const heroCurrency =
+    selectedGroupObj?.baseCurrency || groups[0]?.baseCurrency || currency.code;
+  const uniqueActiveCurrencies = Array.from(
+    new Set(items.filter((i) => i.amountMinor > 0).map((i) => i.currency))
+  );
+  const hasMixedCurrencies = uniqueActiveCurrencies.length > 1;
+
+  const totalToReceiveMinor = items
+    .filter((i) => i.relation === 'owes_you' && i.currency === heroCurrency)
+    .reduce((acc, i) => acc + i.amountMinor, 0);
+  const totalYouOweMinor = items
+    .filter((i) => i.relation === 'you_owe' && i.currency === heroCurrency)
+    .reduce((acc, i) => acc + i.amountMinor, 0);
+  const netBalanceMinor = totalToReceiveMinor - totalYouOweMinor;
+
+  const oweYouCount = items.filter((i) => i.relation === 'owes_you').length;
+  const youOweCount = items.filter((i) => i.relation === 'you_owe').length;
+  const activeBalancesCount = oweYouCount + youOweCount;
+
+  const displayMoney = (amtMinor: number, currCode: string, prefix: string = '') => {
+    if (privacyHidden) return '••••••••';
+    return `${prefix}${formatMinorUnits(amtMinor, currCode)}`;
+  };
+
+  const handleRemind = async (item: LiveLedgerItem) => {
     const rateCheck = RateLimiter.check('send_reminder');
     if (!rateCheck.allowed) {
       showToast(t.signIn.rateLimitWarning);
       return;
     }
     RateLimiter.record('send_reminder', true);
+
+    const formatted = formatMinorUnits(item.amountMinor, item.currency);
+    try {
+      await Share.share({
+        message:
+          lang === 'fr'
+            ? `Bonjour ${item.name}, rappel amical pour le solde de ${formatted} dans « ${item.groupName} » sur SharedWallet.`
+            : `Hi ${item.name}, friendly settlement reminder for ${formatted} in "${item.groupName}" on SharedWallet.`,
+        title: t.balances.title,
+      });
+    } catch {
+      // Share cancelled
+    }
     showToast(
       lang === 'fr'
-        ? `Rappel de règlement envoyé à ${name}.`
-        : `Payment reminder sent to ${name}.`
+        ? `Rappel de règlement prêt pour ${item.name}.`
+        : `Payment reminder sent to ${item.name}.`
     );
   };
 
@@ -126,46 +283,48 @@ export default function BalancesScreen() {
       return;
     }
     RateLimiter.record('export_balances', true);
-    showToast(
-      lang === 'fr'
-        ? 'Rapport de soldes exporté en PDF.'
-        : 'Balances summary exported to PDF.'
+    const navGroupId = selectedGroupId !== 'all' ? selectedGroupId : groups[0]?.id;
+    router.push(
+      (navGroupId ? `/(main)/reports?groupId=${navGroupId}` : '/(main)/reports') as any
     );
   };
 
-  const handleShareSummary = () => {
-    showToast(
+  const handleShareSummary = async () => {
+    const netFormatted = `${netBalanceMinor >= 0 ? '+' : '-'}${formatMinorUnits(
+      Math.abs(netBalanceMinor),
+      heroCurrency
+    )}`;
+    const scopeLabel = selectedGroupObj?.name || (lang === 'fr' ? 'Tous les groupes' : 'All Groups');
+    const summaryText =
       lang === 'fr'
-        ? 'Lien de partage du résumé copié !'
-        : 'Summary link copied to clipboard!'
-    );
+        ? `Résumé SharedWallet (${scopeLabel}) — Solde net : ${netFormatted} • À recevoir : ${formatMinorUnits(
+            totalToReceiveMinor,
+            heroCurrency
+          )} • Vous devez : ${formatMinorUnits(totalYouOweMinor, heroCurrency)}`
+        : `SharedWallet Summary (${scopeLabel}) — Net: ${netFormatted} • To receive: ${formatMinorUnits(
+            totalToReceiveMinor,
+            heroCurrency
+          )} • You owe: ${formatMinorUnits(totalYouOweMinor, heroCurrency)}`;
+
+    try {
+      await Share.share({ message: summaryText, title: t.balances.title });
+      showToast(
+        lang === 'fr' ? 'Résumé partagé avec succès !' : 'Balances summary shared!'
+      );
+    } catch {
+      showToast(
+        lang === 'fr' ? 'Résumé prêt au partage.' : 'Summary ready to share.'
+      );
+    }
   };
 
-  // Filter & sort
-  let items = MEMBERS_LEDGER.filter((item) => {
-    if (selectedGroup === 'all') return true;
-    return item.groupName.toLowerCase().includes(selectedGroup.toLowerCase());
-  });
-
-  if (sortByDebt) {
-    items = [...items].sort((a, b) => b.amountUgx - a.amountUgx);
-  }
-
-  // Aggregate metrics
-  const totalToReceive = MEMBERS_LEDGER.filter((i) => i.relation === 'owes_you').reduce(
-    (acc, i) => acc + i.amountUgx,
-    0
-  );
-  const totalYouOwe = MEMBERS_LEDGER.filter((i) => i.relation === 'you_owe').reduce(
-    (acc, i) => acc + i.amountUgx,
-    0
-  );
-  const netBalance = totalToReceive - totalYouOwe;
-
-  const displayMoney = (amt: number, prefix: string = '') => {
-    if (privacyHidden) return '••••••••';
-    return `${prefix}${formatAmount(amt)}`;
-  };
+  const navGroupId = selectedGroupId !== 'all' ? selectedGroupId : groups[0]?.id;
+  const lastUpdatedLabel = lastUpdatedAt
+    ? lastUpdatedAt.toLocaleTimeString(lang === 'fr' ? 'fr-FR' : 'en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '—';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -178,10 +337,10 @@ export default function BalancesScreen() {
             resizeMode="contain"
           />
           <View>
-            <Text style={styles.brandTitle}>Balances Overview</Text>
+            <Text style={styles.brandTitle}>{t.balances.title}</Text>
             <View style={styles.currencySubRow}>
               <View style={styles.activeDot} />
-              <Text style={styles.currencySubText}>{currency.code}</Text>
+              <Text style={styles.currencySubText}>{heroCurrency}</Text>
             </View>
           </View>
         </View>
@@ -244,6 +403,9 @@ export default function BalancesScreen() {
         style={styles.scrollView}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.PRIMARY]} />
+        }
       >
         {/* ── Section Title & Privacy Eye Toggle ── */}
         <View style={styles.sectionHeaderRow}>
@@ -267,314 +429,437 @@ export default function BalancesScreen() {
             accessibilityLabel="Toggle balance visibility"
           >
             <Image
-              source={privacyHidden ? require('@/assets/images/ClosedEye.png') : require('@/assets/images/OpenEye.png')}
+              source={
+                privacyHidden
+                  ? require('@/assets/images/ClosedEye.png')
+                  : require('@/assets/images/OpenEye.png')
+              }
               style={{ width: 20, height: 20 }}
               resizeMode="contain"
             />
           </Pressable>
         </View>
 
-        {/* ── Filter Pills Carousel ── */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterCarousel}
-        >
-          <Pressable
-            style={[styles.groupChip, selectedGroup === 'all' && styles.groupChipActive]}
-            onPress={() => setSelectedGroup('all')}
-          >
-            <Text style={[styles.groupChipText, selectedGroup === 'all' && styles.groupChipTextActive]}>
-              All Groups · Tous (3)
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={[styles.groupChip, selectedGroup === 'Family' && styles.groupChipActive]}
-            onPress={() => setSelectedGroup('Family')}
-          >
-            <View style={[styles.groupDot, { backgroundColor: Colors.PRIMARY }]} />
-            <Text style={[styles.groupChipText, selectedGroup === 'Family' && styles.groupChipTextActive]}>
-              Family (Famille)
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={[styles.groupChip, selectedGroup === 'Vacation' && styles.groupChipActive]}
-            onPress={() => setSelectedGroup('Vacation')}
-          >
-            <View style={[styles.groupDot, { backgroundColor: Colors.TERTIARY }]} />
-            <Text style={[styles.groupChipText, selectedGroup === 'Vacation' && styles.groupChipTextActive]}>
-              Vacation Trip
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={[styles.groupChip, selectedGroup === 'Friends' && styles.groupChipActive]}
-            onPress={() => setSelectedGroup('Friends')}
-          >
-            <View style={[styles.groupDot, { backgroundColor: Colors.OUTLINE_VARIANT }]} />
-            <Text style={[styles.groupChipText, selectedGroup === 'Friends' && styles.groupChipTextActive]}>
-              Friends Circle
-            </Text>
-          </Pressable>
-        </ScrollView>
-
-        {/* ── Main Hero Balance Card ── */}
-        <View style={[styles.heroCard, Shadows.sm]}>
-          <View style={styles.heroTopRow}>
-            <Text style={styles.heroTopLabel}>{t.balances.overallNet}</Text>
-            <View style={styles.activeBalancesBadge}>
-              <View style={styles.pulsingDot} />
-              <Text style={styles.activeBalancesText}>3 Active Balances</Text>
-            </View>
+        {loading && groups.length === 0 ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.PRIMARY} />
           </View>
-
-          <View style={styles.heroAmountWrap}>
-            <Text style={styles.heroAmountLabel}>{t.balances.youAreOwed}</Text>
-            <Text style={styles.heroMainAmount}>
-              {displayMoney(netBalance, netBalance >= 0 ? '+' : '')}
-            </Text>
-            <Text style={styles.heroSubNotice}>
-              Auto-calculated across 2 groups based on manual logs
-            </Text>
+        ) : errorMsg ? (
+          <View style={[styles.errorBanner, Shadows.sm]}>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+            <Pressable style={styles.retryBtn} onPress={loadBalances}>
+              <Text style={styles.retryBtnText}>{lang === 'fr' ? 'Réessayer' : 'Retry'}</Text>
+            </Pressable>
           </View>
+        ) : groups.length === 0 ? (
+          <View style={[styles.emptyCard, Shadows.sm]}>
+            <Image
+              source={require('@/assets/images/group.jpeg')}
+              style={{ width: 48, height: 48, borderRadius: Radius.lg }}
+              resizeMode="cover"
+            />
+            <Text style={styles.emptyTitle}>
+              {lang === 'fr' ? 'Aucun groupe actif' : 'No Active Groups'}
+            </Text>
+            <Text style={styles.emptySub}>
+              {lang === 'fr'
+                ? 'Créez ou rejoignez un portefeuille partagé pour suivre les dettes et règlements.'
+                : 'Create or join a shared wallet to view bilateral debts and settlements.'}
+            </Text>
+            <Pressable
+              style={styles.retryBtn}
+              onPress={() => router.push('/(main)/create-group' as any)}
+            >
+              <Text style={styles.retryBtnText}>{t.createGroupScreen.createBtn}</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            {/* ── Filter Pills Carousel ── */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterCarousel}
+            >
+              <Pressable
+                style={[styles.groupChip, selectedGroupId === 'all' && styles.groupChipActive]}
+                onPress={() => setSelectedGroupId('all')}
+              >
+                <Text
+                  style={[
+                    styles.groupChipText,
+                    selectedGroupId === 'all' && styles.groupChipTextActive,
+                  ]}
+                >
+                  {lang === 'fr' ? 'Tous' : 'All Groups'} ({groups.length})
+                </Text>
+              </Pressable>
 
-          {/* Breakdown Grid Tiles */}
-          <View style={styles.breakdownGrid}>
-            <View style={styles.breakdownTile}>
-              <View style={styles.breakdownTileHeader}>
-                <Image
-                  source={require('@/assets/images/add revenu.jpeg')}
-                  style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
-                  resizeMode="cover"
-                />
-                <Text style={styles.toReceiveLabel}>{t.balances.toReceive}</Text>
+              {groups.map((g, idx) => {
+                const isSelected = selectedGroupId === g.id;
+                return (
+                  <Pressable
+                    key={g.id}
+                    style={[styles.groupChip, isSelected && styles.groupChipActive]}
+                    onPress={() => setSelectedGroupId(g.id)}
+                  >
+                    <View
+                      style={[
+                        styles.groupDot,
+                        { backgroundColor: DOT_COLORS[idx % DOT_COLORS.length] },
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.groupChipText,
+                        isSelected && styles.groupChipTextActive,
+                      ]}
+                    >
+                      {g.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            {/* ── Main Hero Balance Card ── */}
+            <View style={[styles.heroCard, Shadows.sm]}>
+              <View style={styles.heroTopRow}>
+                <Text style={styles.heroTopLabel}>
+                  {t.balances.overallNet}
+                  {hasMixedCurrencies ? ` (${heroCurrency})` : ''}
+                </Text>
+                <View style={styles.activeBalancesBadge}>
+                  <View style={styles.pulsingDot} />
+                  <Text style={styles.activeBalancesText}>
+                    {activeBalancesCount}{' '}
+                    {lang === 'fr' ? 'Soldes Actifs' : 'Active Balances'}
+                  </Text>
+                </View>
               </View>
-              <Text style={styles.breakdownTileVal}>
-                {displayMoney(totalToReceive)}
-              </Text>
-              <Text style={styles.breakdownTileSub}>2 members owe you</Text>
-            </View>
 
-            <View style={[styles.breakdownTile, styles.oweTile]}>
-              <View style={styles.breakdownTileHeader}>
-                <Image
-                  source={require('@/assets/images/depense.png')}
-                  style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
-                  resizeMode="cover"
-                />
-                <Text style={styles.youOweLabel}>{t.balances.youOwe}</Text>
+              <View style={styles.heroAmountWrap}>
+                <Text style={styles.heroAmountLabel}>
+                  {netBalanceMinor >= 0 ? t.balances.youAreOwed : t.balances.youOwe}
+                </Text>
+                <Text
+                  style={[
+                    styles.heroMainAmount,
+                    netBalanceMinor < 0 && { color: Colors.ERROR },
+                  ]}
+                >
+                  {displayMoney(
+                    Math.abs(netBalanceMinor),
+                    heroCurrency,
+                    netBalanceMinor >= 0 ? '+' : '-'
+                  )}
+                </Text>
+                <Text style={styles.heroSubNotice}>
+                  {selectedGroupObj
+                    ? `${selectedGroupObj.name} • ${selectedGroupObj.baseCurrency}`
+                    : lang === 'fr'
+                      ? `Calculé sur ${groups.length} groupe(s)`
+                      : `Auto-calculated across ${groups.length} group(s)`}
+                </Text>
               </View>
-              <Text style={[styles.breakdownTileVal, { color: Colors.ERROR }]}>
-                {displayMoney(totalYouOwe)}
-              </Text>
-              <Text style={styles.breakdownTileSub}>1 member pending</Text>
-            </View>
-          </View>
 
-          <View style={styles.heroFooter}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              {/* Breakdown Grid Tiles */}
+              <View style={styles.breakdownGrid}>
+                <View style={styles.breakdownTile}>
+                  <View style={styles.breakdownTileHeader}>
+                    <Image
+                      source={require('@/assets/images/add revenu.jpeg')}
+                      style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
+                      resizeMode="cover"
+                    />
+                    <Text style={styles.toReceiveLabel}>{t.balances.toReceive}</Text>
+                  </View>
+                  <Text style={styles.breakdownTileVal}>
+                    {displayMoney(totalToReceiveMinor, heroCurrency)}
+                  </Text>
+                  <Text style={styles.breakdownTileSub}>
+                    {oweYouCount} {lang === 'fr' ? 'membre(s)' : 'member(s) owe you'}
+                  </Text>
+                </View>
+
+                <View style={[styles.breakdownTile, styles.oweTile]}>
+                  <View style={styles.breakdownTileHeader}>
+                    <Image
+                      source={require('@/assets/images/depense.png')}
+                      style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
+                      resizeMode="cover"
+                    />
+                    <Text style={styles.youOweLabel}>{t.balances.youOwe}</Text>
+                  </View>
+                  <Text style={[styles.breakdownTileVal, { color: Colors.ERROR }]}>
+                    {displayMoney(totalYouOweMinor, heroCurrency)}
+                  </Text>
+                  <Text style={styles.breakdownTileSub}>
+                    {youOweCount} {lang === 'fr' ? 'en attente' : 'member(s) pending'}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.heroFooter}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Image
+                    source={require('@/assets/images/padlock.jpeg')}
+                    style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
+                    resizeMode="cover"
+                  />
+                  <Text style={styles.reconcileText}>
+                    {lang === 'fr' ? 'Synchronisé avec le serveur' : 'Synced with ledger'}
+                  </Text>
+                </View>
+                <Text style={styles.updatedTimeText}>{lastUpdatedLabel}</Text>
+              </View>
+            </View>
+
+            {/* ── Offline Manual Settlement Notice Banner ── */}
+            <View style={styles.noticeBanner}>
               <Image
-                source={require('@/assets/images/padlock.jpeg')}
-                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
-                resizeMode="cover"
+                source={require('@/assets/images/cloud.jpeg')}
+                style={{ width: 22, height: 22, borderRadius: Radius.xs, marginRight: Spacing.sm }}
+                resizeMode="contain"
               />
-              <Text style={styles.reconcileText}>Reconciled offline in UTC</Text>
+              <View style={styles.noticeCol}>
+                <Text style={styles.noticeTitle}>{t.balances.offlineNoticeTitle}</Text>
+                <Text style={styles.noticeDesc}>{t.balances.offlineNoticeDesc}</Text>
+              </View>
             </View>
-            <Text style={styles.updatedTimeText}>Updated 5m ago</Text>
-          </View>
-        </View>
 
-        {/* ── Offline Manual Settlement Notice Banner ── */}
-        <View style={styles.noticeBanner}>
-          <Image
-            source={require('@/assets/images/cloud.jpeg')}
-            style={{ width: 22, height: 22, borderRadius: Radius.xs, marginRight: Spacing.sm }}
-            resizeMode="contain"
-          />
-          <View style={styles.noticeCol}>
-            <Text style={styles.noticeTitle}>{t.balances.offlineNoticeTitle}</Text>
-            <Text style={styles.noticeDesc}>{t.balances.offlineNoticeDesc}</Text>
-          </View>
-        </View>
+            {/* ── Member Ledger List ── */}
+            <View style={styles.ledgerHeaderRow}>
+              <View style={styles.ledgerHeaderTitleGroup}>
+                <Text style={styles.ledgerHeaderTitle}>{t.balances.memberLedger}</Text>
+                <View style={styles.peopleCountPill}>
+                  <Text style={styles.peopleCountText}>
+                    {items.length} {lang === 'fr' ? 'membres' : 'people'}
+                  </Text>
+                </View>
+              </View>
 
-        {/* ── Member Ledger List ── */}
-        <View style={styles.ledgerHeaderRow}>
-          <View style={styles.ledgerHeaderTitleGroup}>
-            <Text style={styles.ledgerHeaderTitle}>{t.balances.memberLedger}</Text>
-            <View style={styles.peopleCountPill}>
-              <Text style={styles.peopleCountText}>{items.length} people</Text>
+              <Pressable
+                style={styles.sortByDebtBtn}
+                onPress={() => setSortByDebt((v) => !v)}
+              >
+                <Text style={styles.sortByDebtText}>{t.balances.sortByDebt}</Text>
+                <Text style={styles.sortByDebtIcon}>⇅</Text>
+              </Pressable>
             </View>
-          </View>
 
-          <Pressable
-            style={styles.sortByDebtBtn}
-            onPress={() => setSortByDebt((v) => !v)}
-          >
-            <Text style={styles.sortByDebtText}>{t.balances.sortByDebt}</Text>
-            <Text style={styles.sortByDebtIcon}>⇅</Text>
-          </Pressable>
-        </View>
+            <View style={styles.memberList}>
+              {items.map((item) => {
+                const isOwed = item.relation === 'owes_you';
+                const isYouOwe = item.relation === 'you_owe';
+                const isSettled = item.relation === 'settled';
 
-        <View style={styles.memberList}>
-          {items.map((item) => {
-            const isOwed = item.relation === 'owes_you';
-            const isYouOwe = item.relation === 'you_owe';
-            const isSettled = item.relation === 'settled';
-
-            return (
-              <View key={item.id} style={[styles.memberCard, Shadows.sm]}>
-                <View style={styles.memberCardTop}>
-                  <View style={styles.memberInfoRow}>
-                    <View style={[styles.avatarCircle, { backgroundColor: item.avatarBg }]}>
-                      <Text style={[styles.avatarInitials, { color: item.avatarColor }]}>
-                        {item.initials}
-                      </Text>
-                    </View>
-                    <View style={styles.memberNamesCol}>
-                      <View style={styles.nameBadgeRow}>
-                        <Text style={styles.memberName}>{item.name}</Text>
-                        <View style={styles.groupPill}>
-                          <Text style={styles.groupPillText}>{item.groupName}</Text>
+                return (
+                  <View key={item.id} style={[styles.memberCard, Shadows.sm]}>
+                    <View style={styles.memberCardTop}>
+                      <View style={styles.memberInfoRow}>
+                        <View
+                          style={[
+                            styles.avatarCircle,
+                            {
+                              backgroundColor: isYouOwe
+                                ? Colors.ERROR_CONTAINER
+                                : isOwed
+                                  ? Colors.SECONDARY_CONTAINER
+                                  : Colors.SURFACE_CONTAINER_HIGH,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.avatarInitials,
+                              {
+                                color: isYouOwe
+                                  ? Colors.ON_ERROR_CONTAINER
+                                  : isOwed
+                                    ? Colors.ON_SECONDARY_CONTAINER
+                                    : Colors.ON_SURFACE_VARIANT,
+                              },
+                            ]}
+                          >
+                            {item.initials}
+                          </Text>
+                        </View>
+                        <View style={styles.memberNamesCol}>
+                          <View style={styles.nameBadgeRow}>
+                            <Text style={styles.memberName} numberOfLines={1}>
+                              {item.name}
+                            </Text>
+                            <View style={styles.groupPill}>
+                              <Text style={styles.groupPillText}>{item.groupName}</Text>
+                            </View>
+                          </View>
+                          <Text style={styles.memberReason} numberOfLines={1}>
+                            {item.reason}
+                          </Text>
                         </View>
                       </View>
-                      <Text style={styles.memberReason} numberOfLines={1}>
-                        {item.handle} • {item.reason}
-                      </Text>
+
+                      <View style={styles.amountStatusCol}>
+                        <Text
+                          style={[
+                            styles.relationLabel,
+                            isYouOwe && { color: Colors.ERROR },
+                            isOwed && { color: Colors.SECONDARY },
+                            isSettled && { color: Colors.ON_SURFACE_VARIANT },
+                          ]}
+                        >
+                          {isYouOwe
+                            ? t.balances.youOwe
+                            : isOwed
+                              ? t.balances.youAreOwed
+                              : t.balances.settledUp}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.memberAmountVal,
+                            isYouOwe && { color: Colors.ERROR },
+                            isOwed && { color: Colors.SECONDARY },
+                            isSettled && { color: Colors.ON_SURFACE_VARIANT },
+                          ]}
+                        >
+                          {displayMoney(
+                            item.amountMinor,
+                            item.currency,
+                            isOwed ? '+' : ''
+                          )}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Card Action Row */}
+                    <View style={styles.memberActionRow}>
+                      <Text style={styles.dateInfoText}>{item.currency}</Text>
+
+                      <View style={styles.actionBtnsGroup}>
+                        {isYouOwe && (
+                          <Pressable
+                            style={[styles.settleBtn, Shadows.sm]}
+                            onPress={() =>
+                              router.push(
+                                `/(main)/settle-up?groupId=${item.groupId}&toUserId=${item.counterpartyId}&amount=${item.amountMinor}&currency=${item.currency}&recipientName=${encodeURIComponent(item.name)}&groupName=${encodeURIComponent(item.groupName)}` as any
+                              )
+                            }
+                          >
+                            <Text style={styles.settleBtnText}>{t.balances.settleUpBtn}</Text>
+                          </Pressable>
+                        )}
+
+                        {isOwed && (
+                          <>
+                            <Pressable
+                              style={styles.remindBtn}
+                              onPress={() => handleRemind(item)}
+                            >
+                              <Text style={styles.remindBtnText}>{t.balances.remindBtn}</Text>
+                            </Pressable>
+                            <Pressable
+                              style={styles.recordBtn}
+                              onPress={() =>
+                                router.push(`/(main)/activity?groupId=${item.groupId}` as any)
+                              }
+                            >
+                              <Text style={styles.recordBtnText}>{t.balances.viewHistory}</Text>
+                            </Pressable>
+                          </>
+                        )}
+
+                        {isSettled && (
+                          <Pressable
+                            style={styles.historyBtn}
+                            onPress={() =>
+                              router.push(`/(main)/activity?groupId=${item.groupId}` as any)
+                            }
+                          >
+                            <Text style={styles.historyBtnText}>{t.balances.viewHistory}</Text>
+                          </Pressable>
+                        )}
+                      </View>
                     </View>
                   </View>
+                );
+              })}
+            </View>
 
-                  <View style={styles.amountStatusCol}>
-                    <Text
-                      style={[
-                        styles.relationLabel,
-                        isYouOwe && { color: Colors.ERROR },
-                        isOwed && { color: Colors.SECONDARY },
-                        isSettled && { color: Colors.ON_SURFACE_VARIANT },
-                      ]}
-                    >
-                      {isYouOwe
-                        ? t.balances.youOwe
-                        : isOwed
-                        ? t.balances.youAreOwed
-                        : t.balances.settledUp}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.memberAmountVal,
-                        isYouOwe && { color: Colors.ERROR },
-                        isOwed && { color: Colors.SECONDARY },
-                        isSettled && { color: Colors.ON_SURFACE_VARIANT },
-                      ]}
-                    >
-                      {displayMoney(item.amountUgx, isOwed ? '+' : '')}
-                    </Text>
-                  </View>
-                </View>
+            {/* ── Primary Floating Action & Export Controls ── */}
+            <View style={styles.bottomActionsWrap}>
+              <Pressable
+                style={[styles.recordSettlementBigBtn, Shadows.md]}
+                onPress={() =>
+                  router.push(
+                    (navGroupId
+                      ? `/(main)/settle-up?groupId=${navGroupId}`
+                      : '/(main)/settle-up') as any
+                  )
+                }
+              >
+                <Image
+                  source={require('@/assets/images/Reglement.jpeg')}
+                  style={{ width: 20, height: 20, borderRadius: Radius.xs, marginRight: 8 }}
+                  resizeMode="contain"
+                />
+                <Text style={styles.recordSettlementBigBtnText}>
+                  {t.balances.recordSettlementAction}
+                </Text>
+              </Pressable>
 
-                {/* Card Action Row */}
-                <View style={styles.memberActionRow}>
-                  <Text style={styles.dateInfoText}>{item.dateInfo}</Text>
+              <View style={styles.exportGridRow}>
+                <Pressable
+                  style={[styles.exportToolBtn, Shadows.sm]}
+                  onPress={handleExportPdf}
+                >
+                  <Image
+                    source={require('@/assets/images/salaire.jpeg')}
+                    style={{ width: 16, height: 16, borderRadius: 8, marginRight: 4 }}
+                    resizeMode="cover"
+                  />
+                  <Text style={styles.exportToolBtnText}>{t.balances.exportPdf}</Text>
+                </Pressable>
 
-                  <View style={styles.actionBtnsGroup}>
-                    {isYouOwe && (
-                      <Pressable
-                        style={[styles.settleBtn, Shadows.sm]}
-                        onPress={() => router.push('/(main)/settle-up' as any)}
-                      >
-                        <Text style={styles.settleBtnText}>{t.balances.settleUpBtn}</Text>
-                      </Pressable>
-                    )}
+                <Pressable
+                  style={[
+                    styles.exportToolBtn,
+                    Shadows.sm,
+                    { backgroundColor: Colors.PRIMARY_FIXED },
+                  ]}
+                  onPress={() =>
+                    router.push(
+                      (navGroupId
+                        ? `/(main)/contributions?groupId=${navGroupId}`
+                        : '/(main)/contributions') as any
+                    )
+                  }
+                >
+                  <Image
+                    source={require('@/assets/images/salaire.jpeg')}
+                    style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 4 }}
+                    resizeMode="contain"
+                  />
+                  <Text style={[styles.exportToolBtnText, { color: Colors.PRIMARY }]}>
+                    {t.contributionsScreen.title}
+                  </Text>
+                </Pressable>
 
-                    {isOwed && (
-                      <>
-                        <Pressable
-                          style={styles.remindBtn}
-                          onPress={() => handleRemind(item.name)}
-                        >
-                          <Text style={styles.remindBtnText}>{t.balances.remindBtn}</Text>
-                        </Pressable>
-                        <Pressable
-                          style={styles.recordBtn}
-                          onPress={() => router.push('/(main)/settle-up' as any)}
-                        >
-                          <Text style={styles.recordBtnText}>{t.balances.recordBtn}</Text>
-                        </Pressable>
-                      </>
-                    )}
-
-                    {isSettled && (
-                      <Pressable
-                        style={styles.historyBtn}
-                        onPress={() => router.push('/(main)/activity' as any)}
-                      >
-                        <Text style={styles.historyBtnText}>{t.balances.viewHistory}</Text>
-                      </Pressable>
-                    )}
-                  </View>
-                </View>
+                <Pressable
+                  style={[styles.exportToolBtn, Shadows.sm]}
+                  onPress={handleShareSummary}
+                >
+                  <Image
+                    source={require('@/assets/images/invite.jpeg')}
+                    style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 4 }}
+                    resizeMode="contain"
+                  />
+                  <Text style={styles.exportToolBtnText}>{t.balances.shareSummary}</Text>
+                </Pressable>
               </View>
-            );
-          })}
-        </View>
-
-        {/* ── Primary Floating Action & Export Controls ── */}
-        <View style={styles.bottomActionsWrap}>
-          <Pressable
-            style={[styles.recordSettlementBigBtn, Shadows.md]}
-            onPress={() => router.push('/(main)/settle-up' as any)}
-          >
-            <Image
-              source={require('@/assets/images/Reglement.jpeg')}
-              style={{ width: 20, height: 20, borderRadius: Radius.xs, marginRight: 8 }}
-              resizeMode="contain"
-            />
-            <Text style={styles.recordSettlementBigBtnText}>
-              {t.balances.recordSettlementAction}
-            </Text>
-          </Pressable>
-
-          <View style={styles.exportGridRow}>
-            <Pressable
-              style={[styles.exportToolBtn, Shadows.sm]}
-              onPress={handleExportPdf}
-            >
-              <Image
-                source={require('@/assets/images/salaire.jpeg')}
-                style={{ width: 16, height: 16, borderRadius: 8, marginRight: 4 }}
-                resizeMode="cover"
-              />
-              <Text style={styles.exportToolBtnText}>{t.balances.exportPdf}</Text>
-            </Pressable>
-
-            <Pressable
-              style={[styles.exportToolBtn, Shadows.sm, { backgroundColor: Colors.PRIMARY_FIXED }]}
-              onPress={() => router.push('/(main)/contributions' as any)}
-            >
-              <Image
-                source={require('@/assets/images/salaire.jpeg')}
-                style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 4 }}
-                resizeMode="contain"
-              />
-              <Text style={[styles.exportToolBtnText, { color: Colors.PRIMARY }]}>
-                {t.contributionsScreen.title}
-              </Text>
-            </Pressable>
-
-            <Pressable
-              style={[styles.exportToolBtn, Shadows.sm]}
-              onPress={handleShareSummary}
-            >
-              <Image
-                source={require('@/assets/images/invite.jpeg')}
-                style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 4 }}
-                resizeMode="contain"
-              />
-              <Text style={styles.exportToolBtnText}>{t.balances.shareSummary}</Text>
-            </Pressable>
-          </View>
-        </View>
+            </View>
+          </>
+        )}
       </ScrollView>
 
       {/* ── Standard 5-Tab Bottom Navigation Bar ── */}
@@ -1180,5 +1465,52 @@ const styles = StyleSheet.create({
     color: Colors.ON_PRIMARY,
     fontWeight: '400',
     lineHeight: 30,
+  },
+  loadingBox: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorBanner: {
+    backgroundColor: '#FFEBEE',
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+    alignItems: 'center',
+  },
+  errorText: {
+    ...Typography.labelMd,
+    color: '#C62828',
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+  retryBtn: {
+    backgroundColor: Colors.PRIMARY,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: 8,
+    borderRadius: Radius.full,
+  },
+  retryBtnText: {
+    ...Typography.labelSm,
+    color: Colors.ON_PRIMARY,
+    fontWeight: '700',
+  },
+  emptyCard: {
+    backgroundColor: Colors.SURFACE_LOWEST,
+    borderRadius: Radius.xl,
+    padding: Spacing.xl,
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  emptyTitle: {
+    ...Typography.headlineSm,
+    fontWeight: '800',
+    color: Colors.ON_SURFACE,
+    textAlign: 'center',
+  },
+  emptySub: {
+    ...Typography.bodySm,
+    color: Colors.ON_SURFACE_VARIANT,
+    textAlign: 'center',
   },
 });
