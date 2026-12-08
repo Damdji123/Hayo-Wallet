@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,11 +12,20 @@ import {
   Image,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useUser } from '@clerk/expo';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
+import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import {
+  dashboardApi,
+  GroupSummaryItem,
+  invitationsApi,
+  NotificationRecord,
+  notificationsApi,
+} from '@/services/backend';
+import { formatRelativeDate, getGroupImage } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
 
@@ -23,10 +34,18 @@ export default function GroupsScreen() {
   const insets = useSafeAreaInsets();
   const { lang, setLang, t } = useLanguage();
   const { user } = useUser();
+  const { formatMinorUnits } = useCurrency();
 
   const [activeSegment, setActiveSegment] = useState<'groups' | 'invitations'>('groups');
+  const [groups, setGroups] = useState<GroupSummaryItem[]>([]);
+  const [invitations, setInvitations] = useState<NotificationRecord[]>([]);
+  const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
   const [inviteModalVisible, setInviteModalVisible] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
+  const [isJoining, setIsJoining] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
 
@@ -36,23 +55,92 @@ export default function GroupsScreen() {
     setTimeout(() => setToastVisible(false), 3500);
   };
 
-  const handleJoinByCode = () => {
-    if (!inviteCode.trim()) {
+  const loadGroupsData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    try {
+      const [dash, notifRes] = await Promise.all([
+        dashboardApi.getDashboard(),
+        notificationsApi
+          .list({ category: 'settlements', limit: 20 })
+          .catch(() => ({ data: [], unreadCount: 0 })),
+      ]);
+
+      setGroups(dash.groupsSummary || []);
+      setUnreadNotificationsCount(dash.unreadNotificationsCount ?? 0);
+
+      const inviteAlerts = (notifRes.data || []).filter(
+        (n) =>
+          n.type === 'GROUP_INVITATION' &&
+          n.status === 'UNREAD' &&
+          typeof n.data?.token === 'string',
+      );
+      setInvitations(inviteAlerts);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to load groups.';
+      showToast(msg);
+    } finally {
+      setLoading(false);
+      if (isRefresh) setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadGroupsData(false);
+    }, [loadGroupsData]),
+  );
+
+  const handleJoinByCode = async () => {
+    const cleanCode = inviteCode.trim().toUpperCase();
+    if (!cleanCode) {
       showToast(t.groups.toastInvalidInvite);
       return;
     }
 
-    // Rate limiter on join code attempts
     const rateCheck = RateLimiter.check('join_group_code');
     if (!rateCheck.allowed) {
       showToast(t.signIn.rateLimitWarning);
       return;
     }
 
-    RateLimiter.record('join_group_code', true);
-    setInviteModalVisible(false);
-    setInviteCode('');
-    showToast(t.groups.toastJoined);
+    setIsJoining(true);
+    try {
+      await invitationsApi.accept(cleanCode);
+      RateLimiter.record('join_group_code', true);
+      setInviteModalVisible(false);
+      setInviteCode('');
+      showToast(t.groups.toastJoined);
+      await loadGroupsData(false);
+    } catch (err: unknown) {
+      RateLimiter.record('join_group_code', false);
+      const msg = err instanceof Error ? err.message : t.groups.toastInvalidInvite;
+      showToast(msg);
+    } finally {
+      setIsJoining(false);
+    }
+  };
+
+  const handleRespondInvitation = async (
+    notif: NotificationRecord,
+    action: 'accept' | 'decline',
+  ) => {
+    const token = typeof notif.data?.token === 'string' ? notif.data.token : '';
+    if (!token) return;
+
+    try {
+      if (action === 'accept') {
+        await invitationsApi.accept(token);
+        showToast(t.groups.toastJoined);
+      } else {
+        await invitationsApi.decline(token);
+        showToast(lang === 'fr' ? 'Invitation refusée.' : 'Invitation declined.');
+      }
+      await notificationsApi.markAsRead(notif.id).catch(() => {});
+      await loadGroupsData(false);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : t.groups.toastInvalidInvite;
+      showToast(msg);
+    }
   };
 
   return (
@@ -99,7 +187,7 @@ export default function GroupsScreen() {
               style={{ width: 20, height: 20, borderRadius: Radius.full }}
               resizeMode="contain"
             />
-            <View style={styles.notificationDot} />
+            {unreadNotificationsCount > 0 && <View style={styles.notificationDot} />}
           </Pressable>
 
           {/* Avatar */}
@@ -126,6 +214,13 @@ export default function GroupsScreen() {
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadGroupsData(true)}
+            tintColor={Colors.PRIMARY}
+          />
+        }
       >
         {/* ── Segmented Control Tabs (My Groups vs Invitations) ── */}
         <View style={styles.segmentedControl}>
@@ -137,7 +232,7 @@ export default function GroupsScreen() {
               {t.groups.tabMyGroups}
             </Text>
             <View style={styles.countBadgePrimary}>
-              <Text style={styles.countBadgeTextPrimary}>3</Text>
+              <Text style={styles.countBadgeTextPrimary}>{groups.length}</Text>
             </View>
           </Pressable>
 
@@ -149,7 +244,7 @@ export default function GroupsScreen() {
               {t.groups.tabInvitations}
             </Text>
             <View style={styles.countBadgeError}>
-              <Text style={styles.countBadgeTextError}>1</Text>
+              <Text style={styles.countBadgeTextError}>{invitations.length}</Text>
             </View>
           </Pressable>
         </View>
@@ -175,205 +270,238 @@ export default function GroupsScreen() {
           </View>
         </Pressable>
 
-        {/* ── Groups Listing ── */}
-        <View style={styles.groupsList}>
-          {/* Group 1: Family */}
-          <View style={[styles.groupCard, Shadows.sm]}>
-            <View style={styles.cardHeaderRow}>
-              <View style={styles.cardHeaderLeft}>
-                <View style={[styles.cardIconBox, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                  <Image
-                    source={require('@/assets/images/house.jpeg')}
-                    style={{ width: 28, height: 28, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View>
-                  <View style={styles.titleWithBadge}>
-                    <Text style={styles.groupName}>{t.groups.family}</Text>
-                    <View style={styles.ownerBadge}>
-                      <Text style={styles.ownerBadgeText}>{t.groups.owner}</Text>
+        {/* ── Groups / Invitations Listing ── */}
+        {loading && groups.length === 0 ? (
+          <View style={{ paddingVertical: Spacing.xl, alignItems: 'center' }}>
+            <ActivityIndicator size="large" color={Colors.PRIMARY} />
+          </View>
+        ) : activeSegment === 'groups' ? (
+          <View style={styles.groupsList}>
+            {groups.length === 0 ? (
+              <View style={[styles.groupCard, Shadows.sm, { alignItems: 'center', paddingVertical: Spacing.xl }]}>
+                <Image
+                  source={require('@/assets/images/group.jpeg')}
+                  style={{ width: 40, height: 40, borderRadius: Radius.md, marginBottom: Spacing.sm }}
+                  resizeMode="contain"
+                />
+                <Text style={styles.groupName}>
+                  {lang === 'fr' ? 'Aucun groupe pour le moment' : 'No groups yet'}
+                </Text>
+                <Text style={[styles.memberCount, { textAlign: 'center', marginTop: 4 }]}>
+                  {lang === 'fr'
+                    ? 'Créez un portefeuille partagé ou entrez un code d’invitation ci-dessus.'
+                    : 'Create your first shared wallet or enter an invite code above.'}
+                </Text>
+              </View>
+            ) : (
+              groups.map((group) => {
+                const isOwner = group.userRole === 'OWNER';
+                const isAdmin = group.userRole === 'ADMIN';
+                const hasBudget = group.monthlyBudget !== null && group.monthlyBudget > 0;
+                const budgetPct = group.budgetUsedPercentage ?? 0;
+                const budgetLeft = hasBudget
+                  ? Math.max(0, (group.monthlyBudget || 0) - group.totalSpent)
+                  : 0;
+
+                return (
+                  <Pressable
+                    key={group.id}
+                    style={[styles.groupCard, Shadows.sm]}
+                    onPress={() =>
+                      router.push(`/(main)/group-details?groupId=${group.id}` as any)
+                    }
+                  >
+                    <View style={styles.cardHeaderRow}>
+                      <View style={styles.cardHeaderLeft}>
+                        <View style={[styles.cardIconBox, { backgroundColor: Colors.PRIMARY_FIXED }]}>
+                          <Image
+                            source={getGroupImage(group.type)}
+                            style={{ width: 28, height: 28, borderRadius: Radius.xs }}
+                            resizeMode="contain"
+                          />
+                        </View>
+                        <View>
+                          <View style={styles.titleWithBadge}>
+                            <Text style={styles.groupName}>{group.name}</Text>
+                            <View
+                              style={
+                                isOwner
+                                  ? styles.ownerBadge
+                                  : isAdmin
+                                    ? styles.adminBadge
+                                    : styles.memberBadge
+                              }
+                            >
+                              <Text
+                                style={
+                                  isOwner
+                                    ? styles.ownerBadgeText
+                                    : isAdmin
+                                      ? styles.adminBadgeText
+                                      : styles.memberBadgeText
+                                }
+                              >
+                                {group.userRole}
+                              </Text>
+                            </View>
+                          </View>
+                          <Text style={styles.memberCount}>
+                            {group.memberCount} {t.groups.membersActive}
+                            {group.type ? ` • ${group.type}` : ''}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {hasBudget ? (
+                      <View style={styles.metricsBox}>
+                        <View style={styles.metricsHeader}>
+                          <Text style={styles.metricsLabel}>{t.groups.monthlyPoolSpent}</Text>
+                          <View style={styles.metricsAmountRow}>
+                            <Text style={styles.spentAmount}>
+                              {formatMinorUnits(group.totalSpent, group.baseCurrency)}
+                            </Text>
+                            <Text style={styles.budgetTotal}>
+                              / {formatMinorUnits(group.monthlyBudget || 0, group.baseCurrency)}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.progressBarBg}>
+                          <View
+                            style={[
+                              styles.progressBarFill,
+                              { width: `${Math.min(100, budgetPct)}%` },
+                            ]}
+                          />
+                        </View>
+
+                        <View style={styles.budgetFooter}>
+                          <Text style={styles.budgetMeta}>
+                            {budgetPct}% {t.groups.ofTargetBudget}
+                          </Text>
+                          <Text style={styles.budgetLeft}>
+                            {formatMinorUnits(budgetLeft, group.baseCurrency)} {t.groups.left}
+                          </Text>
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={styles.tripMetricsBox}>
+                        <View>
+                          <Text style={styles.metricsLabel}>{t.groups.poolTotal}</Text>
+                          <Text style={styles.spentAmount}>
+                            {formatMinorUnits(group.currentBalance, group.baseCurrency)}
+                          </Text>
+                        </View>
+
+                        <View style={styles.settledBadge}>
+                          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.SECONDARY }} />
+                          <Text style={styles.settledText}>
+                            {group.totalOutstanding === 0 ? t.groups.allSettledUp : group.baseCurrency}
+                          </Text>
+                        </View>
+                      </View>
+                    )}
+
+                    <View style={styles.cardFooterRow}>
+                      {group.pendingApprovalsCount > 0 ? (
+                        <View style={styles.pendingBadge}>
+                          <View style={styles.pendingDot} />
+                          <Text style={styles.pendingBadgeText}>
+                            {group.pendingApprovalsCount} {t.groups.pendingApprovals}
+                          </Text>
+                        </View>
+                      ) : (
+                        <View style={styles.settledBadge}>
+                          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.SECONDARY }} />
+                          <Text style={styles.settledText}>
+                            {formatMinorUnits(group.currentBalance, group.baseCurrency)}
+                          </Text>
+                        </View>
+                      )}
+
+                      <Pressable
+                        style={styles.viewLedgerBtn}
+                        onPress={() =>
+                          router.push(`/(main)/group-details?groupId=${group.id}` as any)
+                        }
+                      >
+                        <Text style={styles.viewLedgerText}>{t.groups.manage}</Text>
+                      </Pressable>
+                    </View>
+                  </Pressable>
+                );
+              })
+            )}
+          </View>
+        ) : (
+          <View style={styles.groupsList}>
+            {invitations.length === 0 ? (
+              <View style={[styles.groupCard, Shadows.sm, { alignItems: 'center', paddingVertical: Spacing.xl }]}>
+                <Image
+                  source={require('@/assets/images/invite.jpeg')}
+                  style={{ width: 36, height: 36, borderRadius: Radius.md, marginBottom: Spacing.sm }}
+                  resizeMode="contain"
+                />
+                <Text style={styles.groupName}>
+                  {lang === 'fr' ? 'Aucune invitation en attente' : 'No pending invitations'}
+                </Text>
+                <Text style={[styles.memberCount, { textAlign: 'center', marginTop: 4 }]}>
+                  {lang === 'fr'
+                    ? 'Utilisez le bouton ci-dessus pour rejoindre avec un code.'
+                    : 'Tap the invite code banner above if you have a code.'}
+                </Text>
+              </View>
+            ) : (
+              invitations.map((inv) => {
+                const token = typeof inv.data?.token === 'string' ? inv.data.token : '';
+                return (
+                  <View key={inv.id} style={[styles.groupCard, Shadows.sm]}>
+                    <View style={styles.cardHeaderRow}>
+                      <View style={styles.cardHeaderLeft}>
+                        <View style={[styles.cardIconBox, { backgroundColor: Colors.PRIMARY_FIXED }]}>
+                          <Image
+                            source={require('@/assets/images/invite.jpeg')}
+                            style={{ width: 24, height: 24, borderRadius: Radius.xs }}
+                            resizeMode="contain"
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.groupName}>{inv.title}</Text>
+                          <Text style={styles.memberCount}>
+                            {formatRelativeDate(inv.createdAt, lang)}
+                            {token ? ` • Code: ${token}` : ''}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    <Text style={styles.memberCount}>{inv.message}</Text>
+
+                    <View style={styles.modalActions}>
+                      <Pressable
+                        style={styles.cancelBtn}
+                        onPress={() => handleRespondInvitation(inv, 'decline')}
+                      >
+                        <Text style={styles.cancelBtnText}>
+                          {lang === 'fr' ? 'Refuser' : 'Decline'}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        style={styles.joinBtn}
+                        onPress={() => handleRespondInvitation(inv, 'accept')}
+                      >
+                        <Text style={styles.joinBtnText}>
+                          {lang === 'fr' ? 'Accepter' : 'Accept'}
+                        </Text>
+                      </Pressable>
                     </View>
                   </View>
-                  <Text style={styles.memberCount}>4 {t.groups.membersActive}</Text>
-                </View>
-              </View>
-              <Pressable style={styles.moreBtn}>
-                <Text style={{ fontSize: 18, color: Colors.ON_SURFACE_VARIANT }}>⋮</Text>
-              </Pressable>
-            </View>
-
-            {/* Financial Metrics & Budget Meter */}
-            <View style={styles.metricsBox}>
-              <View style={styles.metricsHeader}>
-                <Text style={styles.metricsLabel}>{t.groups.monthlyPoolSpent}</Text>
-                <View style={styles.metricsAmountRow}>
-                  <Text style={styles.spentAmount}>UGX 750,000</Text>
-                  <Text style={styles.budgetTotal}>/ 1.2M</Text>
-                </View>
-              </View>
-
-              {/* Progress Bar */}
-              <View style={styles.progressBarBg}>
-                <View style={[styles.progressBarFill, { width: '62%' }]} />
-              </View>
-
-              <View style={styles.budgetFooter}>
-                <Text style={styles.budgetMeta}>62% {t.groups.ofTargetBudget}</Text>
-                <Text style={styles.budgetLeft}>UGX 450,000 {t.groups.left}</Text>
-              </View>
-            </View>
-
-            {/* Avatars & Pending Approvals */}
-            <View style={styles.cardFooterRow}>
-              <View style={styles.avatarStack}>
-                <View style={[styles.stackAvatar, { backgroundColor: '#FFDDB8', zIndex: 3 }]}>
-                  <Image
-                    source={require('@/assets/images/profile.jpeg')}
-                    style={{ width: 28, height: 28, borderRadius: Radius.full }}
-                    resizeMode="cover"
-                  />
-                </View>
-                <View style={[styles.stackAvatar, { backgroundColor: '#D3E4FE', left: 22, zIndex: 2 }]}>
-                  <Image
-                    source={require('@/assets/images/profile.jpeg')}
-                    style={{ width: 28, height: 28, borderRadius: Radius.full }}
-                    resizeMode="cover"
-                  />
-                </View>
-                <View style={[styles.stackAvatar, { backgroundColor: '#C7C4D9', left: 44, zIndex: 1 }]}>
-                  <Text style={{ fontSize: 10, fontWeight: '700' }}>+2</Text>
-                </View>
-              </View>
-
-              <View style={styles.pendingBadge}>
-                <View style={styles.pendingDot} />
-                <Text style={styles.pendingBadgeText}>3 {t.groups.pendingApprovals}</Text>
-              </View>
-            </View>
+                );
+              })
+            )}
           </View>
-
-          {/* Group 2: Vacation Trip */}
-          <View style={[styles.groupCard, Shadows.sm]}>
-            <View style={styles.cardHeaderRow}>
-              <View style={styles.cardHeaderLeft}>
-                <View style={[styles.cardIconBox, { backgroundColor: '#7CF994' }]}>
-                  <Image
-                    source={require('@/assets/images/trip.jpeg')}
-                    style={{ width: 28, height: 28, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View>
-                  <View style={styles.titleWithBadge}>
-                    <Text style={styles.groupName}>{t.groups.vacationTrip}</Text>
-                    <View style={styles.memberBadge}>
-                      <Text style={styles.memberBadgeText}>{t.groups.member}</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.memberCount}>6 {t.groups.membersActive} • Mombasa 2025</Text>
-                </View>
-              </View>
-              <Pressable style={styles.moreBtn}>
-                <Text style={{ fontSize: 18, color: Colors.ON_SURFACE_VARIANT }}>⋮</Text>
-              </Pressable>
-            </View>
-
-            <View style={styles.tripMetricsBox}>
-              <View>
-                <Text style={styles.metricsLabel}>{t.groups.poolTotal}</Text>
-                <Text style={styles.spentAmount}>UGX 230,000</Text>
-              </View>
-
-              <View style={styles.settlementBadge}>
-                <Text style={styles.settlementText}>{t.groups.settlementIn}</Text>
-              </View>
-            </View>
-
-            <View style={styles.cardFooterRow}>
-              <View style={styles.avatarStack}>
-                <View style={[styles.stackAvatar, { backgroundColor: '#EFF4FF', zIndex: 2 }]}>
-                  <Image
-                    source={require('@/assets/images/profile.jpeg')}
-                    style={{ width: 28, height: 28, borderRadius: Radius.full }}
-                    resizeMode="cover"
-                  />
-                </View>
-                <View style={[styles.stackAvatar, { backgroundColor: '#C7C4D9', left: 22, zIndex: 1 }]}>
-                  <Text style={{ fontSize: 10, fontWeight: '700' }}>+4</Text>
-                </View>
-              </View>
-
-              <Pressable
-                style={styles.viewLedgerBtn}
-                onPress={() => router.push('/(main)/group-details' as any)}
-              >
-                <Text style={styles.viewLedgerText}>{t.groups.viewLedger}</Text>
-              </Pressable>
-            </View>
-          </View>
-
-          {/* Group 3: Friends Circle */}
-          <View style={[styles.groupCard, Shadows.sm]}>
-            <View style={styles.cardHeaderRow}>
-              <View style={styles.cardHeaderLeft}>
-                <View style={[styles.cardIconBox, { backgroundColor: '#FFDDB8' }]}>
-                  <Image
-                    source={require('@/assets/images/friends circle.jpeg')}
-                    style={{ width: 28, height: 28, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View>
-                  <View style={styles.titleWithBadge}>
-                    <Text style={styles.groupName}>{t.groups.friendsCircle}</Text>
-                    <View style={styles.adminBadge}>
-                      <Text style={styles.adminBadgeText}>{t.groups.admin}</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.memberCount}>8 {t.groups.membersActive} • Weekend hangouts</Text>
-                </View>
-              </View>
-              <Pressable style={styles.moreBtn}>
-                <Text style={{ fontSize: 18, color: Colors.ON_SURFACE_VARIANT }}>⋮</Text>
-              </Pressable>
-            </View>
-
-            <View style={styles.tripMetricsBox}>
-              <View>
-                <Text style={styles.metricsLabel}>{t.groups.totalManaged}</Text>
-                <Text style={styles.spentAmount}>UGX 120,000</Text>
-              </View>
-
-              <View style={styles.settledBadge}>
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.SECONDARY }} />
-                <Text style={styles.settledText}>{t.groups.allSettledUp}</Text>
-              </View>
-            </View>
-
-            <View style={styles.cardFooterRow}>
-              <View style={styles.avatarStack}>
-                <View style={[styles.stackAvatar, { backgroundColor: '#E5EEFF', zIndex: 2 }]}>
-                  <Image
-                    source={require('@/assets/images/profile.jpeg')}
-                    style={{ width: 28, height: 28, borderRadius: Radius.full }}
-                    resizeMode="cover"
-                  />
-                </View>
-                <View style={[styles.stackAvatar, { backgroundColor: '#C7C4D9', left: 22, zIndex: 1 }]}>
-                  <Text style={{ fontSize: 10, fontWeight: '700' }}>+5</Text>
-                </View>
-              </View>
-
-              <Pressable
-                style={styles.viewLedgerBtn}
-                onPress={() => router.push('/(main)/group-details' as any)}
-              >
-                <Text style={styles.viewLedgerText}>{t.groups.manage}</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
+        )}
 
         {/* ── Primary Action CTA Button ── */}
         <Pressable
@@ -415,15 +543,19 @@ export default function GroupsScreen() {
               <Pressable
                 style={styles.cancelBtn}
                 onPress={() => setInviteModalVisible(false)}
+                disabled={isJoining}
               >
                 <Text style={styles.cancelBtnText}>{t.groups.cancelBtn}</Text>
               </Pressable>
 
               <Pressable
-                style={styles.joinBtn}
+                style={[styles.joinBtn, isJoining && { opacity: 0.7 }]}
                 onPress={handleJoinByCode}
+                disabled={isJoining}
               >
-                <Text style={styles.joinBtnText}>{t.groups.joinBtn}</Text>
+                <Text style={styles.joinBtnText}>
+                  {isJoining ? t.common.loading : t.groups.joinBtn}
+                </Text>
               </Pressable>
             </View>
           </View>

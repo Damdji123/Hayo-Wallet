@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { LanguageProvider } from '@/context/language-context';
 import { CurrencyProvider } from '@/context/currency-context';
 import { CurrencySelectorModal } from '@/components/currency-selector-modal';
+import { ApiAuthBridge } from '@/components/api-auth-bridge';
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
 
@@ -24,6 +25,7 @@ export default function RootLayout() {
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
       <LanguageProvider>
         <CurrencyProvider>
+          <ApiAuthBridge />
           <Stack screenOptions={{ headerShown: false }} />
           <CurrencySelectorModal />
         </CurrencyProvider>

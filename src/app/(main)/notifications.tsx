@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Switch,
@@ -9,94 +11,41 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { ApiError } from '@/services/api';
+import {
+  NotificationPreferences,
+  NotificationRecord,
+  approvalsApi,
+  invitationsApi,
+  notificationsApi,
+  usersApi,
+} from '@/services/backend';
+import { formatRelativeDate } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
 
 type NotificationCategory = 'all' | 'approvals' | 'budgets' | 'settlements';
 
-interface NotificationItem {
-  id: string;
-  type: 'approval' | 'budget' | 'settlement' | 'invite' | 'contribution';
-  category: 'approvals' | 'budgets' | 'settlements';
-  titleEn: string;
-  titleFr: string;
-  messageEn: string;
-  messageFr: string;
-  timeAgo: string;
-  isRead: boolean;
-  actionType: 'review' | 'budget' | 'settle' | 'invite';
-  metaAmount?: number;
-}
-
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: 'n1',
-    type: 'approval',
-    category: 'approvals',
-    titleEn: 'Expense Needs Your Approval',
-    titleFr: 'Dépense en Attente de Votre Validation',
-    messageEn: 'Jane Doe recorded 80,000 in Family Pool for Supermarket Groceries. Your share is 20,000.',
-    messageFr: 'Jane Doe a saisi 80 000 dans Caisse Famille pour les Courses. Votre part est de 20 000.',
-    timeAgo: '5m ago',
-    isRead: false,
-    actionType: 'review',
-    metaAmount: 80000,
-  },
-  {
-    id: 'n2',
-    type: 'budget',
-    category: 'budgets',
-    titleEn: 'Budget Warning: 85% Utilized',
-    titleFr: 'Alerte Budget : 85% Consommé',
-    messageEn: 'Family Pool has spent 1,020,000 of the 1,200,000 monthly ceiling.',
-    messageFr: 'Caisse Famille a dépensé 1 020 000 sur le plafond mensuel de 1 200 000.',
-    timeAgo: '2h ago',
-    isRead: false,
-    actionType: 'budget',
-    metaAmount: 1020000,
-  },
-  {
-    id: 'n3',
-    type: 'settlement',
-    category: 'settlements',
-    titleEn: 'Settlement Reminder',
-    titleFr: 'Rappel de Règlement',
-    messageEn: 'Mike owes you 45,000 for Weekend BBQ. You can settle up or log cash.',
-    messageFr: 'Mike vous doit 45 000 pour le Barbecue. Vous pouvez régler ou enregistrer le paiement.',
-    timeAgo: 'Yesterday',
-    isRead: false,
-    actionType: 'settle',
-    metaAmount: 45000,
-  },
-  {
-    id: 'n4',
-    type: 'invite',
-    category: 'settlements',
-    titleEn: 'New Group Invitation',
-    titleFr: 'Nouvelle Invitation de Groupe',
-    messageEn: 'Sarah Nakato invited you to join "Kampala Apartment" wallet (Code: SHW-4029).',
-    messageFr: 'Sarah Nakato vous a invité à rejoindre le portefeuille "Appartement" (Code: SHW-4029).',
-    timeAgo: '2d ago',
-    isRead: true,
-    actionType: 'invite',
-  },
-];
-
 export default function NotificationsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { lang, setLang, t } = useLanguage();
-  const { currency, formatAmount, openCurrencySelector } = useCurrency();
+  const { currency, openCurrencySelector } = useCurrency();
 
   const [activeTab, setActiveTab] = useState<NotificationCategory>('all');
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submittingId, setSubmittingId] = useState<string | null>(null);
 
-  // Quick Preferences Switches
+  // Quick Preferences Switches (synced with backend)
   const [prefApprovals, setPrefApprovals] = useState(true);
   const [prefBudgets, setPrefBudgets] = useState(true);
   const [prefSettlements, setPrefSettlements] = useState(true);
@@ -111,14 +60,58 @@ export default function NotificationsScreen() {
     setTimeout(() => setToastVisible(false), 3500);
   };
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const loadNotifications = useCallback(
+    async (explicitCat?: NotificationCategory) => {
+      try {
+        setErrorMsg(null);
+        const cat = explicitCat ?? activeTab;
+        const [listRes, prefsRes] = await Promise.all([
+          notificationsApi.list({ category: cat, page: 1, limit: 50 }),
+          usersApi.getPreferences().catch(() => null),
+        ]);
 
-  const filteredNotifications = notifications.filter((n) => {
-    if (activeTab === 'all') return true;
-    return n.category === activeTab;
-  });
+        setNotifications(listRes.data);
+        setUnreadCount(listRes.unreadCount);
 
-  const handleMarkAllRead = () => {
+        if (prefsRes) {
+          setPrefApprovals(prefsRes.expenseApproval);
+          setPrefBudgets(prefsRes.budgetAlerts);
+          setPrefSettlements(prefsRes.settlements);
+        }
+      } catch (err) {
+        setErrorMsg(
+          err instanceof ApiError
+            ? err.message
+            : lang === 'fr'
+              ? 'Impossible de charger les notifications.'
+              : 'Unable to load notifications.'
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [activeTab, lang]
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      loadNotifications();
+    }, [loadNotifications])
+  );
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadNotifications();
+  }, [loadNotifications]);
+
+  const handleSelectTab = (nextCat: NotificationCategory) => {
+    setActiveTab(nextCat);
+    setLoading(true);
+    loadNotifications(nextCat);
+  };
+
+  const handleMarkAllRead = async () => {
     const rateCheck = RateLimiter.check('mark_notifications_read');
     if (!rateCheck.allowed) {
       const lockedMsg = t.notificationsScreen.rateLimitLocked.replace(
@@ -129,42 +122,178 @@ export default function NotificationsScreen() {
       return;
     }
     RateLimiter.record('mark_notifications_read', true);
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-    showToast(t.notificationsScreen.toastMarkedAll);
-  };
 
-  const handleDismiss = (id: string) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-    showToast(t.notificationsScreen.toastDismissed);
-  };
-
-  const handleAction = (item: NotificationItem) => {
-    // Mark as read
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n))
-    );
-
-    switch (item.actionType) {
-      case 'review':
-        router.push('/(main)/approvals' as any);
-        break;
-      case 'budget':
-        router.push('/(main)/trends' as any);
-        break;
-      case 'settle':
-        router.push('/(main)/settle-up' as any);
-        break;
-      case 'invite':
-        showToast(lang === 'fr' ? 'Invitation acceptée !' : 'Invitation accepted!');
-        break;
+    try {
+      await notificationsApi.markAllAsRead();
+      await loadNotifications();
+      showToast(t.notificationsScreen.toastMarkedAll);
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Échec du marquage.'
+            : 'Unable to mark notifications read.'
+      );
     }
   };
 
-  const handleQuickApprove = (id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
-    );
-    showToast(t.notificationsScreen.toastApproved);
+  const handleDismiss = async (id: string) => {
+    if (submittingId) return;
+    setSubmittingId(id);
+    try {
+      await notificationsApi.dismiss(id);
+      await loadNotifications();
+      showToast(t.notificationsScreen.toastDismissed);
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de supprimer.'
+            : 'Unable to dismiss notification.'
+      );
+    } finally {
+      setSubmittingId(null);
+    }
+  };
+
+  const handleAction = async (item: NotificationRecord) => {
+    if (item.status === 'UNREAD') {
+      notificationsApi.markAsRead(item.id).catch(() => null);
+    }
+
+    const data = (item.data || {}) as Record<string, unknown>;
+    const expenseId = typeof data.expenseId === 'string' ? data.expenseId : null;
+    const groupId = typeof data.groupId === 'string' ? data.groupId : null;
+    const inviteToken = typeof data.token === 'string' ? data.token : null;
+
+    if (item.type === 'GROUP_INVITATION') {
+      if (inviteToken) {
+        setSubmittingId(item.id);
+        try {
+          await invitationsApi.accept(inviteToken);
+          await loadNotifications();
+          showToast(lang === 'fr' ? 'Invitation acceptée !' : 'Invitation accepted!');
+          router.push('/(main)/groups' as any);
+          return;
+        } catch (err) {
+          showToast(
+            err instanceof ApiError
+              ? err.message
+              : lang === 'fr'
+                ? 'Impossible d’accepter l’invitation.'
+                : 'Unable to accept invitation.'
+          );
+        } finally {
+          setSubmittingId(null);
+        }
+      }
+      router.push('/(main)/groups' as any);
+      return;
+    }
+
+    if (
+      item.type === 'EXPENSE_PENDING_APPROVAL' ||
+      item.type === 'EXPENSE_APPROVED' ||
+      item.type === 'EXPENSE_REJECTED'
+    ) {
+      router.push(
+        (expenseId
+          ? `/(main)/expense-details?expenseId=${expenseId}`
+          : '/(main)/approvals') as any
+      );
+      return;
+    }
+
+    if (item.type === 'BUDGET_WARNING') {
+      router.push((groupId ? `/(main)/trends?groupId=${groupId}` : '/(main)/trends') as any);
+      return;
+    }
+
+    if (item.type.startsWith('CONTRIBUTION_')) {
+      router.push(
+        (groupId ? `/(main)/contributions?groupId=${groupId}` : '/(main)/contributions') as any
+      );
+      return;
+    }
+
+    if (item.type === 'SETTLEMENT_REQUEST') {
+      router.push(
+        (groupId ? `/(main)/balances?groupId=${groupId}` : '/(main)/balances') as any
+      );
+      return;
+    }
+
+    await loadNotifications();
+  };
+
+  const handleQuickApprove = async (item: NotificationRecord) => {
+    const data = (item.data || {}) as Record<string, unknown>;
+    const expenseId = typeof data.expenseId === 'string' ? data.expenseId : null;
+    if (!expenseId || submittingId) return;
+
+    setSubmittingId(item.id);
+    try {
+      await approvalsApi.decide(expenseId, { decision: 'APPROVED' });
+      await notificationsApi.markAsRead(item.id).catch(() => null);
+      await loadNotifications();
+      showToast(t.notificationsScreen.toastApproved);
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible d’approuver cette dépense.'
+            : 'Unable to approve expense.'
+      );
+    } finally {
+      setSubmittingId(null);
+    }
+  };
+
+  const handleTogglePref = async (
+    field: keyof Pick<
+      NotificationPreferences,
+      'expenseApproval' | 'budgetAlerts' | 'settlements'
+    >,
+    value: boolean
+  ) => {
+    const prevApprovals = prefApprovals;
+    const prevBudgets = prefBudgets;
+    const prevSettlements = prefSettlements;
+
+    if (field === 'expenseApproval') setPrefApprovals(value);
+    if (field === 'budgetAlerts') setPrefBudgets(value);
+    if (field === 'settlements') setPrefSettlements(value);
+
+    try {
+      await usersApi.updatePreferences({ [field]: value });
+    } catch (err) {
+      setPrefApprovals(prevApprovals);
+      setPrefBudgets(prevBudgets);
+      setPrefSettlements(prevSettlements);
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Échec de mise à jour des préférences.'
+            : 'Unable to update notification preferences.'
+      );
+    }
+  };
+
+  const getVisualForType = (type: string) => {
+    if (type.includes('EXPENSE')) {
+      return { bg: '#EDE7F6', source: require('@/assets/images/Reglement.jpeg') };
+    }
+    if (type === 'BUDGET_WARNING') {
+      return { bg: '#FFF3E0', source: require('@/assets/images/depense.png') };
+    }
+    if (type === 'GROUP_INVITATION') {
+      return { bg: '#E3F2FD', source: require('@/assets/images/invite.jpeg') };
+    }
+    return { bg: '#E8F5E9', source: require('@/assets/images/salaire.jpeg') };
   };
 
   return (
@@ -230,7 +359,7 @@ export default function NotificationsScreen() {
         >
           <Pressable
             style={[styles.segmentTab, activeTab === 'all' && styles.segmentTabActive]}
-            onPress={() => setActiveTab('all')}
+            onPress={() => handleSelectTab('all')}
           >
             <Text style={[styles.segmentLabel, activeTab === 'all' && styles.segmentLabelActive]}>
               {t.notificationsScreen.tabAll}
@@ -244,7 +373,7 @@ export default function NotificationsScreen() {
 
           <Pressable
             style={[styles.segmentTab, activeTab === 'approvals' && styles.segmentTabActive]}
-            onPress={() => setActiveTab('approvals')}
+            onPress={() => handleSelectTab('approvals')}
           >
             <Text
               style={[
@@ -258,7 +387,7 @@ export default function NotificationsScreen() {
 
           <Pressable
             style={[styles.segmentTab, activeTab === 'budgets' && styles.segmentTabActive]}
-            onPress={() => setActiveTab('budgets')}
+            onPress={() => handleSelectTab('budgets')}
           >
             <Text
               style={[
@@ -272,7 +401,7 @@ export default function NotificationsScreen() {
 
           <Pressable
             style={[styles.segmentTab, activeTab === 'settlements' && styles.segmentTabActive]}
-            onPress={() => setActiveTab('settlements')}
+            onPress={() => handleSelectTab('settlements')}
           >
             <Text
               style={[
@@ -297,8 +426,22 @@ export default function NotificationsScreen() {
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.PRIMARY]} />
+        }
       >
-        {filteredNotifications.length === 0 ? (
+        {loading && notifications.length === 0 ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.PRIMARY} />
+          </View>
+        ) : errorMsg ? (
+          <View style={[styles.errorBanner, Shadows.sm]}>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+            <Pressable style={styles.retryBtn} onPress={() => loadNotifications()}>
+              <Text style={styles.retryBtnText}>{lang === 'fr' ? 'Réessayer' : 'Retry'}</Text>
+            </Pressable>
+          </View>
+        ) : notifications.length === 0 ? (
           <View style={styles.emptyCard}>
             <Image
               source={require('@/assets/images/Shared-Logo.jpeg')}
@@ -309,10 +452,17 @@ export default function NotificationsScreen() {
             <Text style={styles.emptySub}>{t.notificationsScreen.emptySub}</Text>
           </View>
         ) : (
-          filteredNotifications.map((item) => {
-            const isUnread = !item.isRead;
-            const title = lang === 'fr' ? item.titleFr : item.titleEn;
-            const message = lang === 'fr' ? item.messageFr : item.messageEn;
+          notifications.map((item) => {
+            const isUnread = item.status === 'UNREAD';
+            const title =
+              (lang === 'fr' ? item.titleFr || item.title : item.titleEn || item.title) ||
+              item.title;
+            const message =
+              (lang === 'fr' ? item.messageFr || item.message : item.messageEn || item.message) ||
+              item.message;
+            const visual = getVisualForType(item.type);
+            const data = (item.data || {}) as Record<string, unknown>;
+            const hasExpenseId = typeof data.expenseId === 'string';
 
             return (
               <View
@@ -323,73 +473,45 @@ export default function NotificationsScreen() {
                   Shadows.sm,
                 ]}
               >
-                {/* Unread Indicator Bar */}
                 {isUnread && <View style={styles.unreadBar} />}
 
                 <View style={styles.cardHeader}>
                   <View style={styles.cardHeaderLeft}>
-                    <View
-                      style={[
-                        styles.iconWrap,
-                        item.type === 'approval' && { backgroundColor: '#EDE7F6' },
-                        item.type === 'budget' && { backgroundColor: '#FFF3E0' },
-                        item.type === 'settlement' && { backgroundColor: '#E8F5E9' },
-                        item.type === 'invite' && { backgroundColor: '#E3F2FD' },
-                      ]}
-                    >
-                      {item.type === 'approval' && (
-                        <Image
-                          source={require('@/assets/images/Reglement.jpeg')}
-                          style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                          resizeMode="contain"
-                        />
-                      )}
-                      {item.type === 'budget' && (
-                        <Image
-                          source={require('@/assets/images/depense.png')}
-                          style={{ width: 20, height: 20 }}
-                          resizeMode="contain"
-                        />
-                      )}
-                      {item.type === 'settlement' && (
-                        <Image
-                          source={require('@/assets/images/salaire.jpeg')}
-                          style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                          resizeMode="contain"
-                        />
-                      )}
-                      {item.type === 'invite' && (
-                        <Image
-                          source={require('@/assets/images/invite.jpeg')}
-                          style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                          resizeMode="contain"
-                        />
-                      )}
+                    <View style={[styles.iconWrap, { backgroundColor: visual.bg }]}>
+                      <Image
+                        source={visual.source}
+                        style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                        resizeMode="contain"
+                      />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.cardTitle, isUnread && styles.cardTitleBold]}>
                         {title}
                       </Text>
-                      <Text style={styles.cardTime}>{item.timeAgo}</Text>
+                      <Text style={styles.cardTime}>
+                        {formatRelativeDate(item.createdAt, lang)}
+                      </Text>
                     </View>
                   </View>
 
                   <Pressable
                     style={styles.dismissBtn}
                     onPress={() => handleDismiss(item.id)}
+                    disabled={submittingId === item.id}
                     hitSlop={8}
                     accessibilityLabel={t.notificationsScreen.dismiss}
                   >
-                    <Text style={styles.dismissText}>Dismiss</Text>
+                    <Text style={styles.dismissText}>
+                      {lang === 'fr' ? 'Suppr.' : 'Dismiss'}
+                    </Text>
                   </Pressable>
                 </View>
 
-                {/* Message Text */}
                 <Text style={styles.cardMessage}>{message}</Text>
 
                 {/* Action CTAs */}
                 <View style={styles.actionsRow}>
-                  {item.actionType === 'review' && (
+                  {item.type === 'EXPENSE_PENDING_APPROVAL' && (
                     <>
                       <Pressable
                         style={styles.primaryActionBtn}
@@ -399,18 +521,32 @@ export default function NotificationsScreen() {
                           {t.notificationsScreen.reviewExpense}
                         </Text>
                       </Pressable>
-                      <Pressable
-                        style={styles.secondaryActionBtn}
-                        onPress={() => handleQuickApprove(item.id)}
-                      >
-                        <Text style={styles.secondaryActionText}>
-                          {t.notificationsScreen.quickApprove}
-                        </Text>
-                      </Pressable>
+                      {hasExpenseId && (
+                        <Pressable
+                          style={styles.secondaryActionBtn}
+                          onPress={() => handleQuickApprove(item)}
+                          disabled={submittingId === item.id}
+                        >
+                          <Text style={styles.secondaryActionText}>
+                            {t.notificationsScreen.quickApprove}
+                          </Text>
+                        </Pressable>
+                      )}
                     </>
                   )}
 
-                  {item.actionType === 'budget' && (
+                  {(item.type === 'EXPENSE_APPROVED' || item.type === 'EXPENSE_REJECTED') && (
+                    <Pressable
+                      style={styles.primaryActionBtn}
+                      onPress={() => handleAction(item)}
+                    >
+                      <Text style={styles.primaryActionText}>
+                        {t.activityFeed.viewDetails}
+                      </Text>
+                    </Pressable>
+                  )}
+
+                  {item.type === 'BUDGET_WARNING' && (
                     <Pressable
                       style={styles.primaryActionBtn}
                       onPress={() => handleAction(item)}
@@ -421,7 +557,7 @@ export default function NotificationsScreen() {
                     </Pressable>
                   )}
 
-                  {item.actionType === 'settle' && (
+                  {item.type === 'SETTLEMENT_REQUEST' && (
                     <Pressable
                       style={[styles.primaryActionBtn, { backgroundColor: Colors.SECONDARY }]}
                       onPress={() => handleAction(item)}
@@ -432,10 +568,22 @@ export default function NotificationsScreen() {
                     </Pressable>
                   )}
 
-                  {item.actionType === 'invite' && (
+                  {item.type.startsWith('CONTRIBUTION_') && (
+                    <Pressable
+                      style={[styles.primaryActionBtn, { backgroundColor: Colors.SECONDARY }]}
+                      onPress={() => handleAction(item)}
+                    >
+                      <Text style={styles.primaryActionText}>
+                        {t.contributionsScreen.title}
+                      </Text>
+                    </Pressable>
+                  )}
+
+                  {item.type === 'GROUP_INVITATION' && (
                     <Pressable
                       style={styles.primaryActionBtn}
                       onPress={() => handleAction(item)}
+                      disabled={submittingId === item.id}
                     >
                       <Text style={styles.primaryActionText}>
                         {t.notificationsScreen.acceptInvite}
@@ -461,7 +609,7 @@ export default function NotificationsScreen() {
           <Text style={styles.prefsSub}>
             {lang === 'fr'
               ? 'Configurez vos alertes push pour les finances partagées'
-              : 'Customize instant push alerts for shared financial activities'}
+              : 'Customize instant alerts for shared financial activities'}
           </Text>
 
           <View style={styles.prefRow}>
@@ -473,7 +621,7 @@ export default function NotificationsScreen() {
             </View>
             <Switch
               value={prefApprovals}
-              onValueChange={setPrefApprovals}
+              onValueChange={(val) => handleTogglePref('expenseApproval', val)}
               thumbColor={prefApprovals ? Colors.PRIMARY : Colors.SURFACE_HIGH}
               trackColor={{ false: Colors.SURFACE_HIGH, true: Colors.PRIMARY_CONTAINER }}
             />
@@ -488,7 +636,7 @@ export default function NotificationsScreen() {
             </View>
             <Switch
               value={prefBudgets}
-              onValueChange={setPrefBudgets}
+              onValueChange={(val) => handleTogglePref('budgetAlerts', val)}
               thumbColor={prefBudgets ? Colors.PRIMARY : Colors.SURFACE_HIGH}
               trackColor={{ false: Colors.SURFACE_HIGH, true: Colors.PRIMARY_CONTAINER }}
             />
@@ -503,7 +651,7 @@ export default function NotificationsScreen() {
             </View>
             <Switch
               value={prefSettlements}
-              onValueChange={setPrefSettlements}
+              onValueChange={(val) => handleTogglePref('settlements', val)}
               thumbColor={prefSettlements ? Colors.PRIMARY : Colors.SURFACE_HIGH}
               trackColor={{ false: Colors.SURFACE_HIGH, true: Colors.PRIMARY_CONTAINER }}
             />
@@ -828,6 +976,37 @@ const styles = StyleSheet.create({
     ...Typography.labelSm,
     color: Colors.ON_SURFACE_VARIANT,
     fontSize: 11,
+  },
+  loadingBox: {
+    paddingVertical: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  errorBanner: {
+    backgroundColor: '#FEE2E2',
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  errorText: {
+    ...Typography.bodySm,
+    color: '#991B1B',
+    flex: 1,
+  },
+  retryBtn: {
+    backgroundColor: Colors.PRIMARY,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Radius.md,
+  },
+  retryBtnText: {
+    ...Typography.labelSm,
+    color: Colors.ON_PRIMARY,
+    fontWeight: '700',
   },
   toast: {
     position: 'absolute',

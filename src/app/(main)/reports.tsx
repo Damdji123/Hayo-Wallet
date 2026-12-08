@@ -1,103 +1,102 @@
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useUser } from '@clerk/expo';
 import Svg, { Circle, G } from 'react-native-svg';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { ApiError } from '@/services/api';
+import {
+  ContributionRecord,
+  ExpenseRecord,
+  GroupDetailsResponse,
+  GroupRecord,
+  GroupSummaryReportResponse,
+  contributionsApi,
+  expensesApi,
+  groupsApi,
+  reportsApi,
+  usersApi,
+} from '@/services/backend';
+import { getCategoryImage, getGroupImage, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
 
-interface MemberStat {
+interface LiveMemberStat {
   id: string;
+  userId: string;
   name: string;
   role?: string;
   avatarText: string;
   avatarBg: string;
-  contributedUGX: number;
-  spentUGX: number;
-  netUGX: number;
-  isYou?: boolean;
+  contributedMinor: number;
+  spentMinor: number;
+  netMinor: number;
+  isYou: boolean;
 }
 
-const MEMBERS: MemberStat[] = [
-  {
-    id: 'm1',
-    name: 'John Doe (You)',
-    role: 'Leader',
-    avatarText: 'JD',
-    avatarBg: Colors.PRIMARY_FIXED,
-    contributedUGX: 600000,
-    spentUGX: 320000,
-    netUGX: 280000,
-    isYou: true,
-  },
-  {
-    id: 'm2',
-    name: 'Jane Doe',
-    role: 'Admin',
-    avatarText: 'JD',
-    avatarBg: Colors.SECONDARY_FIXED,
-    contributedUGX: 500000,
-    spentUGX: 410000,
-    netUGX: 90000,
-  },
-  {
-    id: 'm3',
-    name: 'Mike Doe',
-    avatarText: 'MD',
-    avatarBg: Colors.TERTIARY_FIXED,
-    contributedUGX: 400000,
-    spentUGX: 280000,
-    netUGX: 120000,
-  },
-  {
-    id: 'm4',
-    name: 'Sara Doe',
-    avatarText: 'SD',
-    avatarBg: Colors.SURFACE_CONTAINER_HIGH,
-    contributedUGX: 300000,
-    spentUGX: 240000,
-    netUGX: 60000,
-  },
+interface LiveCategoryRow {
+  key: string;
+  name: string;
+  image: any;
+  pct: number;
+  amountMinor: number;
+  color: string;
+}
+
+const AVATAR_PALETTE = [
+  Colors.PRIMARY_FIXED,
+  Colors.SECONDARY_FIXED,
+  Colors.TERTIARY_FIXED,
+  Colors.SURFACE_CONTAINER_HIGH,
+];
+
+const CATEGORY_COLORS = [
+  Colors.PRIMARY,
+  Colors.SECONDARY,
+  Colors.TERTIARY,
+  Colors.OUTLINE,
 ];
 
 export default function ReportsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ groupId?: string | string[] }>();
+  const paramGroupId = Array.isArray(params.groupId) ? params.groupId[0] : params.groupId;
+
   const { user } = useUser();
   const { lang, setLang, t } = useLanguage();
-  const { currency, formatAmount, openCurrencySelector } = useCurrency();
+  const { currency, formatMinorUnits, openCurrencySelector } = useCurrency();
 
-  const [selectedGroup, setSelectedGroup] = useState<string>('all');
+  const [groups, setGroups] = useState<GroupRecord[]>([]);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(paramGroupId || null);
+  const [periodScope, setPeriodScope] = useState<'all' | 'month'>('all');
+  const [groupDetails, setGroupDetails] = useState<GroupDetailsResponse | null>(null);
+  const [summaryReport, setSummaryReport] = useState<GroupSummaryReportResponse | null>(null);
+  const [contributions, setContributions] = useState<ContributionRecord[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState<boolean>(false);
 
-  // Financial KPI totals (UGX base)
-  const totalContributedUGX = 3000000;
-  const totalSpentUGX = 2450000;
-  const netBalanceUGX = totalContributedUGX - totalSpentUGX; // +550,000
-  const pooledCapUGX = 8000000;
-  const utilizationPct = Math.round((totalSpentUGX / pooledCapUGX) * 100 * 10) / 10; // 30.6%
-  const remainingBufferUGX = pooledCapUGX - totalSpentUGX; // 5,550,000
-
-  // Category shares
-  const categories = [
-    { key: 'food', name: t.reports.categoryFood, image: require('@/assets/images/cart.jpeg'), pct: 38, amount: 931000, color: Colors.PRIMARY },
-    { key: 'housing', name: t.reports.categoryHousing, image: require('@/assets/images/house.jpeg'), pct: 28, amount: 686000, color: Colors.SECONDARY },
-    { key: 'transport', name: t.reports.categoryTransport, image: require('@/assets/images/transport.jpeg'), pct: 18, amount: 441000, color: Colors.TERTIARY },
-    { key: 'leisure', name: t.reports.categoryLeisure, image: require('@/assets/images/trip.jpeg'), pct: 16, amount: 392000, color: Colors.OUTLINE },
-  ];
+  const selectedGroupIdRef = useRef<string | null>(paramGroupId || null);
+  const lastParamGroupRef = useRef<string | undefined>(paramGroupId);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -108,31 +107,324 @@ export default function ReportsScreen() {
     }, 3200);
   };
 
-  const handleExportPdf = () => {
-    const check = RateLimiter.check('export_reports');
-    if (!check.allowed) {
-      showToast(t.reports.rateLimitLocked.replace('{seconds}', String(check.waitSeconds)));
-      return;
-    }
-    RateLimiter.record('export_reports', true);
-    showToast(t.reports.toastExportPdf);
+  const loadReports = useCallback(
+    async (explicitGroupId?: string) => {
+      try {
+        setErrorMsg(null);
+        const [allGroups, me] = await Promise.all([
+          groupsApi.list(),
+          usersApi.getMe().catch(() => null),
+        ]);
+        setGroups(allGroups);
+        if (me?.id) {
+          setCurrentUserId(me.id);
+        }
+
+        if (paramGroupId && lastParamGroupRef.current !== paramGroupId) {
+          lastParamGroupRef.current = paramGroupId;
+          selectedGroupIdRef.current = paramGroupId;
+        }
+
+        let targetId = explicitGroupId || selectedGroupIdRef.current;
+        if (!targetId || !allGroups.some((g) => g.id === targetId)) {
+          targetId = allGroups[0]?.id || null;
+        }
+
+        selectedGroupIdRef.current = targetId;
+        setSelectedGroupId(targetId);
+
+        if (!targetId) {
+          setGroupDetails(null);
+          setSummaryReport(null);
+          setContributions([]);
+          setExpenses([]);
+          return;
+        }
+
+        const [details, summary, contribList, expenseList] = await Promise.all([
+          groupsApi.getDetails(targetId),
+          reportsApi.getSummary(targetId),
+          contributionsApi.listForGroup(targetId).catch(() => [] as ContributionRecord[]),
+          expensesApi.listForGroup(targetId).catch(() => [] as ExpenseRecord[]),
+        ]);
+
+        setGroupDetails(details);
+        setSummaryReport(summary);
+        setContributions(contribList);
+        setExpenses(expenseList);
+      } catch (err) {
+        setErrorMsg(
+          err instanceof ApiError
+            ? err.message
+            : lang === 'fr'
+              ? 'Impossible de charger les rapports financiers.'
+              : 'Unable to load financial reports.'
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [lang, paramGroupId]
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      loadReports();
+    }, [loadReports])
+  );
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadReports();
+  }, [loadReports]);
+
+  const handleSelectGroup = (groupId: string) => {
+    if (groupId === selectedGroupId) return;
+    selectedGroupIdRef.current = groupId;
+    setSelectedGroupId(groupId);
+    setLoading(true);
+    loadReports(groupId);
   };
 
-  const handleExportCsv = () => {
+  const handleCycleGroup = () => {
+    if (groups.length <= 1 || !selectedGroupId) return;
+    const idx = groups.findIndex((g) => g.id === selectedGroupId);
+    const next = groups[(idx + 1) % groups.length];
+    if (next) handleSelectGroup(next.id);
+  };
+
+  const groupCurrency =
+    summaryReport?.baseCurrency ||
+    groupDetails?.financials?.currency ||
+    groupDetails?.baseCurrency ||
+    currency.code;
+
+  const isSameCurrentMonth = (iso?: string | null) => {
+    if (!iso) return false;
+    const d = new Date(iso);
+    const now = new Date();
+    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  };
+
+  const scopedContributions = useMemo(
+    () =>
+      periodScope === 'month'
+        ? contributions.filter((c) => c.payments?.some((p) => isSameCurrentMonth(p.paidAt)))
+        : contributions,
+    [contributions, periodScope]
+  );
+
+  const scopedExpenses = useMemo(
+    () =>
+      expenses.filter(
+        (e) =>
+          e.status !== 'REJECTED' &&
+          (periodScope === 'month' ? isSameCurrentMonth(e.expenseDate || e.createdAt) : true)
+      ),
+    [expenses, periodScope]
+  );
+
+  const totalContributedMinor =
+    periodScope === 'all' && summaryReport
+      ? summaryReport.summary.totalCollected
+      : scopedContributions.reduce((acc, c) => acc + c.totalPaid, 0);
+
+  const totalSpentMinor =
+    periodScope === 'all' && summaryReport
+      ? summaryReport.summary.totalSpent
+      : scopedExpenses.reduce((acc, e) => acc + e.amount, 0);
+
+  const netBalanceMinor = totalContributedMinor - totalSpentMinor;
+
+  const pooledCapMinor =
+    (groupDetails?.financials?.monthlyBudget ?? 0) > 0
+      ? groupDetails!.financials!.monthlyBudget!
+      : totalContributedMinor;
+
+  const utilizationPct =
+    pooledCapMinor > 0
+      ? Math.round((totalSpentMinor / pooledCapMinor) * 1000) / 10
+      : 0;
+  const remainingBufferMinor = Math.max(0, pooledCapMinor - totalSpentMinor);
+
+  const categories: LiveCategoryRow[] = useMemo(() => {
+    if (periodScope === 'all' && summaryReport?.categoryBreakdown?.length) {
+      const totalAmt = Math.max(
+        1,
+        summaryReport.categoryBreakdown.reduce((acc, item) => acc + item.amount, 0)
+      );
+      return summaryReport.categoryBreakdown.map((item, idx) => {
+        const label = item.name || t.addExpense.other;
+        const pct =
+          typeof item.percentage === 'number'
+            ? Math.round(item.percentage)
+            : Math.round((item.amount / totalAmt) * 100);
+        return {
+          key: `${label}-${idx}`,
+          name: label,
+          image: getCategoryImage(label),
+          pct: Math.max(0, pct),
+          amountMinor: item.amount,
+          color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
+        };
+      });
+    }
+
+    const bucket = new Map<string, { name: string; icon?: string; amountMinor: number }>();
+    for (const exp of scopedExpenses) {
+      const catName =
+        (lang === 'fr' ? exp.category?.nameFr : exp.category?.nameEn) ||
+        exp.category?.name ||
+        t.addExpense.other;
+      const key = exp.categoryId || catName;
+      const prev = bucket.get(key) || {
+        name: catName,
+        icon: exp.category?.icon || undefined,
+        amountMinor: 0,
+      };
+      prev.amountMinor += exp.amount;
+      bucket.set(key, prev);
+    }
+
+    const sorted = Array.from(bucket.entries()).sort((a, b) => b[1].amountMinor - a[1].amountMinor);
+    const totalAmt = Math.max(
+      1,
+      sorted.reduce((acc, [, v]) => acc + v.amountMinor, 0)
+    );
+    return sorted.map(([key, v], idx) => ({
+      key,
+      name: v.name,
+      image: getCategoryImage(v.icon || v.name),
+      pct: Math.round((v.amountMinor / totalAmt) * 100),
+      amountMinor: v.amountMinor,
+      color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
+    }));
+  }, [lang, periodScope, scopedExpenses, summaryReport, t.addExpense.other]);
+
+  const memberStats: LiveMemberStat[] = useMemo(() => {
+    const activeMembers = (groupDetails?.members || []).filter((m) => m.status === 'ACTIVE');
+    return activeMembers.map((m, idx) => {
+      const fullName =
+        [m.user.firstName, m.user.lastName].filter(Boolean).join(' ').trim() ||
+        m.user.email ||
+        'Member';
+      const isYou =
+        Boolean(currentUserId && m.userId === currentUserId) ||
+        Boolean(
+          user?.primaryEmailAddress?.emailAddress &&
+            m.user.email?.toLowerCase() === user.primaryEmailAddress.emailAddress.toLowerCase()
+        );
+      const contributedMinor = scopedContributions
+        .filter((c) => c.contributorId === m.userId)
+        .reduce((acc, c) => acc + c.totalPaid, 0);
+      const spentMinor = scopedExpenses
+        .filter((e) => e.paidById === m.userId)
+        .reduce((acc, e) => acc + e.amount, 0);
+
+      return {
+        id: m.id,
+        userId: m.userId,
+        name: isYou ? `${fullName} (${lang === 'fr' ? 'Vous' : 'You'})` : fullName,
+        role: m.role,
+        avatarText: getInitials(m.user.firstName, m.user.lastName, fullName.slice(0, 2).toUpperCase()),
+        avatarBg: AVATAR_PALETTE[idx % AVATAR_PALETTE.length],
+        contributedMinor,
+        spentMinor,
+        netMinor: contributedMinor - spentMinor,
+        isYou,
+      };
+    });
+  }, [
+    currentUserId,
+    groupDetails?.members,
+    lang,
+    scopedContributions,
+    scopedExpenses,
+    user?.primaryEmailAddress?.emailAddress,
+  ]);
+
+  const handleExportPdf = async () => {
     const check = RateLimiter.check('export_reports');
     if (!check.allowed) {
       showToast(t.reports.rateLimitLocked.replace('{seconds}', String(check.waitSeconds)));
       return;
     }
     RateLimiter.record('export_reports', true);
-    showToast(t.reports.toastExportCsv);
+
+    const groupTitle = groupDetails?.name || 'SharedWallet';
+    const catLines = categories
+      .map((c) => `- ${c.name}: ${formatMinorUnits(c.amountMinor, groupCurrency)} (${c.pct}%)`)
+      .join('\n');
+    const memberLines = memberStats
+      .map(
+        (m) =>
+          `- ${m.name}: ${t.reports.contributed} ${formatMinorUnits(m.contributedMinor, groupCurrency)} | ${t.reports.spent} ${formatMinorUnits(m.spentMinor, groupCurrency)} | Net ${formatMinorUnits(m.netMinor, groupCurrency)}`
+      )
+      .join('\n');
+
+    const reportText = [
+      `SharedWallet Financial Report — ${groupTitle}`,
+      `${t.reports.totalContributed}: ${formatMinorUnits(totalContributedMinor, groupCurrency)}`,
+      `${t.reports.totalSpent}: ${formatMinorUnits(totalSpentMinor, groupCurrency)}`,
+      `${t.reports.netBalanceCard}: ${formatMinorUnits(netBalanceMinor, groupCurrency)}`,
+      `Utilization: ${utilizationPct}%`,
+      '',
+      `${t.reports.categoryBreakdown}:`,
+      catLines || '-',
+      '',
+      `${t.reports.memberParticipation}:`,
+      memberLines || '-',
+    ].join('\n');
+
+    try {
+      await Share.share({
+        message: reportText,
+        title: `SharedWallet Report (${groupTitle})`,
+      });
+      showToast(t.reports.toastExportPdf);
+    } catch {
+      showToast(t.reports.toastExportPdf);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    const check = RateLimiter.check('export_reports');
+    if (!check.allowed) {
+      showToast(t.reports.rateLimitLocked.replace('{seconds}', String(check.waitSeconds)));
+      return;
+    }
+    RateLimiter.record('export_reports', true);
+
+    const groupTitle = groupDetails?.name || 'SharedWallet';
+    const header = 'Section,Label,Currency,Amount,SharePct';
+    const summaryRows = [
+      `Summary,Contributed,${groupCurrency},${totalContributedMinor},100`,
+      `Summary,Spent,${groupCurrency},${totalSpentMinor},${utilizationPct}`,
+      `Summary,Net,${groupCurrency},${netBalanceMinor},`,
+    ];
+    const catRows = categories.map(
+      (c) => `Category,"${c.name.replace(/"/g, '""')}",${groupCurrency},${c.amountMinor},${c.pct}`
+    );
+    const csv = [header, ...summaryRows, ...catRows].join('\n');
+
+    try {
+      await Share.share({
+        message: csv,
+        title: `SharedWallet CSV (${groupTitle})`,
+      });
+      showToast(t.reports.toastExportCsv);
+    } catch {
+      showToast(t.reports.toastExportCsv);
+    }
   };
 
   // SVG Gauge calculations
   const radius = 54;
   const strokeWidth = 12;
   const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (circumference * utilizationPct) / 100;
+  const clampedUtilization = Math.min(100, Math.max(0, utilizationPct));
+  const strokeDashoffset = circumference - (circumference * clampedUtilization) / 100;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -183,7 +475,7 @@ export default function ReportsScreen() {
             accessibilityLabel="View profile"
           >
             <Text style={styles.profileAvatarText}>
-              {user?.firstName?.charAt(0) || 'A'}
+              {getInitials(user?.firstName, user?.lastName, 'A')}
             </Text>
           </Pressable>
         </View>
@@ -205,6 +497,14 @@ export default function ReportsScreen() {
         style={styles.scrollArea}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={Colors.PRIMARY}
+            colors={[Colors.PRIMARY]}
+          />
+        }
       >
         {/* ── Segment Switcher (Summary vs Trends) ── */}
         <View style={styles.segmentContainer}>
@@ -215,264 +515,385 @@ export default function ReportsScreen() {
           </Pressable>
           <Pressable
             style={styles.segmentTab}
-            onPress={() => router.push('/(main)/trends' as any)}
+            onPress={() =>
+              router.push(
+                selectedGroupId
+                  ? (`/(main)/trends?groupId=${selectedGroupId}` as any)
+                  : ('/(main)/trends' as any)
+              )
+            }
           >
             <Text style={styles.segmentTabText}>{t.reports.segmentTrends}</Text>
           </Pressable>
         </View>
 
+        {/* ── Group Strip (Direct Selection) ── */}
+        {groups.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.groupSwitchStrip}
+          >
+            {groups.map((grp) => {
+              const active = grp.id === selectedGroupId;
+              return (
+                <Pressable
+                  key={grp.id}
+                  style={[styles.groupSwitchChip, active && styles.groupSwitchChipActive]}
+                  onPress={() => handleSelectGroup(grp.id)}
+                >
+                  <Image
+                    source={getGroupImage(grp.type)}
+                    style={{ width: 14, height: 14, borderRadius: 3 }}
+                    resizeMode="contain"
+                  />
+                  <Text
+                    style={[styles.groupSwitchChipText, active && styles.groupSwitchChipTextActive]}
+                    numberOfLines={1}
+                  >
+                    {grp.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
+
         {/* ── Dual Selector Bar (Group & Period) ── */}
         <View style={styles.dualFilterRow}>
-          <Pressable
-            style={styles.filterChip}
-            onPress={() =>
-              setSelectedGroup((prev) =>
-                prev === 'all' ? 'Family' : prev === 'Family' ? 'Kampala Trip' : 'all'
-              )
-            }
-          >
+          <Pressable style={styles.filterChip} onPress={handleCycleGroup}>
             <Image
-              source={require('@/assets/images/group.jpeg')}
+              source={getGroupImage(groupDetails?.type)}
               style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
               resizeMode="contain"
             />
-            <Text style={styles.filterChipText}>
-              {selectedGroup === 'all'
-                ? t.reports.allGroups
-                : selectedGroup === 'Family'
-                ? 'Family Pot'
-                : 'Kampala Trip'}
+            <Text style={styles.filterChipText} numberOfLines={1}>
+              {groupDetails?.name || t.reports.allGroups}
             </Text>
             <Text style={styles.filterChipArrow}>▾</Text>
           </Pressable>
 
-          <View style={styles.filterChip}>
+          <Pressable
+            style={styles.filterChip}
+            onPress={() => setPeriodScope((prev) => (prev === 'all' ? 'month' : 'all'))}
+          >
             <Image
               source={require('@/assets/images/salaire.jpeg')}
               style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
               resizeMode="cover"
             />
-            <Text style={styles.filterChipText}>{t.reports.thisMonth}</Text>
+            <Text style={styles.filterChipText}>
+              {periodScope === 'month'
+                ? t.reports.thisMonth
+                : lang === 'fr'
+                  ? 'Tout l’historique'
+                  : 'All Time'}
+            </Text>
             <Text style={styles.filterChipArrow}>▾</Text>
-          </View>
+          </Pressable>
         </View>
 
-        {/* ── Gradient KPI Card: Net Balance ── */}
-        <View style={[styles.kpiCard, Shadows.md]}>
-          <View style={styles.kpiTopRow}>
-            <Text style={styles.kpiEyebrow}>{t.reports.netBalanceCard}</Text>
-            <View style={styles.kpiTag}>
-              <Text style={styles.kpiTagText}>{t.reports.netYouAreOwed}</Text>
-            </View>
+        {errorMsg && (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+            <Pressable style={styles.retryBtn} onPress={() => loadReports()}>
+              <Text style={styles.retryBtnText}>{lang === 'fr' ? 'Réessayer' : 'Retry'}</Text>
+            </Pressable>
           </View>
+        )}
 
-          <Text style={styles.kpiMainAmount}>+{formatAmount(netBalanceUGX)}</Text>
-
-          <View style={styles.kpiDivider} />
-
-          <View style={styles.kpiStatsRow}>
-            <View style={styles.kpiStatItem}>
-              <Text style={styles.kpiStatLabel}>{t.reports.totalContributed}</Text>
-              <Text style={styles.kpiStatValue}>{formatAmount(totalContributedUGX)}</Text>
-            </View>
-            <View style={styles.kpiStatDivider} />
-            <View style={styles.kpiStatItem}>
-              <Text style={styles.kpiStatLabel}>{t.reports.totalSpent}</Text>
-              <Text style={styles.kpiStatValue}>{formatAmount(totalSpentUGX)}</Text>
-            </View>
+        {loading && !refreshing && groups.length === 0 ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.PRIMARY} />
           </View>
-        </View>
-
-        {/* ── Pooled Utilization Gauge Card ── */}
-        <View style={[styles.card, Shadows.sm]}>
-          <View style={styles.cardHeaderRow}>
-            <View>
-              <Text style={styles.cardTitle}>{t.reports.pooledGaugeTitle}</Text>
-              <Text style={styles.cardSubtitle}>
-                {t.reports.pooledGaugeSub.replace('{cap}', formatAmount(pooledCapUGX))}
-              </Text>
-            </View>
-            <View style={styles.gaugePercentChip}>
-              <Text style={styles.gaugePercentText}>{utilizationPct}%</Text>
-            </View>
-          </View>
-
-          {/* Circular SVG Gauge */}
-          <View style={styles.gaugeWrap}>
-            <Svg width="140" height="140" viewBox="0 0 140 140">
-              <G rotation="-90" origin="70, 70">
-                {/* Background Ring */}
-                <Circle
-                  cx="70"
-                  cy="70"
-                  r={radius}
-                  stroke={Colors.SURFACE_CONTAINER_HIGH}
-                  strokeWidth={strokeWidth}
-                  fill="none"
-                />
-                {/* Active Progress Ring */}
-                <Circle
-                  cx="70"
-                  cy="70"
-                  r={radius}
-                  stroke={Colors.SECONDARY}
-                  strokeWidth={strokeWidth}
-                  strokeDasharray={`${circumference} ${circumference}`}
-                  strokeDashoffset={strokeDashoffset}
-                  strokeLinecap="round"
-                  fill="none"
-                />
-              </G>
-            </Svg>
-            <View style={styles.gaugeCenterLabel}>
-              <Text style={styles.gaugeCenterPercent}>{utilizationPct}%</Text>
-              <Text style={styles.gaugeCenterSub}>Active</Text>
-            </View>
-          </View>
-
-          <View style={styles.gaugeBufferRow}>
-            <Image
-              source={require('@/assets/images/padlock.jpeg')}
-              style={{ width: 16, height: 16, borderRadius: 8, marginRight: 4 }}
-              resizeMode="cover"
-            />
-            <Text style={styles.gaugeBufferText}>
-              {t.reports.remainingBuffer.replace('{amount}', formatAmount(remainingBufferUGX))}
+        ) : groups.length === 0 ? (
+          <View style={[styles.emptyCard, Shadows.sm]}>
+            <Text style={styles.emptyTitle}>
+              {lang === 'fr' ? 'Aucun groupe disponible' : 'No Group Wallets Yet'}
+            </Text>
+            <Text style={styles.emptySub}>
+              {lang === 'fr'
+                ? 'Créez ou rejoignez un portefeuille partagé pour générer des rapports.'
+                : 'Create or join a shared wallet group to view live reports.'}
             </Text>
           </View>
-        </View>
-
-        {/* ── Category Breakdown Card ── */}
-        <View style={[styles.card, Shadows.sm]}>
-          <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardTitle}>{t.reports.categoryBreakdown}</Text>
-            <Text style={styles.categoryCountTag}>4 Categories</Text>
-          </View>
-
-          {/* Segmented multi-colored bar */}
-          <View style={styles.categoryBarTrack}>
-            {categories.map((c) => (
-              <View
-                key={c.key}
-                style={[
-                  styles.categoryBarSegment,
-                  { width: `${c.pct}%`, backgroundColor: c.color },
-                ]}
-              />
-            ))}
-          </View>
-
-          {/* Category List */}
-          <View style={styles.categoryList}>
-            {categories.map((cat) => (
-              <View key={cat.key} style={styles.categoryRow}>
-                <View style={styles.categoryLeft}>
-                  <View style={[styles.catIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER_LOW }]}>
-                    <Image
-                      source={cat.image}
-                      style={{ width: 18, height: 18, borderRadius: Radius.xs }}
-                      resizeMode="contain"
-                    />
-                  </View>
-                  <View>
-                    <Text style={styles.catName}>{cat.name}</Text>
-                    <Text style={styles.catPct}>{cat.pct}% of pool</Text>
-                  </View>
+        ) : (
+          <>
+            {/* ── Gradient KPI Card: Net Balance ── */}
+            <View style={[styles.kpiCard, Shadows.md]}>
+              <View style={styles.kpiTopRow}>
+                <Text style={styles.kpiEyebrow}>{t.reports.netBalanceCard}</Text>
+                <View style={styles.kpiTag}>
+                  <Text style={styles.kpiTagText}>
+                    {netBalanceMinor >= 0
+                      ? t.reports.netYouAreOwed
+                      : lang === 'fr'
+                        ? 'Déficit du pot'
+                        : 'Pool Deficit'}
+                  </Text>
                 </View>
-                <Text style={styles.catAmount}>{formatAmount(cat.amount)}</Text>
               </View>
-            ))}
-          </View>
-        </View>
 
-        {/* ── Member Participation & Balances ── */}
-        <View style={[styles.card, Shadows.sm]}>
-          <View style={styles.cardHeaderRow}>
-            <View>
-              <Text style={styles.cardTitle}>{t.reports.memberParticipation}</Text>
-              <Text style={styles.cardSubtitle}>
-                {t.reports.activeCount.replace('{count}', String(MEMBERS.length))}
+              <Text style={styles.kpiMainAmount}>
+                {netBalanceMinor >= 0 ? '+' : ''}
+                {formatMinorUnits(netBalanceMinor, groupCurrency)}
               </Text>
-            </View>
-          </View>
 
-          <View style={styles.membersList}>
-            {MEMBERS.map((member) => (
-              <View key={member.id} style={styles.memberCard}>
-                <View style={styles.memberTopRow}>
-                  <View style={styles.memberIdentity}>
-                    <View style={[styles.memberAvatar, { backgroundColor: member.avatarBg }]}>
-                      <Text style={styles.memberAvatarText}>{member.avatarText}</Text>
-                    </View>
-                    <Text style={styles.memberName}>{member.name}</Text>
-                    {member.role && (
-                      <View style={styles.roleTag}>
-                        <Text style={styles.roleTagText}>{member.role}</Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text style={styles.memberNet}>+{formatAmount(member.netUGX)} net</Text>
-                </View>
+              <View style={styles.kpiDivider} />
 
-                <View style={styles.memberNumbersRow}>
-                  <Text style={styles.memberMeta}>
-                    {t.reports.contributed}:{' '}
-                    <Text style={styles.memberMetaVal}>{formatAmount(member.contributedUGX)}</Text>
+              <View style={styles.kpiStatsRow}>
+                <View style={styles.kpiStatItem}>
+                  <Text style={styles.kpiStatLabel}>{t.reports.totalContributed}</Text>
+                  <Text style={styles.kpiStatValue}>
+                    {formatMinorUnits(totalContributedMinor, groupCurrency)}
                   </Text>
-                  <Text style={styles.memberMeta}>
-                    {t.reports.spent}:{' '}
-                    <Text style={styles.memberMetaVal}>{formatAmount(member.spentUGX)}</Text>
+                </View>
+                <View style={styles.kpiStatDivider} />
+                <View style={styles.kpiStatItem}>
+                  <Text style={styles.kpiStatLabel}>{t.reports.totalSpent}</Text>
+                  <Text style={styles.kpiStatValue}>
+                    {formatMinorUnits(totalSpentMinor, groupCurrency)}
                   </Text>
                 </View>
               </View>
-            ))}
-          </View>
-        </View>
+            </View>
 
-        {/* ── Idempotent Offline Sync Notice ── */}
-        <View style={styles.syncNoticeBox}>
-          <Image
-            source={require('@/assets/images/cloud.jpeg')}
-            style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 6 }}
-            resizeMode="contain"
-          />
-          <Text style={styles.syncNoticeText}>{t.reports.offlineSyncNotice}</Text>
-          <View style={styles.syncActiveDot} />
-        </View>
+            {/* ── Pooled Utilization Gauge Card ── */}
+            <View style={[styles.card, Shadows.sm]}>
+              <View style={styles.cardHeaderRow}>
+                <View>
+                  <Text style={styles.cardTitle}>{t.reports.pooledGaugeTitle}</Text>
+                  <Text style={styles.cardSubtitle}>
+                    {t.reports.pooledGaugeSub.replace(
+                      '{cap}',
+                      formatMinorUnits(pooledCapMinor, groupCurrency)
+                    )}
+                  </Text>
+                </View>
+                <View style={styles.gaugePercentChip}>
+                  <Text style={styles.gaugePercentText}>{utilizationPct}%</Text>
+                </View>
+              </View>
 
-        {/* ── Export & Audit Actions ── */}
-        <View style={styles.exportSection}>
-          <Pressable
-            style={styles.detailedAuditBtn}
-            onPress={() => router.push('/(main)/audit-log' as any)}
-            accessibilityLabel={t.reports.viewDetailedAudit}
-          >
-            <Image
-              source={require('@/assets/images/padlock.jpeg')}
-              style={{ width: 18, height: 18, borderRadius: 9, marginRight: 6 }}
-              resizeMode="cover"
-            />
-            <Text style={styles.detailedAuditBtnText}>{t.reports.viewDetailedAudit}</Text>
-          </Pressable>
+              {/* Circular SVG Gauge */}
+              <View style={styles.gaugeWrap}>
+                <Svg width="140" height="140" viewBox="0 0 140 140">
+                  <G rotation="-90" origin="70, 70">
+                    {/* Background Ring */}
+                    <Circle
+                      cx="70"
+                      cy="70"
+                      r={radius}
+                      stroke={Colors.SURFACE_CONTAINER_HIGH}
+                      strokeWidth={strokeWidth}
+                      fill="none"
+                    />
+                    {/* Active Progress Ring */}
+                    <Circle
+                      cx="70"
+                      cy="70"
+                      r={radius}
+                      stroke={clampedUtilization > 85 ? Colors.ERROR : Colors.SECONDARY}
+                      strokeWidth={strokeWidth}
+                      strokeDasharray={`${circumference} ${circumference}`}
+                      strokeDashoffset={strokeDashoffset}
+                      strokeLinecap="round"
+                      fill="none"
+                    />
+                  </G>
+                </Svg>
+                <View style={styles.gaugeCenterLabel}>
+                  <Text style={styles.gaugeCenterPercent}>{utilizationPct}%</Text>
+                  <Text style={styles.gaugeCenterSub}>
+                    {lang === 'fr' ? 'Actif' : 'Active'}
+                  </Text>
+                </View>
+              </View>
 
-          <View style={styles.dualExportRow}>
-            <Pressable
-              style={styles.exportFileBtn}
-              onPress={handleExportPdf}
-              accessibilityLabel={t.reports.exportPdf}
-            >
-              <Text style={styles.exportFileBtnText}>{t.reports.exportPdf}</Text>
-            </Pressable>
+              <View style={styles.gaugeBufferRow}>
+                <Image
+                  source={require('@/assets/images/padlock.jpeg')}
+                  style={{ width: 16, height: 16, borderRadius: 8, marginRight: 4 }}
+                  resizeMode="cover"
+                />
+                <Text style={styles.gaugeBufferText}>
+                  {t.reports.remainingBuffer.replace(
+                    '{amount}',
+                    formatMinorUnits(remainingBufferMinor, groupCurrency)
+                  )}
+                </Text>
+              </View>
+            </View>
 
-            <Pressable
-              style={styles.exportFileBtn}
-              onPress={handleExportCsv}
-              accessibilityLabel={t.reports.exportCsv}
-            >
-              <Text style={styles.exportFileBtnText}>{t.reports.exportCsv}</Text>
-            </Pressable>
-          </View>
-        </View>
+            {/* ── Category Breakdown Card ── */}
+            <View style={[styles.card, Shadows.sm]}>
+              <View style={styles.cardHeaderRow}>
+                <Text style={styles.cardTitle}>{t.reports.categoryBreakdown}</Text>
+                <Text style={styles.categoryCountTag}>
+                  {categories.length} {lang === 'fr' ? 'Catégories' : 'Categories'}
+                </Text>
+              </View>
+
+              {categories.length === 0 ? (
+                <Text style={styles.emptySub}>
+                  {lang === 'fr'
+                    ? 'Aucune dépense enregistrée pour cette période.'
+                    : 'No categorized expenses recorded for this period yet.'}
+                </Text>
+              ) : (
+                <>
+                  {/* Segmented multi-colored bar */}
+                  <View style={styles.categoryBarTrack}>
+                    {categories.map((c) => (
+                      <View
+                        key={c.key}
+                        style={[
+                          styles.categoryBarSegment,
+                          { width: `${Math.max(4, c.pct)}%`, backgroundColor: c.color },
+                        ]}
+                      />
+                    ))}
+                  </View>
+
+                  {/* Category List */}
+                  <View style={styles.categoryList}>
+                    {categories.map((cat) => (
+                      <View key={cat.key} style={styles.categoryRow}>
+                        <View style={styles.categoryLeft}>
+                          <View
+                            style={[
+                              styles.catIconWrap,
+                              { backgroundColor: Colors.SURFACE_CONTAINER_LOW },
+                            ]}
+                          >
+                            <Image
+                              source={cat.image}
+                              style={{ width: 18, height: 18, borderRadius: Radius.xs }}
+                              resizeMode="contain"
+                            />
+                          </View>
+                          <View>
+                            <Text style={styles.catName}>{cat.name}</Text>
+                            <Text style={styles.catPct}>
+                              {cat.pct}% {lang === 'fr' ? 'du total' : 'of pool'}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={styles.catAmount}>
+                          {formatMinorUnits(cat.amountMinor, groupCurrency)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              )}
+            </View>
+
+            {/* ── Member Participation & Balances ── */}
+            <View style={[styles.card, Shadows.sm]}>
+              <View style={styles.cardHeaderRow}>
+                <View>
+                  <Text style={styles.cardTitle}>{t.reports.memberParticipation}</Text>
+                  <Text style={styles.cardSubtitle}>
+                    {t.reports.activeCount.replace('{count}', String(memberStats.length))}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.membersList}>
+                {memberStats.map((member) => (
+                  <View key={member.id} style={styles.memberCard}>
+                    <View style={styles.memberTopRow}>
+                      <View style={styles.memberIdentity}>
+                        <View style={[styles.memberAvatar, { backgroundColor: member.avatarBg }]}>
+                          <Text style={styles.memberAvatarText}>{member.avatarText}</Text>
+                        </View>
+                        <Text style={styles.memberName} numberOfLines={1}>
+                          {member.name}
+                        </Text>
+                        {member.role && (
+                          <View style={styles.roleTag}>
+                            <Text style={styles.roleTagText}>{member.role}</Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text style={styles.memberNet}>
+                        {member.netMinor >= 0 ? '+' : ''}
+                        {formatMinorUnits(member.netMinor, groupCurrency)} net
+                      </Text>
+                    </View>
+
+                    <View style={styles.memberNumbersRow}>
+                      <Text style={styles.memberMeta}>
+                        {t.reports.contributed}:{' '}
+                        <Text style={styles.memberMetaVal}>
+                          {formatMinorUnits(member.contributedMinor, groupCurrency)}
+                        </Text>
+                      </Text>
+                      <Text style={styles.memberMeta}>
+                        {t.reports.spent}:{' '}
+                        <Text style={styles.memberMetaVal}>
+                          {formatMinorUnits(member.spentMinor, groupCurrency)}
+                        </Text>
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {/* ── Idempotent Offline Sync Notice ── */}
+            <View style={styles.syncNoticeBox}>
+              <Image
+                source={require('@/assets/images/cloud.jpeg')}
+                style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 6 }}
+                resizeMode="contain"
+              />
+              <Text style={styles.syncNoticeText}>{t.reports.offlineSyncNotice}</Text>
+              <View style={styles.syncActiveDot} />
+            </View>
+
+            {/* ── Export & Audit Actions ── */}
+            <View style={styles.exportSection}>
+              <Pressable
+                style={styles.detailedAuditBtn}
+                onPress={() =>
+                  router.push(
+                    selectedGroupId
+                      ? (`/(main)/audit-log?groupId=${selectedGroupId}` as any)
+                      : ('/(main)/audit-log' as any)
+                  )
+                }
+                accessibilityLabel={t.reports.viewDetailedAudit}
+              >
+                <Image
+                  source={require('@/assets/images/padlock.jpeg')}
+                  style={{ width: 18, height: 18, borderRadius: 9, marginRight: 6 }}
+                  resizeMode="cover"
+                />
+                <Text style={styles.detailedAuditBtnText}>{t.reports.viewDetailedAudit}</Text>
+              </Pressable>
+
+              <View style={styles.dualExportRow}>
+                <Pressable
+                  style={styles.exportFileBtn}
+                  onPress={handleExportPdf}
+                  accessibilityLabel={t.reports.exportPdf}
+                >
+                  <Text style={styles.exportFileBtnText}>{t.reports.exportPdf}</Text>
+                </Pressable>
+
+                <Pressable
+                  style={styles.exportFileBtn}
+                  onPress={handleExportCsv}
+                  accessibilityLabel={t.reports.exportCsv}
+                >
+                  <Text style={styles.exportFileBtnText}>{t.reports.exportCsv}</Text>
+                </Pressable>
+              </View>
+            </View>
+          </>
+        )}
       </ScrollView>
 
       {/* ── Standard 5-Tab Bottom Navigation Bar ── */}
@@ -1006,5 +1427,81 @@ const styles = StyleSheet.create({
     color: Colors.ON_PRIMARY,
     fontWeight: '700',
     lineHeight: 26,
+  },
+  groupSwitchStrip: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  groupSwitchChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.SURFACE_CONTAINER_LOWEST,
+    borderWidth: 1,
+    borderColor: Colors.OUTLINE_VARIANT,
+  },
+  groupSwitchChipActive: {
+    backgroundColor: Colors.PRIMARY,
+    borderColor: Colors.PRIMARY,
+  },
+  groupSwitchChipText: {
+    ...Typography.labelSm,
+    color: Colors.ON_SURFACE_VARIANT,
+    fontWeight: '700',
+    maxWidth: 130,
+  },
+  groupSwitchChipTextActive: {
+    color: Colors.ON_PRIMARY,
+  },
+  loadingBox: {
+    paddingVertical: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorBanner: {
+    backgroundColor: '#FEE2E2',
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  errorText: {
+    ...Typography.bodySm,
+    color: '#991B1B',
+    flex: 1,
+  },
+  retryBtn: {
+    backgroundColor: Colors.PRIMARY,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Radius.md,
+  },
+  retryBtnText: {
+    ...Typography.labelSm,
+    color: Colors.ON_PRIMARY,
+    fontWeight: '700',
+  },
+  emptyCard: {
+    backgroundColor: Colors.SURFACE_CONTAINER_LOWEST,
+    borderRadius: Radius.lg,
+    padding: Spacing.xl,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyTitle: {
+    ...Typography.headlineSm,
+    color: Colors.ON_SURFACE,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  emptySub: {
+    ...Typography.bodySm,
+    color: Colors.ON_SURFACE_VARIANT,
+    textAlign: 'center',
   },
 });

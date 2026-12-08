@@ -1,51 +1,79 @@
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useUser } from '@clerk/expo';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { ApiError } from '@/services/api';
+import {
+  ContributionRecord,
+  ExpenseRecord,
+  GroupDetailsResponse,
+  GroupRecord,
+  GroupSummaryReportResponse,
+  TrendsReportResponse,
+  contributionsApi,
+  expensesApi,
+  groupsApi,
+  reportsApi,
+  usersApi,
+} from '@/services/backend';
+import { getCategoryImage, getGroupImage, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
 
 type PeriodMode = 'week' | 'month' | 'year';
 
+const PEER_COLORS = [
+  Colors.PRIMARY,
+  Colors.SECONDARY,
+  Colors.TERTIARY,
+  Colors.OUTLINE,
+];
+
 export default function TrendsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ groupId?: string | string[] }>();
+  const paramGroupId = Array.isArray(params.groupId) ? params.groupId[0] : params.groupId;
+
   const { user } = useUser();
   const { lang, setLang, t } = useLanguage();
-  const { currency, formatAmount, openCurrencySelector } = useCurrency();
+  const { currency, formatMinorUnits, openCurrencySelector } = useCurrency();
 
   const [period, setPeriod] = useState<PeriodMode>('month');
-  const [selectedWeek, setSelectedWeek] = useState<number>(4);
+  const [selectedPointIdx, setSelectedPointIdx] = useState<number>(0);
+  const [groups, setGroups] = useState<GroupRecord[]>([]);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(paramGroupId || null);
+  const [groupDetails, setGroupDetails] = useState<GroupDetailsResponse | null>(null);
+  const [trendsReport, setTrendsReport] = useState<TrendsReportResponse | null>(null);
+  const [summaryReport, setSummaryReport] = useState<GroupSummaryReportResponse | null>(null);
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [contributions, setContributions] = useState<ContributionRecord[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [compareExpanded, setCompareExpanded] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState<boolean>(false);
-  const [rateLimitLockout, setRateLimitLockout] = useState<number>(0);
 
-  // Monetary base values (in UGX anchor)
-  const spentUGX = 1250000;
-  const budgetCapUGX = 1800000;
-  const dailyBurnUGX = Math.round(spentUGX / 30);
-  const burnPercentage = Math.min(100, Math.round((spentUGX / budgetCapUGX) * 100 * 10) / 10);
-
-  // Weekly data points for the trajectory
-  const weeklyData = [
-    { week: 1, label: 'W1', amountUGX: 240000 },
-    { week: 2, label: 'W2', amountUGX: 580000 },
-    { week: 3, label: 'W3', amountUGX: 890000 },
-    { week: 4, label: 'W4', amountUGX: 1250000 },
-  ];
+  const selectedGroupIdRef = useRef<string | null>(paramGroupId || null);
+  const lastParamGroupRef = useRef<string | undefined>(paramGroupId);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -56,27 +84,311 @@ export default function TrendsScreen() {
     }, 3200);
   };
 
-  const handleExport = () => {
+  const loadTrends = useCallback(
+    async (explicitGroupId?: string, explicitPeriod?: PeriodMode) => {
+      try {
+        setErrorMsg(null);
+        const activePeriod = explicitPeriod || period;
+        const [allGroups, me] = await Promise.all([
+          groupsApi.list(),
+          usersApi.getMe().catch(() => null),
+        ]);
+        setGroups(allGroups);
+        if (me?.id) {
+          setCurrentUserId(me.id);
+        }
+
+        if (paramGroupId && lastParamGroupRef.current !== paramGroupId) {
+          lastParamGroupRef.current = paramGroupId;
+          selectedGroupIdRef.current = paramGroupId;
+        }
+
+        let targetId = explicitGroupId || selectedGroupIdRef.current;
+        if (!targetId || !allGroups.some((g) => g.id === targetId)) {
+          targetId = allGroups[0]?.id || null;
+        }
+
+        selectedGroupIdRef.current = targetId;
+        setSelectedGroupId(targetId);
+
+        if (!targetId) {
+          setGroupDetails(null);
+          setTrendsReport(null);
+          setSummaryReport(null);
+          setExpenses([]);
+          setContributions([]);
+          return;
+        }
+
+        const [details, trends, summary, expList, contribList] = await Promise.all([
+          groupsApi.getDetails(targetId),
+          reportsApi.getTrends(targetId, activePeriod),
+          reportsApi.getSummary(targetId).catch(() => null),
+          expensesApi.listForGroup(targetId).catch(() => [] as ExpenseRecord[]),
+          contributionsApi.listForGroup(targetId).catch(() => [] as ContributionRecord[]),
+        ]);
+
+        setGroupDetails(details);
+        setTrendsReport(trends);
+        setSummaryReport(summary);
+        setExpenses(expList);
+        setContributions(contribList);
+        setSelectedPointIdx(Math.max(0, (trends?.points?.length || 1) - 1));
+      } catch (err) {
+        setErrorMsg(
+          err instanceof ApiError
+            ? err.message
+            : lang === 'fr'
+              ? 'Impossible de charger les tendances.'
+              : 'Unable to load spending trends.'
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [lang, paramGroupId, period]
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      loadTrends();
+    }, [loadTrends])
+  );
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadTrends();
+  }, [loadTrends]);
+
+  const handleSelectGroup = (groupId: string) => {
+    if (groupId === selectedGroupId) return;
+    selectedGroupIdRef.current = groupId;
+    setSelectedGroupId(groupId);
+    setLoading(true);
+    loadTrends(groupId, period);
+  };
+
+  const handleSelectPeriod = (nextPeriod: PeriodMode) => {
+    if (nextPeriod === period) return;
+    setPeriod(nextPeriod);
+    setLoading(true);
+    loadTrends(selectedGroupId || undefined, nextPeriod);
+  };
+
+  const groupCurrency =
+    trendsReport?.baseCurrency ||
+    groupDetails?.financials?.currency ||
+    groupDetails?.baseCurrency ||
+    currency.code;
+
+  const rawPoints = useMemo(() => trendsReport?.points || [], [trendsReport]);
+
+  const chartPoints = useMemo(() => {
+    if (rawPoints.length === 0) return [];
+    const peak = Math.max(1, ...rawPoints.map((p) => p.cumulativeAmount));
+    return rawPoints.map((p, idx) => {
+      const x = rawPoints.length === 1 ? 160 : 20 + (idx / (rawPoints.length - 1)) * 280;
+      const y = 120 - (p.cumulativeAmount / peak) * 95;
+      return {
+        ...p,
+        idx,
+        x: Math.round(x * 10) / 10,
+        y: Math.round(y * 10) / 10,
+      };
+    });
+  }, [rawPoints]);
+
+  const linePath = useMemo(() => {
+    if (chartPoints.length === 0) return 'M 20 120 L 300 120';
+    if (chartPoints.length === 1) return `M 20 ${chartPoints[0].y} L 300 ${chartPoints[0].y}`;
+    return chartPoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
+  }, [chartPoints]);
+
+  const areaPath = useMemo(() => {
+    if (chartPoints.length === 0) return 'M 20 120 L 300 120 L 300 135 L 20 135 Z';
+    if (chartPoints.length === 1) {
+      return `M 20 ${chartPoints[0].y} L 300 ${chartPoints[0].y} L 300 135 L 20 135 Z`;
+    }
+    const first = chartPoints[0];
+    const last = chartPoints[chartPoints.length - 1];
+    return `${linePath} L ${last.x} 135 L ${first.x} 135 Z`;
+  }, [chartPoints, linePath]);
+
+  const spentMinor = useMemo(() => {
+    if (typeof trendsReport?.totalSpent === 'number') {
+      return trendsReport.totalSpent;
+    }
+    if (rawPoints.length > 0) {
+      return rawPoints[rawPoints.length - 1].cumulativeAmount;
+    }
+    return summaryReport?.summary.totalSpent ?? 0;
+  }, [rawPoints, summaryReport?.summary.totalSpent, trendsReport?.totalSpent]);
+
+  const budgetCapMinor =
+    trendsReport?.budgetCap ??
+    ((groupDetails?.financials?.monthlyBudget ?? 0) > 0
+      ? groupDetails!.financials!.monthlyBudget!
+      : summaryReport?.summary.totalCollected || 0);
+
+  const periodDays = period === 'week' ? 7 : period === 'year' ? 365 : 30;
+  const dailyBurnMinor = trendsReport?.dailyBurnRate ?? Math.round(spentMinor / periodDays);
+  const burnPercentage =
+    trendsReport?.burnPercentage != null
+      ? Math.min(100, Math.round(trendsReport.burnPercentage * 10) / 10)
+      : budgetCapMinor > 0
+        ? Math.min(100, Math.round((spentMinor / budgetCapMinor) * 1000) / 10)
+        : 0;
+
+  const periodDeltaInfo = useMemo(() => {
+    if (typeof trendsReport?.deltaPercentage === 'number') {
+      const pct = Math.round(trendsReport.deltaPercentage);
+      return {
+        label: `${pct >= 0 ? '+' : ''}${pct}%`,
+        pctChange: pct,
+        firstHalfMinor: trendsReport.previousPeriodTotal ?? 0,
+        secondHalfMinor: spentMinor,
+      };
+    }
+    if (rawPoints.length < 2) {
+      return {
+        label: lang === 'fr' ? 'Stable' : 'On track',
+        pctChange: 0,
+        firstHalfMinor: trendsReport?.previousPeriodTotal ?? 0,
+        secondHalfMinor: spentMinor,
+      };
+    }
+    const mid = Math.floor(rawPoints.length / 2);
+    const firstHalf = rawPoints.slice(0, mid).reduce((acc, p) => acc + p.amount, 0);
+    const secondHalf = rawPoints.slice(mid).reduce((acc, p) => acc + p.amount, 0);
+    if (firstHalf === 0) {
+      return {
+        label: secondHalf > 0 ? '+100%' : '0%',
+        pctChange: secondHalf > 0 ? 100 : 0,
+        firstHalfMinor: firstHalf,
+        secondHalfMinor: secondHalf,
+      };
+    }
+    const pct = Math.round(((secondHalf - firstHalf) / firstHalf) * 100);
+    return {
+      label: `${pct >= 0 ? '+' : ''}${pct}%`,
+      pctChange: pct,
+      firstHalfMinor: firstHalf,
+      secondHalfMinor: secondHalf,
+    };
+  }, [lang, rawPoints, spentMinor, trendsReport?.deltaPercentage, trendsReport?.previousPeriodTotal]);
+
+  const periodExpenses = useMemo(() => {
+    const now = Date.now();
+    const cutoff = now - periodDays * 24 * 60 * 60 * 1000;
+    const valid = expenses.filter((e) => e.status !== 'REJECTED');
+    const within = valid.filter((e) => {
+      const ts = new Date(e.expenseDate || e.createdAt).getTime();
+      return !Number.isNaN(ts) && ts >= cutoff;
+    });
+    return within.length > 0 ? within : valid;
+  }, [expenses, periodDays]);
+
+  const topCategoryInsight = useMemo(() => {
+    const bucket = new Map<string, { name: string; icon?: string; total: number }>();
+    for (const exp of periodExpenses) {
+      const name =
+        (lang === 'fr' ? exp.category?.nameFr : exp.category?.nameEn) ||
+        exp.category?.name ||
+        t.addExpense.other;
+      const prev = bucket.get(name) || {
+        name,
+        icon: exp.category?.icon || undefined,
+        total: 0,
+      };
+      prev.total += exp.amount;
+      bucket.set(name, prev);
+    }
+    const top = Array.from(bucket.values()).sort((a, b) => b.total - a.total)[0] || null;
+    return top;
+  }, [lang, periodExpenses, t.addExpense.other]);
+
+  const largestExpense = useMemo(() => {
+    if (periodExpenses.length === 0) return null;
+    return periodExpenses.reduce((best, cur) => (cur.amount > best.amount ? cur : best), periodExpenses[0]);
+  }, [periodExpenses]);
+
+  const peerShares = useMemo(() => {
+    const activeMembers = (groupDetails?.members || []).filter((m) => m.status === 'ACTIVE');
+    const byUser = activeMembers.map((m, idx) => {
+      const fullName =
+        [m.user.firstName, m.user.lastName].filter(Boolean).join(' ').trim() ||
+        m.user.email ||
+        'Member';
+      const isYou = Boolean(currentUserId && m.userId === currentUserId);
+      const contributed = contributions
+        .filter((c) => c.contributorId === m.userId)
+        .reduce((acc, c) => acc + c.totalPaid, 0);
+      const paidExp = periodExpenses
+        .filter((e) => e.paidById === m.userId)
+        .reduce((acc, e) => acc + e.amount, 0);
+      return {
+        userId: m.userId,
+        name: isYou ? `${fullName} (${lang === 'fr' ? 'Vous' : 'You'})` : fullName,
+        amountMinor: contributed > 0 ? contributed : paidExp,
+        color: PEER_COLORS[idx % PEER_COLORS.length],
+      };
+    });
+
+    const grandTotal = byUser.reduce((acc, p) => acc + p.amountMinor, 0);
+    return byUser.map((p) => ({
+      ...p,
+      pct: grandTotal > 0 ? Math.round((p.amountMinor / grandTotal) * 100) : 0,
+    }));
+  }, [contributions, currentUserId, groupDetails?.members, lang, periodExpenses]);
+
+  const handleExport = async () => {
     const check = RateLimiter.check('export_trends');
     if (!check.allowed) {
-      setRateLimitLockout(check.waitSeconds);
       showToast(t.trends.rateLimitLocked.replace('{seconds}', String(check.waitSeconds)));
       return;
     }
     RateLimiter.record('export_trends', true);
-    showToast(t.trends.toastExport);
+
+    const groupTitle = groupDetails?.name || 'SharedWallet';
+    const pointLines = rawPoints
+      .map((p) => `${p.label},${groupCurrency},${p.amount},${p.cumulativeAmount}`)
+      .join('\n');
+    const csv = [
+      `# SharedWallet Trends (${groupTitle} - ${period})`,
+      'Period,Currency,PeriodSpent,CumulativeSpent',
+      pointLines,
+    ].join('\n');
+
+    try {
+      await Share.share({
+        message: csv,
+        title: `SharedWallet Trends (${groupTitle})`,
+      });
+      showToast(t.trends.toastExport);
+    } catch {
+      showToast(t.trends.toastExport);
+    }
   };
 
   const handleCompare = () => {
     const check = RateLimiter.check('compare_trends');
     if (!check.allowed) {
-      setRateLimitLockout(check.waitSeconds);
       showToast(t.trends.rateLimitLocked.replace('{seconds}', String(check.waitSeconds)));
       return;
     }
     RateLimiter.record('compare_trends', true);
+    setCompareExpanded((prev) => !prev);
     showToast(t.trends.toastCompare);
   };
+
+  const activePoint = rawPoints[selectedPointIdx] || rawPoints[rawPoints.length - 1] || null;
+  const periodTitleLabel =
+    period === 'week'
+      ? t.trends.week
+      : period === 'year'
+        ? t.trends.year
+        : t.trends.currentMonth;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -127,7 +439,7 @@ export default function TrendsScreen() {
             accessibilityLabel="View profile"
           >
             <Text style={styles.profileAvatarText}>
-              {user?.firstName?.charAt(0) || 'A'}
+              {getInitials(user?.firstName, user?.lastName, 'A')}
             </Text>
           </Pressable>
         </View>
@@ -149,12 +461,26 @@ export default function TrendsScreen() {
         style={styles.scrollArea}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={Colors.PRIMARY}
+            colors={[Colors.PRIMARY]}
+          />
+        }
       >
         {/* ── Segment Navigation Switcher (Summary vs Trends) ── */}
         <View style={styles.segmentContainer}>
           <Pressable
             style={styles.segmentTab}
-            onPress={() => router.push('/(main)/reports' as any)}
+            onPress={() =>
+              router.push(
+                selectedGroupId
+                  ? (`/(main)/reports?groupId=${selectedGroupId}` as any)
+                  : ('/(main)/reports' as any)
+              )
+            }
           >
             <Text style={styles.segmentTabText}>{t.trends.segmentSummary}</Text>
           </Pressable>
@@ -165,12 +491,44 @@ export default function TrendsScreen() {
           </Pressable>
         </View>
 
-        {/* ── Time Period Filter Pills & Month Navigator ── */}
+        {/* ── Group Selector Strip ── */}
+        {groups.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.groupSwitchStrip}
+          >
+            {groups.map((grp) => {
+              const active = grp.id === selectedGroupId;
+              return (
+                <Pressable
+                  key={grp.id}
+                  style={[styles.groupSwitchChip, active && styles.groupSwitchChipActive]}
+                  onPress={() => handleSelectGroup(grp.id)}
+                >
+                  <Image
+                    source={getGroupImage(grp.type)}
+                    style={{ width: 14, height: 14, borderRadius: 3 }}
+                    resizeMode="contain"
+                  />
+                  <Text
+                    style={[styles.groupSwitchChipText, active && styles.groupSwitchChipTextActive]}
+                    numberOfLines={1}
+                  >
+                    {grp.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
+
+        {/* ── Time Period Filter Pills & Navigator ── */}
         <View style={styles.periodRow}>
           <View style={styles.periodPills}>
             <Pressable
               style={[styles.periodPill, period === 'week' && styles.periodPillActive]}
-              onPress={() => setPeriod('week')}
+              onPress={() => handleSelectPeriod('week')}
             >
               <Text
                 style={[
@@ -184,7 +542,7 @@ export default function TrendsScreen() {
 
             <Pressable
               style={[styles.periodPill, period === 'month' && styles.periodPillActive]}
-              onPress={() => setPeriod('month')}
+              onPress={() => handleSelectPeriod('month')}
             >
               <Text
                 style={[
@@ -198,7 +556,7 @@ export default function TrendsScreen() {
 
             <Pressable
               style={[styles.periodPill, period === 'year' && styles.periodPillActive]}
-              onPress={() => setPeriod('year')}
+              onPress={() => handleSelectPeriod('year')}
             >
               <Text
                 style={[
@@ -211,261 +569,347 @@ export default function TrendsScreen() {
             </Pressable>
           </View>
 
-          {/* Month Navigator Tag */}
           <View style={styles.monthNavigator}>
             <Text style={styles.monthNavArrow}>‹</Text>
-            <Text style={styles.monthNavText}>{t.trends.currentMonth}</Text>
+            <Text style={styles.monthNavText}>{periodTitleLabel}</Text>
             <Text style={styles.monthNavArrow}>›</Text>
           </View>
         </View>
 
-        {/* ── Card 1: Cash Flow Trajectory Chart ── */}
-        <View style={[styles.card, Shadows.sm]}>
-          <View style={styles.chartHeader}>
-            <View>
-              <Text style={styles.cardEyebrow}>{t.trends.title.toUpperCase()}</Text>
-              <Text style={styles.chartMainAmount}>{formatAmount(spentUGX)}</Text>
-            </View>
-            <View style={styles.trajectoryBadge}>
-              <Text style={styles.trajectoryBadgeText}>+8.4% vs Apr</Text>
-            </View>
+        {errorMsg && (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+            <Pressable style={styles.retryBtn} onPress={() => loadTrends()}>
+              <Text style={styles.retryBtnText}>{lang === 'fr' ? 'Réessayer' : 'Retry'}</Text>
+            </Pressable>
           </View>
+        )}
 
-          {/* SVG Visual Curve Rendering */}
-          <View style={styles.svgContainer}>
-            <Svg height="140" width="100%" viewBox="0 0 320 140">
-              <Defs>
-                <LinearGradient id="curveGradient" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0%" stopColor={Colors.PRIMARY} stopOpacity="0.28" />
-                  <Stop offset="100%" stopColor={Colors.PRIMARY} stopOpacity="0.0" />
-                </LinearGradient>
-              </Defs>
-
-              {/* Shaded Area under Curve */}
-              <Path
-                d="M 20 115 Q 90 95, 140 75 T 230 45 T 300 20 L 300 135 L 20 135 Z"
-                fill="url(#curveGradient)"
-              />
-
-              {/* Smooth Spending Curve */}
-              <Path
-                d="M 20 115 Q 90 95, 140 75 T 230 45 T 300 20"
-                fill="none"
-                stroke={Colors.PRIMARY}
-                strokeWidth="3.5"
-                strokeLinecap="round"
-              />
-
-              {/* Data Node Circles */}
-              <Circle cx="20" cy="115" r="5" fill={Colors.PRIMARY} />
-              <Circle cx="110" cy="90" r="5" fill={Colors.PRIMARY} />
-              <Circle cx="200" cy="55" r="5" fill={Colors.PRIMARY} />
-              <Circle cx="300" cy="20" r="7" fill={Colors.PRIMARY} stroke="#FFF" strokeWidth="2.5" />
-            </Svg>
+        {loading && !refreshing && groups.length === 0 ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.PRIMARY} />
           </View>
+        ) : groups.length === 0 ? (
+          <View style={[styles.emptyCard, Shadows.sm]}>
+            <Text style={styles.emptyTitle}>
+              {lang === 'fr' ? 'Aucun groupe disponible' : 'No Group Wallets Yet'}
+            </Text>
+            <Text style={styles.emptySub}>
+              {lang === 'fr'
+                ? 'Créez ou rejoignez un groupe pour analyser les tendances.'
+                : 'Create or join a shared group to analyze spending trajectories.'}
+            </Text>
+          </View>
+        ) : (
+          <>
+            {/* ── Card 1: Cash Flow Trajectory Chart ── */}
+            <View style={[styles.card, Shadows.sm]}>
+              <View style={styles.chartHeader}>
+                <View>
+                  <Text style={styles.cardEyebrow}>
+                    {(groupDetails?.name || t.trends.title).toUpperCase()}
+                  </Text>
+                  <Text style={styles.chartMainAmount}>
+                    {formatMinorUnits(
+                      activePoint ? activePoint.cumulativeAmount : spentMinor,
+                      groupCurrency
+                    )}
+                  </Text>
+                </View>
+                <View style={styles.trajectoryBadge}>
+                  <Text style={styles.trajectoryBadgeText}>{periodDeltaInfo.label}</Text>
+                </View>
+              </View>
 
-          {/* Interactive Weekly Node Selector */}
-          <View style={styles.weeklyNodesRow}>
-            {weeklyData.map((item) => {
-              const isSelected = selectedWeek === item.week;
-              return (
-                <Pressable
-                  key={item.week}
-                  style={[styles.weekNodeBtn, isSelected && styles.weekNodeBtnActive]}
-                  onPress={() => setSelectedWeek(item.week)}
+              {/* Dynamic SVG Curve Rendering */}
+              <View style={styles.svgContainer}>
+                <Svg height="140" width="100%" viewBox="0 0 320 140">
+                  <Defs>
+                    <LinearGradient id="curveGradient" x1="0" y1="0" x2="0" y2="1">
+                      <Stop offset="0%" stopColor={Colors.PRIMARY} stopOpacity="0.28" />
+                      <Stop offset="100%" stopColor={Colors.PRIMARY} stopOpacity="0.0" />
+                    </LinearGradient>
+                  </Defs>
+
+                  <Path d={areaPath} fill="url(#curveGradient)" />
+                  <Path
+                    d={linePath}
+                    fill="none"
+                    stroke={Colors.PRIMARY}
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                  />
+
+                  {chartPoints.map((pt) => {
+                    const isSelected = pt.idx === selectedPointIdx;
+                    return (
+                      <Circle
+                        key={`${pt.label}-${pt.idx}`}
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={isSelected ? '7' : '4.5'}
+                        fill={Colors.PRIMARY}
+                        stroke={isSelected ? '#FFF' : undefined}
+                        strokeWidth={isSelected ? '2.5' : undefined}
+                      />
+                    );
+                  })}
+                </Svg>
+              </View>
+
+              {/* Scrollable Interactive Node Selector */}
+              {rawPoints.length > 0 && (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.weeklyNodesRow}
                 >
-                  <Text
-                    style={[styles.weekNodeLabel, isSelected && styles.weekNodeLabelActive]}
-                  >
-                    {item.label}
+                  {rawPoints.map((item, idx) => {
+                    const isSelected = selectedPointIdx === idx;
+                    return (
+                      <Pressable
+                        key={`${item.label}-${idx}`}
+                        style={[styles.weekNodeBtn, isSelected && styles.weekNodeBtnActive]}
+                        onPress={() => setSelectedPointIdx(idx)}
+                      >
+                        <Text
+                          style={[styles.weekNodeLabel, isSelected && styles.weekNodeLabelActive]}
+                        >
+                          {item.label}
+                        </Text>
+                        <Text
+                          style={[styles.weekNodeVal, isSelected && styles.weekNodeValActive]}
+                        >
+                          {formatMinorUnits(item.cumulativeAmount, groupCurrency)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            </View>
+
+            {/* ── Card 2: Spending Burn Rate & Budget Alerts ── */}
+            <View style={[styles.card, Shadows.sm]}>
+              <View style={styles.cardHeaderRow}>
+                <View>
+                  <Text style={styles.cardTitle}>{t.trends.burnRateTitle}</Text>
+                  <Text style={styles.cardSubtitle}>{t.trends.burnRateSub}</Text>
+                </View>
+                <View style={styles.burnPercentChip}>
+                  <Text style={styles.burnPercentText}>{burnPercentage}%</Text>
+                </View>
+              </View>
+
+              <View style={styles.burnProgressBarTrack}>
+                <View
+                  style={[
+                    styles.burnProgressBarFill,
+                    {
+                      width: `${burnPercentage}%`,
+                      backgroundColor:
+                        burnPercentage > 85
+                          ? Colors.ERROR
+                          : burnPercentage > 65
+                            ? Colors.TERTIARY
+                            : Colors.SECONDARY,
+                    },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.burnMetaRow}>
+                <Text style={styles.burnMetaSpent}>
+                  {t.trends.spentOf
+                    .replace('{spent}', formatMinorUnits(spentMinor, groupCurrency))
+                    .replace('{cap}', formatMinorUnits(budgetCapMinor, groupCurrency))}
+                </Text>
+                <Text style={styles.burnMetaVelocity}>
+                  {t.trends.dailyVelocity.replace(
+                    '{rate}',
+                    formatMinorUnits(dailyBurnMinor, groupCurrency)
+                  )}
+                </Text>
+              </View>
+
+              <View style={styles.alertNoticeBox}>
+                <Image
+                  source={require('@/assets/images/padlock.jpeg')}
+                  style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
+                  resizeMode="cover"
+                />
+                <Text style={styles.alertNoticeText}>
+                  {burnPercentage > 85
+                    ? lang === 'fr'
+                      ? 'Attention : le rythme de dépenses dépasse 85 % du plafond.'
+                      : 'Alert: Spending pace has crossed 85% of your pool limit.'
+                    : t.trends.safeBufferAlert}
+                </Text>
+              </View>
+            </View>
+
+            {/* ── Card 3: Live Monthly Insights ── */}
+            <View style={[styles.card, Shadows.sm]}>
+              <Text style={styles.cardTitle}>{t.trends.monthlyInsights}</Text>
+
+              <View style={styles.insightsCol}>
+                {/* Insight 1: Top Category */}
+                <View style={styles.insightItem}>
+                  <View style={[styles.insightIconBox, { backgroundColor: Colors.PRIMARY_FIXED }]}>
+                    <Image
+                      source={getCategoryImage(topCategoryInsight?.icon || topCategoryInsight?.name)}
+                      style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                      resizeMode="contain"
+                    />
+                  </View>
+                  <View style={styles.insightInfo}>
+                    <Text style={styles.insightTitle}>{t.trends.insightFood}</Text>
+                    <Text style={styles.insightDesc} numberOfLines={1}>
+                      {topCategoryInsight?.name || t.trends.insightFoodDesc}
+                    </Text>
+                  </View>
+                  <Text style={styles.insightValue}>
+                    {formatMinorUnits(topCategoryInsight?.total || 0, groupCurrency)}
                   </Text>
-                  <Text
-                    style={[styles.weekNodeVal, isSelected && styles.weekNodeValActive]}
-                  >
-                    {formatAmount(item.amountUGX)}
+                </View>
+
+                {/* Insight 2: Largest Expense */}
+                <View style={styles.insightItem}>
+                  <View style={[styles.insightIconBox, { backgroundColor: Colors.TERTIARY_FIXED }]}>
+                    <Image
+                      source={getCategoryImage(
+                        largestExpense?.category?.icon || largestExpense?.description || undefined
+                      )}
+                      style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                      resizeMode="contain"
+                    />
+                  </View>
+                  <View style={styles.insightInfo}>
+                    <Text style={styles.insightTitle}>{t.trends.insightSingle}</Text>
+                    <Text style={styles.insightDesc} numberOfLines={1}>
+                      {largestExpense?.description ||
+                        largestExpense?.category?.name ||
+                        t.trends.insightSingleDesc}
+                    </Text>
+                  </View>
+                  <Text style={styles.insightValue}>
+                    {formatMinorUnits(largestExpense?.amount || 0, groupCurrency)}
                   </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
+                </View>
 
-        {/* ── Card 2: Spending Burn Rate & Budget Alerts (Section 18) ── */}
-        <View style={[styles.card, Shadows.sm]}>
-          <View style={styles.cardHeaderRow}>
-            <View>
-              <Text style={styles.cardTitle}>{t.trends.burnRateTitle}</Text>
-              <Text style={styles.cardSubtitle}>{t.trends.burnRateSub}</Text>
-            </View>
-            <View style={styles.burnPercentChip}>
-              <Text style={styles.burnPercentText}>{burnPercentage}%</Text>
-            </View>
-          </View>
-
-          {/* Progress Bar */}
-          <View style={styles.burnProgressBarTrack}>
-            <View
-              style={[
-                styles.burnProgressBarFill,
-                {
-                  width: `${burnPercentage}%`,
-                  backgroundColor:
-                    burnPercentage > 85
-                      ? Colors.ERROR
-                      : burnPercentage > 65
-                      ? Colors.TERTIARY
-                      : Colors.SECONDARY,
-                },
-              ]}
-            />
-          </View>
-
-          <View style={styles.burnMetaRow}>
-            <Text style={styles.burnMetaSpent}>
-              {t.trends.spentOf
-                .replace('{spent}', formatAmount(spentUGX))
-                .replace('{cap}', formatAmount(budgetCapUGX))}
-            </Text>
-            <Text style={styles.burnMetaVelocity}>
-              {t.trends.dailyVelocity.replace('{rate}', formatAmount(dailyBurnUGX))}
-            </Text>
-          </View>
-
-          {/* Section 18 Intelligent Alert Notice */}
-          <View style={styles.alertNoticeBox}>
-            <Image
-              source={require('@/assets/images/padlock.jpeg')}
-              style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
-              resizeMode="cover"
-            />
-            <Text style={styles.alertNoticeText}>{t.trends.safeBufferAlert}</Text>
-          </View>
-        </View>
-
-        {/* ── Card 3: Monthly Insights ── */}
-        <View style={[styles.card, Shadows.sm]}>
-          <Text style={styles.cardTitle}>{t.trends.monthlyInsights}</Text>
-
-          <View style={styles.insightsCol}>
-            {/* Insight 1 */}
-            <View style={styles.insightItem}>
-              <View style={[styles.insightIconBox, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                <Image
-                  source={require('@/assets/images/cart.jpeg')}
-                  style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                  resizeMode="contain"
-                />
+                {/* Insight 3: Velocity Change */}
+                <View style={styles.insightItem}>
+                  <View style={[styles.insightIconBox, { backgroundColor: Colors.SECONDARY_FIXED }]}>
+                    <Image
+                      source={require('@/assets/images/depense.png')}
+                      style={{ width: 22, height: 22 }}
+                      resizeMode="contain"
+                    />
+                  </View>
+                  <View style={styles.insightInfo}>
+                    <Text style={styles.insightTitle}>{t.trends.insightChange}</Text>
+                    <Text style={styles.insightDesc}>{t.trends.insightChangeDesc}</Text>
+                  </View>
+                  <Text
+                    style={[
+                      styles.insightValue,
+                      {
+                        color:
+                          periodDeltaInfo.pctChange <= 0 ? Colors.SECONDARY : Colors.ERROR,
+                      },
+                    ]}
+                  >
+                    {periodDeltaInfo.label}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.insightInfo}>
-                <Text style={styles.insightTitle}>{t.trends.insightFood}</Text>
-                <Text style={styles.insightDesc}>{t.trends.insightFoodDesc}</Text>
-              </View>
-              <Text style={styles.insightValue}>{formatAmount(475000)}</Text>
             </View>
 
-            {/* Insight 2 */}
-            <View style={styles.insightItem}>
-              <View style={[styles.insightIconBox, { backgroundColor: Colors.TERTIARY_FIXED }]}>
-                <Image
-                  source={require('@/assets/images/trip.jpeg')}
-                  style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                  resizeMode="contain"
-                />
+            {/* ── Card 4: Peer Contribution Share ── */}
+            <View style={[styles.card, Shadows.sm]}>
+              <View style={styles.cardHeaderRow}>
+                <View>
+                  <Text style={styles.cardTitle}>{t.trends.peerShareTitle}</Text>
+                  <Text style={styles.cardSubtitle}>{t.trends.peerShareSub}</Text>
+                </View>
+                <Text style={styles.peerTotalCount}>
+                  {peerShares.length} {lang === 'fr' ? 'Membres' : 'Members'}
+                </Text>
               </View>
-              <View style={styles.insightInfo}>
-                <Text style={styles.insightTitle}>{t.trends.insightSingle}</Text>
-                <Text style={styles.insightDesc}>{t.trends.insightSingleDesc}</Text>
+
+              {/* Segmented multi-colored stacked bar */}
+              {peerShares.some((p) => p.pct > 0) && (
+                <View style={styles.stackedBarTrack}>
+                  {peerShares
+                    .filter((p) => p.pct > 0)
+                    .map((p) => (
+                      <View
+                        key={p.userId}
+                        style={[
+                          styles.stackedSegment,
+                          { width: `${Math.max(4, p.pct)}%`, backgroundColor: p.color },
+                        ]}
+                      />
+                    ))}
+                </View>
+              )}
+
+              {/* Members Breakdown Row */}
+              <View style={styles.peerList}>
+                {peerShares.map((peer) => (
+                  <View key={peer.userId} style={styles.peerRow}>
+                    <View style={styles.peerLeft}>
+                      <View style={[styles.peerColorDot, { backgroundColor: peer.color }]} />
+                      <Text style={styles.peerName} numberOfLines={1}>
+                        {peer.name}
+                      </Text>
+                    </View>
+                    <Text style={styles.peerPercent}>
+                      {peer.pct}% • {formatMinorUnits(peer.amountMinor, groupCurrency)}
+                    </Text>
+                  </View>
+                ))}
               </View>
-              <Text style={styles.insightValue}>{formatAmount(450000)}</Text>
             </View>
 
-            {/* Insight 3 */}
-            <View style={styles.insightItem}>
-              <View style={[styles.insightIconBox, { backgroundColor: Colors.SECONDARY_FIXED }]}>
-                <Image
-                  source={require('@/assets/images/depense.png')}
-                  style={{ width: 22, height: 22 }}
-                  resizeMode="contain"
-                />
+            {compareExpanded && (
+              <View style={[styles.compareBox, Shadows.sm]}>
+                <Text style={styles.compareBoxText}>
+                  {lang === 'fr'
+                    ? `1re moitié : ${formatMinorUnits(periodDeltaInfo.firstHalfMinor, groupCurrency)} vs 2e moitié : ${formatMinorUnits(periodDeltaInfo.secondHalfMinor, groupCurrency)} (${periodDeltaInfo.label})`
+                    : `Earlier half: ${formatMinorUnits(periodDeltaInfo.firstHalfMinor, groupCurrency)} vs Recent half: ${formatMinorUnits(periodDeltaInfo.secondHalfMinor, groupCurrency)} (${periodDeltaInfo.label})`}
+                </Text>
               </View>
-              <View style={styles.insightInfo}>
-                <Text style={styles.insightTitle}>{t.trends.insightChange}</Text>
-                <Text style={styles.insightDesc}>{t.trends.insightChangeDesc}</Text>
-              </View>
-              <Text style={[styles.insightValue, { color: Colors.SECONDARY }]}>-12%</Text>
+            )}
+
+            {/* ── Actions & Exports ── */}
+            <View style={styles.actionsGroup}>
+              <Pressable
+                style={styles.compareBtn}
+                onPress={handleCompare}
+                accessibilityLabel={t.trends.compareBtn}
+              >
+                <Text style={styles.compareBtnText}>{t.trends.compareBtn}</Text>
+              </Pressable>
+
+              <Pressable
+                style={styles.exportBtn}
+                onPress={handleExport}
+                accessibilityLabel={t.trends.exportBtn}
+              >
+                <Text style={styles.exportBtnText}>{t.trends.exportBtn}</Text>
+              </Pressable>
             </View>
-          </View>
-        </View>
+          </>
+        )}
 
-        {/* ── Card 4: Peer Contribution Share ── */}
-        <View style={[styles.card, Shadows.sm]}>
-          <View style={styles.cardHeaderRow}>
-            <View>
-              <Text style={styles.cardTitle}>{t.trends.peerShareTitle}</Text>
-              <Text style={styles.cardSubtitle}>{t.trends.peerShareSub}</Text>
-            </View>
-            <Text style={styles.peerTotalCount}>3 Members</Text>
-          </View>
-
-          {/* Segmented multi-colored stacked bar */}
-          <View style={styles.stackedBarTrack}>
-            <View style={[styles.stackedSegment, { width: '45%', backgroundColor: Colors.PRIMARY }]} />
-            <View style={[styles.stackedSegment, { width: '30%', backgroundColor: Colors.SECONDARY }]} />
-            <View style={[styles.stackedSegment, { width: '25%', backgroundColor: Colors.TERTIARY }]} />
-          </View>
-
-          {/* Members Breakdown Row */}
-          <View style={styles.peerList}>
-            <View style={styles.peerRow}>
-              <View style={styles.peerLeft}>
-                <View style={[styles.peerColorDot, { backgroundColor: Colors.PRIMARY }]} />
-                <Text style={styles.peerName}>John Doe (You)</Text>
-              </View>
-              <Text style={styles.peerPercent}>45% • {formatAmount(562500)}</Text>
-            </View>
-
-            <View style={styles.peerRow}>
-              <View style={styles.peerLeft}>
-                <View style={[styles.peerColorDot, { backgroundColor: Colors.SECONDARY }]} />
-                <Text style={styles.peerName}>Sarah M.</Text>
-              </View>
-              <Text style={styles.peerPercent}>30% • {formatAmount(375000)}</Text>
-            </View>
-
-            <View style={styles.peerRow}>
-              <View style={styles.peerLeft}>
-                <View style={[styles.peerColorDot, { backgroundColor: Colors.TERTIARY }]} />
-                <Text style={styles.peerName}>Alex K.</Text>
-              </View>
-              <Text style={styles.peerPercent}>25% • {formatAmount(312500)}</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* ── Actions & Exports ── */}
-        <View style={styles.actionsGroup}>
-          <Pressable
-            style={styles.compareBtn}
-            onPress={handleCompare}
-            accessibilityLabel={t.trends.compareBtn}
-          >
-            <Text style={styles.compareBtnText}>{t.trends.compareBtn}</Text>
-          </Pressable>
-
-          <Pressable
-            style={styles.exportBtn}
-            onPress={handleExport}
-            accessibilityLabel={t.trends.exportBtn}
-          >
-            <Text style={styles.exportBtnText}>{t.trends.exportBtn}</Text>
-          </Pressable>
-        </View>
-
-        {/* Offline Sync Banner */}
+        {/* Live Sync Banner */}
         <View style={styles.idempotentRow}>
           <View style={styles.idempotentDot} />
           <Text style={styles.idempotentText}>
-            Reconciled locally (UTC+3) • Idempotent offline sync active
+            {lang === 'fr'
+              ? 'Synchronisé en temps réel • Idempotence active'
+              : 'Synced with group ledger • Idempotent protection active'}
           </Text>
         </View>
       </ScrollView>
@@ -988,5 +1432,94 @@ const styles = StyleSheet.create({
     color: Colors.ON_PRIMARY,
     fontWeight: '700',
     lineHeight: 26,
+  },
+  groupSwitchStrip: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  groupSwitchChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.SURFACE_CONTAINER_LOWEST,
+    borderWidth: 1,
+    borderColor: Colors.OUTLINE_VARIANT,
+  },
+  groupSwitchChipActive: {
+    backgroundColor: Colors.PRIMARY,
+    borderColor: Colors.PRIMARY,
+  },
+  groupSwitchChipText: {
+    ...Typography.labelSm,
+    color: Colors.ON_SURFACE_VARIANT,
+    fontWeight: '700',
+    maxWidth: 130,
+  },
+  groupSwitchChipTextActive: {
+    color: Colors.ON_PRIMARY,
+  },
+  loadingBox: {
+    paddingVertical: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorBanner: {
+    backgroundColor: '#FEE2E2',
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  errorText: {
+    ...Typography.bodySm,
+    color: '#991B1B',
+    flex: 1,
+  },
+  retryBtn: {
+    backgroundColor: Colors.PRIMARY,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Radius.md,
+  },
+  retryBtnText: {
+    ...Typography.labelSm,
+    color: Colors.ON_PRIMARY,
+    fontWeight: '700',
+  },
+  emptyCard: {
+    backgroundColor: Colors.SURFACE_CONTAINER_LOWEST,
+    borderRadius: Radius.lg,
+    padding: Spacing.xl,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyTitle: {
+    ...Typography.headlineSm,
+    color: Colors.ON_SURFACE,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  emptySub: {
+    ...Typography.bodySm,
+    color: Colors.ON_SURFACE_VARIANT,
+    textAlign: 'center',
+  },
+  compareBox: {
+    backgroundColor: Colors.SURFACE_CONTAINER_LOWEST,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.OUTLINE_VARIANT,
+  },
+  compareBoxText: {
+    ...Typography.bodySm,
+    color: Colors.ON_SURFACE,
+    fontWeight: '600',
+    textAlign: 'center',
   },
 });

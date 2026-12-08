@@ -1,127 +1,59 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useUser } from '@clerk/expo';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { ApiError } from '@/services/api';
+import { AuditLogRecord, GroupRecord, auditApi, groupsApi } from '@/services/backend';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
 
 type EntityFilter = 'all' | 'expenses' | 'budgets' | 'settlements' | 'members';
 
-interface AuditEvent {
-  id: string;
-  action: 'EXPENSE_APPROVED' | 'EXPENSE_CREATED' | 'BUDGET_MODIFIED' | 'SETTLEMENT_RECORDED' | 'MEMBER_JOINED';
-  entityType: 'expense' | 'budget' | 'settlement' | 'member';
-  actorName: string;
-  actorRole: 'OWNER' | 'ADMIN' | 'MEMBER';
-  timestamp: string;
-  idempotencyKey: string;
-  hashSignature: string;
-  previousValue: string;
-  newValue: string;
-  noteEn: string;
-  noteFr: string;
-}
-
-const AUDIT_EVENTS: AuditEvent[] = [
-  {
-    id: 'aud-101',
-    action: 'EXPENSE_APPROVED',
-    entityType: 'expense',
-    actorName: 'Ahmed Mukasa',
-    actorRole: 'ADMIN',
-    timestamp: '2026-11-13 14:28:44 UTC',
-    idempotencyKey: 'idem_exp_9a87f2e1',
-    hashSignature: 'SHA-256: 7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069',
-    previousValue: 'status: PENDING_APPROVAL',
-    newValue: 'status: APPROVED, share: 20,000 UGX',
-    noteEn: 'Approved Supermarket weekly grocery expense',
-    noteFr: 'Dépense courses hebdomadaires validée',
-  },
-  {
-    id: 'aud-102',
-    action: 'BUDGET_MODIFIED',
-    entityType: 'budget',
-    actorName: 'Sarah Nakato',
-    actorRole: 'OWNER',
-    timestamp: '2026-11-13 11:15:02 UTC',
-    idempotencyKey: 'idem_bud_3b41c099',
-    hashSignature: 'SHA-256: 9b2d83c21a60e8d1983bb519e49a88e6e5898d89a7f340882d9213efc349112e',
-    previousValue: 'monthlyBudget: 1,000,000 UGX',
-    newValue: 'monthlyBudget: 1,200,000 UGX',
-    noteEn: 'Increased monthly budget ceiling for end of year buffer',
-    noteFr: 'Augmentation du plafond mensuel pour la fin d’année',
-  },
-  {
-    id: 'aud-103',
-    action: 'SETTLEMENT_RECORDED',
-    entityType: 'settlement',
-    actorName: 'Mike Okello',
-    actorRole: 'MEMBER',
-    timestamp: '2026-11-12 18:40:19 UTC',
-    idempotencyKey: 'idem_set_1120aa84',
-    hashSignature: 'SHA-256: 4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a',
-    previousValue: 'balanceOwed: 45,000 UGX',
-    newValue: 'balanceOwed: 0 UGX (CLEARED)',
-    noteEn: 'Recorded cash settlement for weekend barbecue',
-    noteFr: 'Paiement en espèces enregistré pour le barbecue',
-  },
-  {
-    id: 'aud-104',
-    action: 'EXPENSE_CREATED',
-    entityType: 'expense',
-    actorName: 'Jane Doe',
-    actorRole: 'MEMBER',
-    timestamp: '2026-11-12 16:05:30 UTC',
-    idempotencyKey: 'idem_exp_77fa2b10',
-    hashSignature: 'SHA-256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-    previousValue: 'N/A (NEW)',
-    newValue: 'amount: 80,000 UGX, category: FOOD',
-    noteEn: 'Created new expense item with receipt attached',
-    noteFr: 'Création d’une nouvelle dépense avec reçu joint',
-  },
-  {
-    id: 'aud-105',
-    action: 'MEMBER_JOINED',
-    entityType: 'member',
-    actorName: 'David Kintu',
-    actorRole: 'MEMBER',
-    timestamp: '2026-11-11 09:22:15 UTC',
-    idempotencyKey: 'idem_mem_88402cc1',
-    hashSignature: 'SHA-256: 1253e9373e781b7500266caa55150e08e210bc86f8f1e86a512754d9c79fa69b',
-    previousValue: 'invitation: PENDING',
-    newValue: 'membership: ACTIVE (Code: SHW-9821)',
-    noteEn: 'Joined Family Pool via secure invitation token',
-    noteFr: 'A rejoint la Caisse Famille via code d’invitation',
-  },
-];
-
 export default function AuditLogScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ groupId?: string | string[] }>();
+  const paramGroupId = Array.isArray(params.groupId) ? params.groupId[0] : params.groupId;
+
+  const { user } = useUser();
   const { lang, setLang, t } = useLanguage();
   const { currency, openCurrencySelector } = useCurrency();
 
+  const [groups, setGroups] = useState<GroupRecord[]>([]);
+  const [selectedScope, setSelectedScope] = useState<string>(paramGroupId || 'me');
+  const [logs, setLogs] = useState<AuditLogRecord[]>([]);
+  const [totalRecords, setTotalRecords] = useState(0);
   const [filter, setFilter] = useState<EntityFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [expandedId, setExpandedId] = useState<string | null>('aud-101');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
 
   // Toast feedback
   const [toastMsg, setToastMsg] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
+
+  const selectedScopeRef = useRef<string>(paramGroupId || 'me');
+  const lastParamGroupRef = useRef<string | undefined>(paramGroupId);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -129,27 +61,131 @@ export default function AuditLogScreen() {
     setTimeout(() => setToastVisible(false), 3500);
   };
 
-  const filteredEvents = AUDIT_EVENTS.filter((item) => {
-    // Entity Filter
-    if (filter === 'expenses' && item.entityType !== 'expense') return false;
-    if (filter === 'budgets' && item.entityType !== 'budget') return false;
-    if (filter === 'settlements' && item.entityType !== 'settlement') return false;
-    if (filter === 'members' && item.entityType !== 'member') return false;
+  const loadAuditLogs = useCallback(
+    async (explicitScope?: string) => {
+      try {
+        setErrorMsg(null);
+        const list = await groupsApi.list().catch(() => [] as GroupRecord[]);
+        setGroups(list);
 
-    // Search Query
+        if (paramGroupId && lastParamGroupRef.current !== paramGroupId) {
+          lastParamGroupRef.current = paramGroupId;
+          selectedScopeRef.current = list.some((g) => g.id === paramGroupId)
+            ? paramGroupId
+            : list[0]?.id || 'me';
+        } else if (!explicitScope && selectedScopeRef.current === 'me' && list.length > 0 && !paramGroupId) {
+          // Keep user's explicit choice unless never set; default first group when available on initial load
+        }
+
+        let scopeToFetch = explicitScope ?? selectedScopeRef.current;
+        if (scopeToFetch !== 'me' && !list.some((g) => g.id === scopeToFetch)) {
+          scopeToFetch = list[0]?.id || 'me';
+        }
+
+        selectedScopeRef.current = scopeToFetch;
+        setSelectedScope(scopeToFetch);
+
+        const res =
+          scopeToFetch === 'me'
+            ? await auditApi.listMine({ page: 1, limit: 50 })
+            : await auditApi.listForGroup(scopeToFetch, { page: 1, limit: 50 });
+
+        setLogs(res.data);
+        setTotalRecords(res.meta.total);
+        setExpandedId((prev) =>
+          prev && res.data.some((l) => l.id === prev) ? prev : res.data[0]?.id || null
+        );
+      } catch (err) {
+        setErrorMsg(
+          err instanceof ApiError
+            ? err.message
+            : lang === 'fr'
+              ? 'Impossible de charger le journal d’audit.'
+              : 'Unable to load audit trail.'
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [lang, paramGroupId]
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      loadAuditLogs();
+    }, [loadAuditLogs])
+  );
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadAuditLogs();
+  }, [loadAuditLogs]);
+
+  const handleSelectScope = (nextScope: string) => {
+    if (nextScope === selectedScope) return;
+    selectedScopeRef.current = nextScope;
+    setSelectedScope(nextScope);
+    setLoading(true);
+    loadAuditLogs(nextScope);
+  };
+
+  const formatStateDiff = (obj?: Record<string, unknown> | null): string => {
+    if (!obj || typeof obj !== 'object') return 'N/A';
+    const entries = Object.entries(obj);
+    if (entries.length === 0) return 'N/A';
+    return entries.map(([k, v]) => `${k}: ${String(v)}`).join(', ');
+  };
+
+  const getActorName = (item: AuditLogRecord): string => {
+    if (item.user) {
+      const name = [item.user.firstName, item.user.lastName].filter(Boolean).join(' ').trim();
+      if (name) return name;
+    }
+    return user?.fullName || (lang === 'fr' ? 'Vous' : 'You');
+  };
+
+  const filteredEvents = logs.filter((item) => {
+    const entity = (item.entityType || '').toUpperCase();
+    const action = (item.action || '').toUpperCase();
+
+    if (
+      filter === 'expenses' &&
+      !['EXPENSE', 'EXPENSE_APPROVAL', 'RECURRING_EXPENSE', 'EXPENSE_CATEGORY'].includes(entity)
+    ) {
+      return false;
+    }
+    if (
+      filter === 'budgets' &&
+      !(entity === 'BUDGET' || action.includes('BUDGET') || entity === 'GROUP')
+    ) {
+      return false;
+    }
+    if (
+      filter === 'settlements' &&
+      !['SETTLEMENT', 'CONTRIBUTION', 'CONTRIBUTION_PAYMENT', 'PERSONAL_INCOME'].includes(entity)
+    ) {
+      return false;
+    }
+    if (
+      filter === 'members' &&
+      !['GROUP_MEMBER', 'GROUP_INVITATION', 'USER'].includes(entity)
+    ) {
+      return false;
+    }
+
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      const matchActor = item.actorName.toLowerCase().includes(q);
-      const matchAction = item.action.toLowerCase().includes(q);
-      const matchIdem = item.idempotencyKey.toLowerCase().includes(q);
-      const matchHash = item.hashSignature.toLowerCase().includes(q);
-      if (!matchActor && !matchAction && !matchIdem && !matchHash) return false;
+      const hay = `${getActorName(item)} ${item.action} ${item.entityType} ${item.entityId} ${formatStateDiff(
+        item.previousData
+      )} ${formatStateDiff(item.newData)}`.toLowerCase();
+      if (!hay.includes(q)) return false;
     }
 
     return true;
   });
 
-  const handleVerifyIntegrity = () => {
+  const handleVerifyIntegrity = async () => {
     const rateCheck = RateLimiter.check('verify_audit_integrity');
     if (!rateCheck.allowed) {
       const lockedMsg = t.auditLogScreen.rateLimitLocked.replace(
@@ -163,14 +199,54 @@ export default function AuditLogScreen() {
     setIsVerifying(true);
     showToast(t.auditLogScreen.toastVerifying);
 
-    setTimeout(() => {
-      setIsVerifying(false);
+    try {
+      const res =
+        selectedScope === 'me'
+          ? await auditApi.listMine({ page: 1, limit: 50 })
+          : await auditApi.listForGroup(selectedScope, { page: 1, limit: 50 });
+
+      setLogs(res.data);
+      setTotalRecords(res.meta.total);
+
+      let validChain = true;
+      for (let i = 0; i < res.data.length; i++) {
+        const cur = res.data[i];
+        if (!cur.id || !cur.action || !cur.createdAt) {
+          validChain = false;
+          break;
+        }
+        if (i > 0) {
+          const prevTs = new Date(res.data[i - 1].createdAt).getTime();
+          const curTs = new Date(cur.createdAt).getTime();
+          if (curTs > prevTs) {
+            validChain = false;
+            break;
+          }
+        }
+      }
+
       RateLimiter.record('verify_audit_integrity', true);
-      showToast(t.auditLogScreen.toastVerified);
-    }, 1200);
+      showToast(
+        validChain
+          ? t.auditLogScreen.toastVerified
+          : lang === 'fr'
+            ? 'Anomalie de séquence détectée.'
+            : 'Sequence anomaly detected.'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Vérification impossible.'
+            : 'Unable to verify audit logs.'
+      );
+    } finally {
+      setIsVerifying(false);
+    }
   };
 
-  const handleExportCsv = () => {
+  const handleExport = async (format: 'csv' | 'pdf') => {
     const rateCheck = RateLimiter.check('export_audit_log');
     if (!rateCheck.allowed) {
       const lockedMsg = t.auditLogScreen.rateLimitLocked.replace(
@@ -181,36 +257,55 @@ export default function AuditLogScreen() {
       return;
     }
     RateLimiter.record('export_audit_log', true);
-    showToast(t.auditLogScreen.toastExportCsv);
-  };
 
-  const handleExportPdf = () => {
-    const rateCheck = RateLimiter.check('export_audit_log');
-    if (!rateCheck.allowed) {
-      const lockedMsg = t.auditLogScreen.rateLimitLocked.replace(
-        '{seconds}',
-        String(rateCheck.waitSeconds)
+    const lines = filteredEvents.slice(0, 40).map((item) => {
+      const actor = getActorName(item);
+      const prevStr = formatStateDiff(item.previousData);
+      const nextStr = formatStateDiff(item.newData);
+      if (format === 'csv') {
+        return `"${item.id}","${item.createdAt}","${item.action}","${item.entityType}","${item.entityId}","${actor}","${prevStr.replace(/"/g, '""')}","${nextStr.replace(/"/g, '""')}"`;
+      }
+      return `${new Date(item.createdAt).toISOString()} | ${item.action} | ${actor} | ${item.entityType}:${item.entityId.slice(0, 8)} | ${nextStr}`;
+    });
+
+    const header =
+      format === 'csv'
+        ? 'id,createdAt,action,entityType,entityId,actor,previousData,newData\n'
+        : `SharedWallet Audit Trail (${filteredEvents.length} records)\n\n`;
+
+    try {
+      await Share.share({
+        message: header + lines.join('\n'),
+        title: t.auditLogScreen.title,
+      });
+      showToast(
+        format === 'csv' ? t.auditLogScreen.toastExportCsv : t.auditLogScreen.toastExportPdf
       );
-      showToast(lockedMsg);
-      return;
+    } catch {
+      showToast(
+        format === 'csv' ? t.auditLogScreen.toastExportCsv : t.auditLogScreen.toastExportPdf
+      );
     }
-    RateLimiter.record('export_audit_log', true);
-    showToast(t.auditLogScreen.toastExportPdf);
   };
 
-  const getActionBadgeStyle = (action: AuditEvent['action']) => {
-    switch (action) {
-      case 'EXPENSE_APPROVED':
-        return { bg: '#E8F5E9', text: '#2E7D32' };
-      case 'EXPENSE_CREATED':
-        return { bg: '#E3F2FD', text: '#1565C0' };
-      case 'BUDGET_MODIFIED':
-        return { bg: '#FFF3E0', text: '#E65100' };
-      case 'SETTLEMENT_RECORDED':
-        return { bg: '#EDE7F6', text: '#5E35B1' };
-      case 'MEMBER_JOINED':
-        return { bg: '#E0F2F1', text: '#00695C' };
+  const getActionBadgeStyle = (action: string) => {
+    const upper = action.toUpperCase();
+    if (upper.includes('APPROVED')) {
+      return { bg: '#E8F5E9', text: '#2E7D32' };
     }
+    if (upper.includes('REJECT') || upper.includes('DELETE') || upper.includes('REMOVE')) {
+      return { bg: '#FFEBEE', text: '#C62828' };
+    }
+    if (upper.includes('BUDGET') || upper.includes('GROUP_UPDATED')) {
+      return { bg: '#FFF3E0', text: '#E65100' };
+    }
+    if (upper.includes('SETTLEMENT') || upper.includes('CONTRIBUTION')) {
+      return { bg: '#EDE7F6', text: '#5E35B1' };
+    }
+    if (upper.includes('MEMBER') || upper.includes('INVITATION')) {
+      return { bg: '#E0F2F1', text: '#00695C' };
+    }
+    return { bg: '#E3F2FD', text: '#1565C0' };
   };
 
   return (
@@ -230,9 +325,13 @@ export default function AuditLogScreen() {
             style={styles.headerLogo}
             resizeMode="cover"
           />
-          <View>
-            <Text style={styles.headerTitle}>{t.auditLogScreen.title}</Text>
-            <Text style={styles.headerSub}>{t.auditLogScreen.subtitle}</Text>
+          <View style={{ flexShrink: 1 }}>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {t.auditLogScreen.title}
+            </Text>
+            <Text style={styles.headerSub} numberOfLines={1}>
+              {t.auditLogScreen.subtitle}
+            </Text>
           </View>
         </View>
 
@@ -270,8 +369,44 @@ export default function AuditLogScreen() {
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.PRIMARY]} />
+        }
       >
-        {/* ── Cryptographic Security Banner (Section 21 & 28) ── */}
+        {/* ── Scope Selector (My Activity + Groups) ── */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.scopeRow}
+        >
+          <Pressable
+            style={[styles.scopeChip, selectedScope === 'me' && styles.scopeChipActive]}
+            onPress={() => handleSelectScope('me')}
+          >
+            <Text
+              style={[styles.scopeChipText, selectedScope === 'me' && styles.scopeChipTextActive]}
+            >
+              {lang === 'fr' ? 'Mon Journal' : 'My Activity'}
+            </Text>
+          </Pressable>
+
+          {groups.map((g) => {
+            const active = selectedScope === g.id;
+            return (
+              <Pressable
+                key={g.id}
+                style={[styles.scopeChip, active && styles.scopeChipActive]}
+                onPress={() => handleSelectScope(g.id)}
+              >
+                <Text style={[styles.scopeChipText, active && styles.scopeChipTextActive]}>
+                  {g.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {/* ── Cryptographic Security Banner ── */}
         <View style={[styles.securityBanner, Shadows.sm]}>
           <View style={styles.securityHeaderRow}>
             <View style={styles.integrityBadge}>
@@ -282,7 +417,9 @@ export default function AuditLogScreen() {
               />
               <Text style={styles.integrityBadgeText}>{t.auditLogScreen.integrityBadge}</Text>
             </View>
-            <Text style={styles.recordsCountText}>{t.auditLogScreen.recordsCount}</Text>
+            <Text style={styles.recordsCountText}>
+              {totalRecords} {lang === 'fr' ? 'entrées' : 'records'}
+            </Text>
           </View>
 
           <Text style={styles.securityBannerTitle}>
@@ -292,8 +429,8 @@ export default function AuditLogScreen() {
           </Text>
           <Text style={styles.securityBannerSub}>
             {lang === 'fr'
-              ? 'Chaque approbation, règlement et modification budgétaire est scellé par empreinte SHA-256 et idempotence.'
-              : 'Every financial event, expense vote, and budget override is cryptographically linked with strict idempotency keys.'}
+              ? 'Chaque approbation, règlement et modification est horodaté dans le grand livre serveur.'
+              : 'Every financial event, expense approval, and budget update is recorded chronologically in PostgreSQL.'}
           </Text>
 
           <Pressable
@@ -302,7 +439,11 @@ export default function AuditLogScreen() {
             disabled={isVerifying}
           >
             <Text style={styles.verifyBtnText}>
-              {isVerifying ? 'Checking Chain...' : t.auditLogScreen.verifyIntegrityBtn}
+              {isVerifying
+                ? lang === 'fr'
+                  ? 'Vérification...'
+                  : 'Checking Chain...'
+                : t.auditLogScreen.verifyIntegrityBtn}
             </Text>
           </Pressable>
         </View>
@@ -324,7 +465,7 @@ export default function AuditLogScreen() {
           />
           {searchQuery.length > 0 && (
             <Pressable onPress={() => setSearchQuery('')}>
-              <Text style={styles.clearSearch}>Clear</Text>
+              <Text style={styles.clearSearch}>{lang === 'fr' ? 'Effacer' : 'Clear'}</Text>
             </Pressable>
           )}
         </View>
@@ -381,92 +522,138 @@ export default function AuditLogScreen() {
           </Pressable>
         </ScrollView>
 
-        {/* ── Audit Events Listing ── */}
-        <View style={styles.eventsList}>
-          {filteredEvents.map((item) => {
-            const isExpanded = expandedId === item.id;
-            const badgeStyle = getActionBadgeStyle(item.action);
-            const note = lang === 'fr' ? item.noteFr : item.noteEn;
+        {loading && logs.length === 0 ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.PRIMARY} />
+          </View>
+        ) : errorMsg ? (
+          <View style={[styles.errorBanner, Shadows.sm]}>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+            <Pressable style={styles.retryBtn} onPress={() => loadAuditLogs()}>
+              <Text style={styles.retryBtnText}>{lang === 'fr' ? 'Réessayer' : 'Retry'}</Text>
+            </Pressable>
+          </View>
+        ) : filteredEvents.length === 0 ? (
+          <View style={[styles.emptyCard, Shadows.sm]}>
+            <Text style={styles.emptyTitle}>
+              {lang === 'fr' ? 'Aucun événement trouvé' : 'No Audit Events'}
+            </Text>
+            <Text style={styles.emptySub}>
+              {lang === 'fr'
+                ? 'Aucune trace d’audit enregistrée pour ce filtre.'
+                : 'No audit log records match the current scope and filter.'}
+            </Text>
+          </View>
+        ) : (
+          /* ── Audit Events Listing ── */
+          <View style={styles.eventsList}>
+            {filteredEvents.map((item) => {
+              const isExpanded = expandedId === item.id;
+              const badgeStyle = getActionBadgeStyle(item.action);
+              const actorName = getActorName(item);
+              const prevText = formatStateDiff(item.previousData);
+              const newText = formatStateDiff(item.newData);
+              const timestampLabel = new Date(item.createdAt).toLocaleString(
+                lang === 'fr' ? 'fr-FR' : 'en-US',
+                {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }
+              );
 
-            return (
-              <Pressable
-                key={item.id}
-                style={[styles.eventCard, Shadows.sm]}
-                onPress={() => setExpandedId(isExpanded ? null : item.id)}
-              >
-                {/* Event Header */}
-                <View style={styles.eventHeader}>
-                  <View style={[styles.actionBadge, { backgroundColor: badgeStyle.bg }]}>
-                    <Text style={[styles.actionBadgeText, { color: badgeStyle.text }]}>
-                      {item.action}
-                    </Text>
-                  </View>
-                  <Text style={styles.eventTimestamp}>{item.timestamp}</Text>
-                </View>
-
-                {/* Actor & Action Description */}
-                <View style={styles.actorRow}>
-                  <View style={styles.actorAvatar}>
-                    <Image
-                      source={require('@/assets/images/profile.jpeg')}
-                      style={{ width: 24, height: 24, borderRadius: Radius.full }}
-                      resizeMode="cover"
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={styles.actorNameRow}>
-                      <Text style={styles.actorName}>{item.actorName}</Text>
-                      <View style={styles.roleBadge}>
-                        <Text style={styles.roleBadgeText}>{item.actorRole}</Text>
-                      </View>
+              return (
+                <Pressable
+                  key={item.id}
+                  style={[styles.eventCard, Shadows.sm]}
+                  onPress={() => setExpandedId(isExpanded ? null : item.id)}
+                >
+                  {/* Event Header */}
+                  <View style={styles.eventHeader}>
+                    <View style={[styles.actionBadge, { backgroundColor: badgeStyle.bg }]}>
+                      <Text style={[styles.actionBadgeText, { color: badgeStyle.text }]}>
+                        {item.action}
+                      </Text>
                     </View>
-                    <Text style={styles.noteText}>{note}</Text>
+                    <Text style={styles.eventTimestamp}>{timestampLabel}</Text>
                   </View>
-                  <Text style={styles.chevron}>{isExpanded ? '▲' : '▼'}</Text>
-                </View>
 
-                {/* Expandable Changes & Security Cryptography */}
-                {isExpanded && (
-                  <View style={styles.expandedSection}>
-                    <View style={styles.diffBox}>
-                      <Text style={styles.diffTitle}>{t.auditLogScreen.changes}:</Text>
-                      <View style={styles.diffRow}>
-                        <Text style={styles.diffLabel}>{t.auditLogScreen.previousState}:</Text>
-                        <Text style={styles.diffOld}>{item.previousValue}</Text>
-                      </View>
-                      <View style={styles.diffRow}>
-                        <Text style={styles.diffLabel}>{t.auditLogScreen.newState}:</Text>
-                        <Text style={styles.diffNew}>{item.newValue}</Text>
-                      </View>
+                  {/* Actor & Entity Summary */}
+                  <View style={styles.actorRow}>
+                    <View style={styles.actorAvatar}>
+                      <Image
+                        source={require('@/assets/images/profile.jpeg')}
+                        style={{ width: 24, height: 24, borderRadius: Radius.full }}
+                        resizeMode="cover"
+                      />
                     </View>
-
-                    {/* Idempotency & Cryptographic Signature */}
-                    <View style={styles.cryptoBox}>
-                      <View style={styles.cryptoRow}>
-                        <Text style={styles.cryptoLabel}>{t.auditLogScreen.idempotencyKey}:</Text>
-                        <Text style={styles.cryptoValue}>{item.idempotencyKey}</Text>
-                      </View>
-                      <View style={styles.cryptoRow}>
-                        <Text style={styles.cryptoLabel}>{t.auditLogScreen.hashSignature}:</Text>
-                        <Text style={styles.cryptoValue} numberOfLines={1}>
-                          {item.hashSignature}
+                    <View style={{ flex: 1 }}>
+                      <View style={styles.actorNameRow}>
+                        <Text style={styles.actorName} numberOfLines={1}>
+                          {actorName}
                         </Text>
+                        <View style={styles.roleBadge}>
+                          <Text style={styles.roleBadgeText}>{item.entityType}</Text>
+                        </View>
+                      </View>
+                      <Text style={styles.noteText} numberOfLines={2}>
+                        {newText !== 'N/A' ? newText : prevText}
+                      </Text>
+                    </View>
+                    <Text style={styles.chevron}>{isExpanded ? '▲' : '▼'}</Text>
+                  </View>
+
+                  {/* Expandable Changes & Record Metadata */}
+                  {isExpanded && (
+                    <View style={styles.expandedSection}>
+                      <View style={styles.diffBox}>
+                        <Text style={styles.diffTitle}>{t.auditLogScreen.changes}:</Text>
+                        <View style={styles.diffRow}>
+                          <Text style={styles.diffLabel}>{t.auditLogScreen.previousState}:</Text>
+                          <Text style={styles.diffOld} numberOfLines={3}>
+                            {prevText}
+                          </Text>
+                        </View>
+                        <View style={styles.diffRow}>
+                          <Text style={styles.diffLabel}>{t.auditLogScreen.newState}:</Text>
+                          <Text style={styles.diffNew} numberOfLines={3}>
+                            {newText}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.cryptoBox}>
+                        <View style={styles.cryptoRow}>
+                          <Text style={styles.cryptoLabel}>Record ID:</Text>
+                          <Text style={styles.cryptoValue}>{item.id}</Text>
+                        </View>
+                        <View style={styles.cryptoRow}>
+                          <Text style={styles.cryptoLabel}>Entity ID:</Text>
+                          <Text style={styles.cryptoValue}>{item.entityId}</Text>
+                        </View>
                       </View>
                     </View>
-                  </View>
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
 
-        {/* ── Export Actions (Section 21 & Section 28) ── */}
+        {/* ── Export Actions ── */}
         <View style={styles.exportActionsRow}>
-          <Pressable style={[styles.exportBtn, styles.exportBtnCsv]} onPress={handleExportCsv}>
+          <Pressable
+            style={[styles.exportBtn, styles.exportBtnCsv]}
+            onPress={() => handleExport('csv')}
+          >
             <Text style={styles.exportBtnCsvText}>{t.auditLogScreen.exportCsvBtn}</Text>
           </Pressable>
 
-          <Pressable style={[styles.exportBtn, styles.exportBtnPdf]} onPress={handleExportPdf}>
+          <Pressable
+            style={[styles.exportBtn, styles.exportBtnPdf]}
+            onPress={() => handleExport('pdf')}
+          >
             <Text style={styles.exportBtnPdfText}>{t.auditLogScreen.exportPdfBtn}</Text>
           </Pressable>
         </View>
@@ -851,6 +1038,79 @@ const styles = StyleSheet.create({
     ...Typography.labelMd,
     color: Colors.ON_PRIMARY,
     fontWeight: '700',
+  },
+  loadingBox: {
+    paddingVertical: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  errorBanner: {
+    backgroundColor: '#FEE2E2',
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  errorText: {
+    ...Typography.bodySm,
+    color: '#991B1B',
+    flex: 1,
+  },
+  retryBtn: {
+    backgroundColor: Colors.PRIMARY,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Radius.md,
+  },
+  retryBtnText: {
+    ...Typography.labelSm,
+    color: Colors.ON_PRIMARY,
+    fontWeight: '700',
+  },
+  emptyCard: {
+    backgroundColor: Colors.SURFACE_CONTAINER_LOWEST,
+    borderRadius: Radius.lg,
+    padding: Spacing.xl,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyTitle: {
+    ...Typography.headlineSm,
+    color: Colors.ON_SURFACE,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  emptySub: {
+    ...Typography.bodySm,
+    color: Colors.ON_SURFACE_VARIANT,
+    textAlign: 'center',
+  },
+  scopeRow: {
+    gap: 8,
+    paddingVertical: 4,
+  },
+  scopeChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.SURFACE_CONTAINER_LOWEST,
+    borderWidth: 1,
+    borderColor: Colors.OUTLINE_VARIANT,
+  },
+  scopeChipActive: {
+    backgroundColor: Colors.PRIMARY,
+    borderColor: Colors.PRIMARY,
+  },
+  scopeChipText: {
+    ...Typography.labelSm,
+    color: Colors.ON_SURFACE_VARIANT,
+    fontWeight: '700',
+  },
+  scopeChipTextActive: {
+    color: Colors.ON_PRIMARY,
   },
   toast: {
     position: 'absolute',

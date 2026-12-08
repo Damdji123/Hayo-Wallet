@@ -1,156 +1,64 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useUser } from '@clerk/expo';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { ApiError } from '@/services/api';
+import {
+  ExpenseRecord,
+  GroupRecord,
+  approvalsApi,
+  expensesApi,
+  groupsApi,
+  usersApi,
+} from '@/services/backend';
+import { formatRelativeDate, getCategoryImage, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
 
-interface ApprovalItem {
-  id: string;
-  creatorName: string;
-  handle: string;
-  initials: string;
-  avatarBg: string;
-  avatarColor: string;
-  time: string;
+interface ApprovalFeedItem {
+  expense: ExpenseRecord;
+  groupId: string;
   groupName: string;
-  groupType: 'Family' | 'Vacation Trip' | 'Friends';
-  category: string;
-  categoryImage?: any;
-  categoryIcon?: string;
-  note: string;
-  splitInfo: string;
-  totalAmountUgx: number;
-  userShareUgx: number;
-  hasReceipt?: boolean;
-  receiptFileName?: string;
-  receiptFileSize?: string;
-  status: 'pending' | 'approved' | 'rejected';
+  groupType?: string | null;
+  groupCurrency: string;
 }
-
-const INITIAL_APPROVALS: ApprovalItem[] = [
-  {
-    id: 'approval-1',
-    creatorName: 'Jane Doe',
-    handle: '@janedoe',
-    initials: 'JD',
-    avatarBg: Colors.PRIMARY_FIXED,
-    avatarColor: Colors.ON_PRIMARY_FIXED,
-    time: 'Today, 11:30 AM',
-    groupName: 'Family',
-    groupType: 'Family',
-    category: 'Food & Groceries',
-    categoryImage: require('@/assets/images/cart.jpeg'),
-    note: 'Supermarket shopping - weekly staples',
-    splitInfo: '4-way split',
-    totalAmountUgx: 80000,
-    userShareUgx: 20000,
-    hasReceipt: true,
-    receiptFileName: 'Receipt_0520.jpg',
-    receiptFileSize: '150 KB',
-    status: 'pending',
-  },
-  {
-    id: 'approval-2',
-    creatorName: 'Mike Doe',
-    handle: '@mikedoe',
-    initials: 'MD',
-    avatarBg: Colors.SECONDARY_CONTAINER,
-    avatarColor: Colors.ON_SECONDARY_CONTAINER,
-    time: 'Yesterday, 4:15 PM',
-    groupName: 'Vacation Trip',
-    groupType: 'Vacation Trip',
-    category: 'Transport & Fuel',
-    categoryImage: require('@/assets/images/transport.jpeg'),
-    note: 'Fuel for Mombasa highway road trip',
-    splitInfo: '6-way split',
-    totalAmountUgx: 60000,
-    userShareUgx: 10000,
-    hasReceipt: false,
-    status: 'pending',
-  },
-  {
-    id: 'approval-3',
-    creatorName: 'Sara Doe',
-    handle: '@saradoe',
-    initials: 'SD',
-    avatarBg: Colors.TERTIARY_FIXED,
-    avatarColor: Colors.ON_TERTIARY_FIXED,
-    time: 'May 18, 2025',
-    groupName: 'Family',
-    groupType: 'Family',
-    category: 'Utilities / Électricité',
-    categoryImage: require('@/assets/images/depense.png'),
-    note: 'Prepaid electricity token refill',
-    splitInfo: '4-way split',
-    totalAmountUgx: 45000,
-    userShareUgx: 11250,
-    hasReceipt: false,
-    status: 'pending',
-  },
-];
-
-const HISTORY_ITEMS = [
-  {
-    id: 'hist-1',
-    creatorName: 'Ahmed Kharoun',
-    time: 'May 16, 2025',
-    groupName: 'Family',
-    category: 'Internet / Wi-Fi',
-    categoryImage: require('@/assets/images/cloud.jpeg'),
-    totalAmountUgx: 55000,
-    userShareUgx: 13750,
-    status: 'approved',
-  },
-  {
-    id: 'hist-2',
-    creatorName: 'Mike Doe',
-    time: 'May 14, 2025',
-    groupName: 'Vacation Trip',
-    category: 'Beach Resort Hotel',
-    categoryImage: require('@/assets/images/trip.jpeg'),
-    totalAmountUgx: 320000,
-    userShareUgx: 53333,
-    status: 'approved',
-  },
-  {
-    id: 'hist-3',
-    creatorName: 'Sara Doe',
-    time: 'May 10, 2025',
-    groupName: 'Family',
-    category: 'Water Utility Bill',
-    categoryImage: require('@/assets/images/house.jpeg'),
-    totalAmountUgx: 30000,
-    userShareUgx: 7500,
-    status: 'approved',
-  },
-];
 
 export default function ApprovalsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { lang, setLang, t } = useLanguage();
   const { user } = useUser();
-  const { currency, formatAmount, openCurrencyModal } = useCurrency();
+  const { currency, formatMinorUnits, openCurrencyModal } = useCurrency();
 
   const [activeTab, setActiveTab] = useState<'pending' | 'history'>('pending');
-  const [selectedFilter, setSelectedFilter] = useState<'all' | 'Family' | 'Vacation Trip'>('all');
-  const [items, setItems] = useState<ApprovalItem[]>(INITIAL_APPROVALS);
+  const [selectedFilter, setSelectedFilter] = useState<string>('all');
+  const [adminGroups, setAdminGroups] = useState<GroupRecord[]>([]);
+  const [pendingItems, setPendingItems] = useState<ApprovalFeedItem[]>([]);
+  const [historyItems, setHistoryItems] = useState<ApprovalFeedItem[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [batchSubmitting, setBatchSubmitting] = useState(false);
+
   const [receiptModalVisible, setReceiptModalVisible] = useState(false);
-  const [selectedReceipt, setSelectedReceipt] = useState<string | null>(null);
+  const [selectedReceiptItem, setSelectedReceiptItem] = useState<ApprovalFeedItem | null>(null);
 
   // Toast feedback state
   const [toastMsg, setToastMsg] = useState('');
@@ -164,54 +72,178 @@ export default function ApprovalsScreen() {
     setTimeout(() => setToastVisible(false), 3000);
   };
 
-  const pendingItems = items.filter((item) => item.status === 'pending');
+  const loadApprovals = useCallback(async () => {
+    try {
+      setErrorMsg(null);
+      const [allGroups, me] = await Promise.all([
+        groupsApi.list(),
+        usersApi.getMe().catch(() => null),
+      ]);
+
+      if (me?.id) {
+        setCurrentUserId(me.id);
+      }
+
+      const eligibleAdminGroups = allGroups.filter(
+        (g) => g.userRole === 'OWNER' || g.userRole === 'ADMIN'
+      );
+      setAdminGroups(eligibleAdminGroups);
+
+      setSelectedFilter((prev) =>
+        prev !== 'all' && !eligibleAdminGroups.some((g) => g.id === prev) ? 'all' : prev
+      );
+
+      const [pendingResults, historyResults] = await Promise.all([
+        Promise.allSettled(
+          eligibleAdminGroups.map(async (g) => {
+            const list = await approvalsApi.listPending(g.id);
+            return list.map<ApprovalFeedItem>((expense) => ({
+              expense,
+              groupId: g.id,
+              groupName: g.name,
+              groupType: g.type,
+              groupCurrency: expense.currency || g.baseCurrency,
+            }));
+          })
+        ),
+        Promise.allSettled(
+          allGroups.map(async (g) => {
+            const list = await expensesApi.listForGroup(g.id);
+            return list
+              .filter((e) => e.status === 'APPROVED' || e.status === 'REJECTED')
+              .map<ApprovalFeedItem>((expense) => ({
+                expense,
+                groupId: g.id,
+                groupName: g.name,
+                groupType: g.type,
+                groupCurrency: expense.currency || g.baseCurrency,
+              }));
+          })
+        ),
+      ]);
+
+      const nextPending = pendingResults
+        .filter((r): r is PromiseFulfilledResult<ApprovalFeedItem[]> => r.status === 'fulfilled')
+        .flatMap((r) => r.value)
+        .sort(
+          (a, b) =>
+            new Date(b.expense.createdAt).getTime() - new Date(a.expense.createdAt).getTime()
+        );
+
+      const nextHistory = historyResults
+        .filter((r): r is PromiseFulfilledResult<ApprovalFeedItem[]> => r.status === 'fulfilled')
+        .flatMap((r) => r.value)
+        .sort(
+          (a, b) =>
+            new Date(b.expense.createdAt).getTime() - new Date(a.expense.createdAt).getTime()
+        );
+
+      setPendingItems(nextPending);
+      setHistoryItems(nextHistory);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de charger les approbations.'
+            : 'Unable to load approvals.'
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [lang]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadApprovals();
+    }, [loadApprovals])
+  );
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadApprovals();
+  }, [loadApprovals]);
+
   const filteredPending = pendingItems.filter((item) => {
     if (selectedFilter === 'all') return true;
-    return item.groupType === selectedFilter;
+    return item.groupId === selectedFilter;
   });
 
-  const totalPendingUgx = pendingItems.reduce((acc, item) => acc + item.totalAmountUgx, 0);
-  const totalUserShareUgx = pendingItems.reduce((acc, item) => acc + item.userShareUgx, 0);
+  const uniqueCurrencies = Array.from(new Set(filteredPending.map((i) => i.groupCurrency)));
+  const tallyCurrency = uniqueCurrencies[0] || currency.code;
+  const isMixedCurrency = uniqueCurrencies.length > 1;
 
-  const handleApprove = (id: string, name: string, formattedAmt: string) => {
-    const rateCheck = RateLimiter.check('approve_expense_share');
+  const totalPendingMinor = filteredPending.reduce(
+    (acc, item) => acc + (item.groupCurrency === tallyCurrency ? item.expense.amount : 0),
+    0
+  );
+  const totalUserShareMinor = filteredPending.reduce((acc, item) => {
+    if (item.groupCurrency !== tallyCurrency) return acc;
+    const share =
+      item.expense.beneficiaries?.find((b) => b.userId === currentUserId)?.shareAmount ?? 0;
+    return acc + share;
+  }, 0);
+
+  const getActorName = (expense: ExpenseRecord) => {
+    const actor = expense.paidBy || expense.createdBy;
+    return (
+      [actor?.firstName, actor?.lastName].filter(Boolean).join(' ').trim() || 'Member'
+    );
+  };
+
+  const getCategoryTitle = (expense: ExpenseRecord) => {
+    if (!expense.category) return t.addExpense.other;
+    return lang === 'fr'
+      ? expense.category.nameFr || expense.category.name
+      : expense.category.nameEn || expense.category.name;
+  };
+
+  const handleDecision = async (
+    item: ApprovalFeedItem,
+    decision: 'APPROVED' | 'REJECTED',
+    formattedAmt: string
+  ) => {
+    if (submittingId || batchSubmitting) return;
+    const bucket = decision === 'APPROVED' ? 'approve_expense_share' : 'reject_expense_share';
+    const rateCheck = RateLimiter.check(bucket);
     if (!rateCheck.allowed) {
       showToast(t.signIn.rateLimitWarning, 'error');
       return;
     }
-    RateLimiter.record('approve_expense_share', true);
+    RateLimiter.record(bucket, true);
 
-    setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: 'approved' } : item))
-    );
-    showToast(
-      lang === 'fr'
-        ? `Dépense validée : ${name} • ${formattedAmt}`
-        : `Expense Approved: ${name} • ${formattedAmt}`,
-      'success'
-    );
-  };
-
-  const handleReject = (id: string, name: string, formattedAmt: string) => {
-    const rateCheck = RateLimiter.check('reject_expense_share');
-    if (!rateCheck.allowed) {
-      showToast(t.signIn.rateLimitWarning, 'error');
-      return;
+    const actorName = getActorName(item.expense);
+    setSubmittingId(item.expense.id);
+    try {
+      await approvalsApi.decide(item.expense.id, { decision });
+      await loadApprovals();
+      showToast(
+        decision === 'APPROVED'
+          ? lang === 'fr'
+            ? `Dépense validée : ${actorName} • ${formattedAmt}`
+            : `Expense Approved: ${actorName} • ${formattedAmt}`
+          : lang === 'fr'
+            ? `Dépense rejetée : ${actorName} • ${formattedAmt}`
+            : `Expense Declined: ${actorName} • ${formattedAmt}`,
+        decision === 'APPROVED' ? 'success' : 'error'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Action impossible.'
+            : 'Unable to submit decision.',
+        'error'
+      );
+    } finally {
+      setSubmittingId(null);
     }
-    RateLimiter.record('reject_expense_share', true);
-
-    setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: 'rejected' } : item))
-    );
-    showToast(
-      lang === 'fr'
-        ? `Dépense rejetée : ${name} • ${formattedAmt}`
-        : `Expense Declined: ${name} • ${formattedAmt}`,
-      'error'
-    );
   };
 
-  const handleBatchApproveAll = () => {
+  const handleBatchApproveAll = async () => {
+    if (filteredPending.length === 0 || batchSubmitting || submittingId) return;
     const rateCheck = RateLimiter.check('approve_all_expenses');
     if (!rateCheck.allowed) {
       showToast(t.signIn.rateLimitWarning, 'error');
@@ -219,17 +251,30 @@ export default function ApprovalsScreen() {
     }
     RateLimiter.record('approve_all_expenses', true);
 
-    setItems((prev) => prev.map((item) => ({ ...item, status: 'approved' })));
-    showToast(t.approvals.toastApprovedAll, 'success');
-  };
+    setBatchSubmitting(true);
+    try {
+      const results = await Promise.allSettled(
+        filteredPending.map((item) =>
+          approvalsApi.decide(item.expense.id, { decision: 'APPROVED' })
+        )
+      );
+      const failedCount = results.filter((r) => r.status === 'rejected').length;
+      await loadApprovals();
 
-  const handleReset = () => {
-    setItems(INITIAL_APPROVALS);
-    showToast(lang === 'fr' ? 'Vue réinitialisée' : 'View reset', 'success');
+      if (failedCount > 0) {
+        showToast(
+          lang === 'fr'
+            ? `${filteredPending.length - failedCount} validée(s), ${failedCount} échec(s).`
+            : `${filteredPending.length - failedCount} approved, ${failedCount} failed.`,
+          'error'
+        );
+      } else {
+        showToast(t.approvals.toastApprovedAll, 'success');
+      }
+    } finally {
+      setBatchSubmitting(false);
+    }
   };
-
-  const familyCount = pendingItems.filter((i) => i.groupType === 'Family').length;
-  const vacationCount = pendingItems.filter((i) => i.groupType === 'Vacation Trip').length;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -295,7 +340,15 @@ export default function ApprovalsScreen() {
             Shadows.lg,
           ]}
         >
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: toastType === 'error' ? Colors.ERROR : Colors.SECONDARY, marginRight: 6 }} />
+          <View
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: 4,
+              backgroundColor: toastType === 'error' ? Colors.ERROR : Colors.SECONDARY,
+              marginRight: 6,
+            }}
+          />
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
@@ -304,6 +357,9 @@ export default function ApprovalsScreen() {
         style={styles.scrollView}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.PRIMARY]} />
+        }
       >
         {/* ── Screen Title Header ── */}
         <View style={styles.titleSection}>
@@ -369,86 +425,95 @@ export default function ApprovalsScreen() {
               {t.approvals.tabHistory}
             </Text>
             <View style={[styles.segmentBadge, styles.segmentBadgeInactive]}>
-              <Text style={styles.segmentBadgeTextInactive}>18</Text>
+              <Text style={styles.segmentBadgeTextInactive}>{historyItems.length}</Text>
             </View>
           </Pressable>
         </View>
 
-        {activeTab === 'pending' ? (
+        {loading && pendingItems.length === 0 && historyItems.length === 0 ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.PRIMARY} />
+          </View>
+        ) : errorMsg ? (
+          <View style={[styles.errorBanner, Shadows.sm]}>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+            <Pressable style={styles.retryBtn} onPress={loadApprovals}>
+              <Text style={styles.retryBtnText}>{lang === 'fr' ? 'Réessayer' : 'Retry'}</Text>
+            </Pressable>
+          </View>
+        ) : activeTab === 'pending' ? (
           <>
-            {/* ── Group Filter Chips ── */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filterChipsRow}
-            >
-              <Pressable
-                style={[styles.filterChip, selectedFilter === 'all' && styles.filterChipActive]}
-                onPress={() => setSelectedFilter('all')}
+            {/* ── Dynamic Group Filter Chips ── */}
+            {adminGroups.length > 0 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.filterChipsRow}
               >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    selectedFilter === 'all' && styles.filterChipTextActive,
-                  ]}
-                >
-                  {t.approvals.allGroups}
-                </Text>
-                <View
-                  style={[
-                    styles.filterChipCountBadge,
-                    selectedFilter === 'all' && styles.filterChipCountBadgeActive,
-                  ]}
+                <Pressable
+                  style={[styles.filterChip, selectedFilter === 'all' && styles.filterChipActive]}
+                  onPress={() => setSelectedFilter('all')}
                 >
                   <Text
                     style={[
-                      styles.filterChipCountText,
-                      selectedFilter === 'all' && styles.filterChipCountTextActive,
+                      styles.filterChipText,
+                      selectedFilter === 'all' && styles.filterChipTextActive,
                     ]}
                   >
-                    {pendingItems.length}
+                    {t.approvals.allGroups}
                   </Text>
-                </View>
-              </Pressable>
+                  <View
+                    style={[
+                      styles.filterChipCountBadge,
+                      selectedFilter === 'all' && styles.filterChipCountBadgeActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipCountText,
+                        selectedFilter === 'all' && styles.filterChipCountTextActive,
+                      ]}
+                    >
+                      {pendingItems.length}
+                    </Text>
+                  </View>
+                </Pressable>
 
-              <Pressable
-                style={[styles.filterChip, selectedFilter === 'Family' && styles.filterChipActive]}
-                onPress={() => setSelectedFilter('Family')}
-              >
-                <View style={[styles.filterDot, { backgroundColor: Colors.PRIMARY_CONTAINER }]} />
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    selectedFilter === 'Family' && styles.filterChipTextActive,
-                  ]}
-                >
-                  Family
-                </Text>
-                <Text style={styles.filterChipParenCount}>({familyCount})</Text>
-              </Pressable>
-
-              <Pressable
-                style={[
-                  styles.filterChip,
-                  selectedFilter === 'Vacation Trip' && styles.filterChipActive,
-                ]}
-                onPress={() => setSelectedFilter('Vacation Trip')}
-              >
-                <View style={[styles.filterDot, { backgroundColor: '#62DF7D' }]} />
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    selectedFilter === 'Vacation Trip' && styles.filterChipTextActive,
-                  ]}
-                >
-                  Vacation Trip
-                </Text>
-                <Text style={styles.filterChipParenCount}>({vacationCount})</Text>
-              </Pressable>
-            </ScrollView>
+                {adminGroups.map((g, idx) => {
+                  const groupCount = pendingItems.filter((i) => i.groupId === g.id).length;
+                  const isActive = selectedFilter === g.id;
+                  return (
+                    <Pressable
+                      key={g.id}
+                      style={[styles.filterChip, isActive && styles.filterChipActive]}
+                      onPress={() => setSelectedFilter(g.id)}
+                    >
+                      <View
+                        style={[
+                          styles.filterDot,
+                          {
+                            backgroundColor:
+                              idx % 2 === 0 ? Colors.PRIMARY_CONTAINER : '#62DF7D',
+                          },
+                        ]}
+                      />
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          isActive && styles.filterChipTextActive,
+                        ]}
+                      >
+                        {g.name}
+                      </Text>
+                      <Text style={styles.filterChipParenCount}>({groupCount})</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
 
             {/* ── Summary Tally Card ── */}
-            {pendingItems.length > 0 && (
+            {filteredPending.length > 0 && (
               <View style={[styles.tallyCard, Shadows.sm]}>
                 <View style={styles.tallyLeft}>
                   <View style={styles.tallyIconCircle}>
@@ -460,56 +525,83 @@ export default function ApprovalsScreen() {
                   </View>
                   <View>
                     <Text style={styles.tallyLabel}>
-                      {t.approvals.totalPending} • Total en attente
+                      {t.approvals.totalPending}
+                      {isMixedCurrency ? ` (${tallyCurrency})` : ''}
                     </Text>
                     <Text style={styles.tallyMainAmount}>
-                      {formatAmount(totalPendingUgx)}
+                      {formatMinorUnits(totalPendingMinor, tallyCurrency)}
                     </Text>
                   </View>
                 </View>
 
                 <View style={styles.tallyRight}>
-                  <Text style={styles.tallyShareLabel}>
-                    {t.approvals.yourShare} / Votre part
-                  </Text>
+                  <Text style={styles.tallyShareLabel}>{t.approvals.yourShare}</Text>
                   <Text style={styles.tallyShareAmount}>
-                    {formatAmount(totalUserShareUgx)}
+                    {formatMinorUnits(totalUserShareMinor, tallyCurrency)}
                   </Text>
                 </View>
               </View>
             )}
 
             {/* ── Approval Cards List ── */}
-            {filteredPending.length > 0 ? (
+            {adminGroups.length === 0 ? (
+              <View style={[styles.emptyStateCard, Shadows.sm]}>
+                <View style={styles.emptyIconCircle}>
+                  <Image
+                    source={require('@/assets/images/Shared-Logo.jpeg')}
+                    style={{ width: 36, height: 36, borderRadius: Radius.full }}
+                    resizeMode="contain"
+                  />
+                </View>
+                <Text style={styles.emptyTitle}>
+                  {lang === 'fr' ? 'Rôle administrateur requis' : 'Admin Review Queue'}
+                </Text>
+                <Text style={styles.emptyDesc}>
+                  {lang === 'fr'
+                    ? 'Seuls les propriétaires et administrateurs de groupe peuvent approuver les dépenses.'
+                    : 'Only group owners and admins review pending group expenses.'}
+                </Text>
+              </View>
+            ) : filteredPending.length > 0 ? (
               <View style={styles.cardsList}>
                 {filteredPending.map((item) => {
-                  const formattedTotal = formatAmount(item.totalAmountUgx);
-                  const formattedUserShare = formatAmount(item.userShareUgx);
+                  const exp = item.expense;
+                  const actorName = getActorName(exp);
+                  const initials = getInitials(
+                    (exp.paidBy || exp.createdBy)?.firstName,
+                    (exp.paidBy || exp.createdBy)?.lastName,
+                    actorName.slice(0, 2).toUpperCase() || 'SW'
+                  );
+                  const formattedTotal = formatMinorUnits(exp.amount, item.groupCurrency);
+                  const userShareMinor =
+                    exp.beneficiaries?.find((b) => b.userId === currentUserId)?.shareAmount ?? 0;
+                  const formattedUserShare = formatMinorUnits(userShareMinor, item.groupCurrency);
+                  const splitCount = exp.beneficiaries?.length || 1;
+                  const isBusy = submittingId === exp.id || batchSubmitting;
 
                   return (
-                    <View key={item.id} style={[styles.approvalCard, Shadows.sm]}>
-                      {/* Card Header: User Avatar & Group Badge */}
+                    <View key={exp.id} style={[styles.approvalCard, Shadows.sm]}>
+                      {/* Card Header */}
                       <View style={styles.cardHeader}>
                         <View style={styles.userRow}>
                           <View
                             style={[
                               styles.userAvatar,
-                              { backgroundColor: item.avatarBg },
+                              { backgroundColor: Colors.PRIMARY_FIXED },
                             ]}
                           >
                             <Text
                               style={[
                                 styles.userAvatarText,
-                                { color: item.avatarColor },
+                                { color: Colors.ON_PRIMARY_FIXED },
                               ]}
                             >
-                              {item.initials}
+                              {initials}
                             </Text>
                           </View>
                           <View>
                             <View style={styles.userNameRow}>
-                              <Text style={styles.userName}>{item.creatorName}</Text>
-                              <Text style={styles.userHandle}>{item.handle}</Text>
+                              <Text style={styles.userName}>{actorName}</Text>
                             </View>
                             <View style={styles.timeRow}>
                               <Image
@@ -517,7 +609,9 @@ export default function ApprovalsScreen() {
                                 style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
                                 resizeMode="cover"
                               />
-                              <Text style={styles.timeText}>{item.time}</Text>
+                              <Text style={styles.timeText}>
+                                {formatRelativeDate(exp.createdAt, lang)}
+                              </Text>
                             </View>
                           </View>
                         </View>
@@ -526,7 +620,12 @@ export default function ApprovalsScreen() {
                           <View style={styles.groupBadge}>
                             <Image
                               source={require('@/assets/images/group.jpeg')}
-                              style={{ width: 14, height: 14, borderRadius: Radius.xs, marginRight: 4 }}
+                              style={{
+                                width: 14,
+                                height: 14,
+                                borderRadius: Radius.xs,
+                                marginRight: 4,
+                              }}
                               resizeMode="contain"
                             />
                             <Text style={styles.groupBadgeText}>{item.groupName}</Text>
@@ -537,30 +636,33 @@ export default function ApprovalsScreen() {
                         </View>
                       </View>
 
-                      {/* Card Body: Category, Note, and Amounts */}
+                      {/* Card Body */}
                       <View style={styles.cardBody}>
                         <View style={styles.categoryLeft}>
                           <View style={styles.categoryIconCircle}>
-                            {item.categoryImage ? (
-                              <Image
-                                source={item.categoryImage}
-                                style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                                resizeMode="contain"
-                              />
-                            ) : item.categoryIcon ? (
-                              <Text style={{ fontSize: 18 }}>{item.categoryIcon}</Text>
-                            ) : null}
+                            <Image
+                              source={getCategoryImage(exp.category?.icon || exp.category?.name)}
+                              style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                              resizeMode="contain"
+                            />
                           </View>
                           <View style={styles.categoryTextCol}>
-                            <Text style={styles.categoryTitle}>{item.category}</Text>
-                            <Text style={styles.categoryNote}>{item.note}</Text>
+                            <Text style={styles.categoryTitle}>{getCategoryTitle(exp)}</Text>
+                            <Text style={styles.categoryNote} numberOfLines={2}>
+                              {exp.description || exp.notes || '—'}
+                            </Text>
                             <View style={styles.splitMetaRow}>
-                              <Text style={{ fontSize: 13 }}>⑂</Text>
-                              <Text style={styles.splitMetaText}>{item.splitInfo}</Text>
-                              <Text style={styles.splitDot}>•</Text>
-                              <Text style={styles.yourShareHighlight}>
-                                {t.approvals.yourShare}: {formattedUserShare}
+                              <Text style={styles.splitMetaText}>
+                                {splitCount} {lang === 'fr' ? 'part(s)' : 'way split'}
                               </Text>
+                              {userShareMinor > 0 && (
+                                <>
+                                  <Text style={styles.splitDot}>•</Text>
+                                  <Text style={styles.yourShareHighlight}>
+                                    {t.approvals.yourShare}: {formattedUserShare}
+                                  </Text>
+                                </>
+                              )}
                             </View>
                           </View>
                         </View>
@@ -571,8 +673,8 @@ export default function ApprovalsScreen() {
                         </View>
                       </View>
 
-                      {/* Attachment Preview Widget (if exists) */}
-                      {item.hasReceipt && (
+                      {/* Attachment Preview Widget (when receipt exists) */}
+                      {Boolean(exp.receiptUrl) && (
                         <View style={styles.receiptWidget}>
                           <View style={styles.receiptLeft}>
                             <Image
@@ -580,50 +682,46 @@ export default function ApprovalsScreen() {
                               style={{ width: 16, height: 16, marginRight: 6 }}
                               resizeMode="contain"
                             />
-                            <Text style={styles.receiptFileName}>
-                              {item.receiptFileName}
-                            </Text>
-                            <Text style={styles.receiptFileSize}>
-                              ({item.receiptFileSize})
+                            <Text style={styles.receiptFileName} numberOfLines={1}>
+                              {exp.receiptUrl?.split('/').pop() || 'Receipt'}
                             </Text>
                           </View>
 
                           <Pressable
                             style={styles.viewReceiptBtn}
                             onPress={() => {
-                              setSelectedReceipt(item.receiptFileName || null);
+                              setSelectedReceiptItem(item);
                               setReceiptModalVisible(true);
                             }}
                           >
-                            <Text style={styles.viewReceiptText}>
-                              {t.approvals.viewReceipt}
-                            </Text>
+                            <Text style={styles.viewReceiptText}>{t.approvals.viewReceipt}</Text>
                           </Pressable>
                         </View>
                       )}
 
-                      {/* Detail Link for Item 2 */}
-                      {item.id === 'approval-2' && (
-                        <Pressable
-                          style={styles.viewDetailLink}
-                          onPress={() => router.push('/(main)/expense-details' as any)}
-                        >
-                          <Image
-                            source={require('@/assets/images/Reglement.jpeg')}
-                            style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
-                            resizeMode="cover"
-                          />
-                          <Text style={styles.viewDetailLinkText}>
-                            {lang === 'en' ? 'View Details / Détails' : 'Détails de la Dépense'}
-                          </Text>
-                        </Pressable>
-                      )}
+                      {/* Detail Link on every pending approval */}
+                      <Pressable
+                        style={styles.viewDetailLink}
+                        onPress={() =>
+                          router.push(`/(main)/expense-details?expenseId=${exp.id}` as any)
+                        }
+                      >
+                        <Image
+                          source={require('@/assets/images/Reglement.jpeg')}
+                          style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
+                          resizeMode="cover"
+                        />
+                        <Text style={styles.viewDetailLinkText}>
+                          {lang === 'en' ? 'View Details / Détails' : 'Détails de la Dépense'}
+                        </Text>
+                      </Pressable>
 
-                      {/* Action Buttons Row: Reject / Approve */}
+                      {/* Action Buttons Row */}
                       <View style={styles.actionRow}>
                         <Pressable
-                          style={styles.rejectBtn}
-                          onPress={() => handleReject(item.id, item.creatorName, formattedTotal)}
+                          style={[styles.rejectBtn, isBusy && { opacity: 0.6 }]}
+                          onPress={() => handleDecision(item, 'REJECTED', formattedTotal)}
+                          disabled={isBusy}
                           accessibilityLabel={`${t.approvals.reject} expense`}
                         >
                           <Text style={styles.rejectBtnText}>{t.approvals.reject}</Text>
@@ -633,8 +731,9 @@ export default function ApprovalsScreen() {
                         </Pressable>
 
                         <Pressable
-                          style={[styles.approveBtn, Shadows.sm]}
-                          onPress={() => handleApprove(item.id, item.creatorName, formattedTotal)}
+                          style={[styles.approveBtn, Shadows.sm, isBusy && { opacity: 0.6 }]}
+                          onPress={() => handleDecision(item, 'APPROVED', formattedTotal)}
+                          disabled={isBusy}
                           accessibilityLabel={`${t.approvals.approve} expense`}
                         >
                           <Text style={styles.approveBtnText}>{t.approvals.approve}</Text>
@@ -665,17 +764,16 @@ export default function ApprovalsScreen() {
                     ? 'No pending expense approvals remaining for your groups.'
                     : 'Aucune approbation en attente pour le moment.'}
                 </Text>
-                <Pressable style={styles.resetBtn} onPress={handleReset}>
-                  <Text style={styles.resetBtnIcon}>↻</Text>
+                <Pressable style={styles.resetBtn} onPress={loadApprovals}>
                   <Text style={styles.resetBtnText}>
-                    {lang === 'en' ? 'Reset view' : 'Réinitialiser la vue'}
+                    {lang === 'en' ? 'Refresh' : 'Actualiser'}
                   </Text>
                 </Pressable>
               </View>
             )}
 
             {/* ── Sticky Batch Action Dock ── */}
-            {pendingItems.length > 0 && (
+            {filteredPending.length > 0 && (
               <View style={[styles.batchDock, Shadows.sm]}>
                 <View style={styles.batchDockLeft}>
                   <View style={styles.batchDockIconCircle}>
@@ -687,7 +785,7 @@ export default function ApprovalsScreen() {
                   </View>
                   <View>
                     <Text style={styles.batchDockTitle}>
-                      {t.approvals.approveAllEligible} ({pendingItems.length})
+                      {t.approvals.approveAllEligible} ({filteredPending.length})
                     </Text>
                     <Text style={styles.batchDockSub}>
                       {lang === 'en' ? 'Tout approuver d’un coup' : 'Approve all at once'}
@@ -696,8 +794,9 @@ export default function ApprovalsScreen() {
                 </View>
 
                 <Pressable
-                  style={[styles.batchApproveBtn, Shadows.sm]}
+                  style={[styles.batchApproveBtn, Shadows.sm, batchSubmitting && { opacity: 0.65 }]}
                   onPress={handleBatchApproveAll}
+                  disabled={batchSubmitting}
                   accessibilityLabel="Approve all eligible expenses"
                 >
                   <Text style={styles.batchApproveBtnText}>{t.approvals.approveAll}</Text>
@@ -708,36 +807,70 @@ export default function ApprovalsScreen() {
         ) : (
           /* ── History Tab List ── */
           <View style={styles.historyList}>
-            {HISTORY_ITEMS.map((item) => (
-              <View key={item.id} style={[styles.historyCard, Shadows.sm]}>
-                <View style={styles.historyLeft}>
-                  <View style={styles.historyIconCircle}>
-                    {item.categoryImage && (
-                      <Image
-                        source={item.categoryImage}
-                        style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                        resizeMode="contain"
-                      />
-                    )}
-                  </View>
-                  <View>
-                    <Text style={styles.historyCategory}>{item.category}</Text>
-                    <Text style={styles.historySub}>
-                      {item.creatorName} • {item.groupName} • {item.time}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.historyRight}>
-                  <Text style={styles.historyAmount}>
-                    {formatAmount(item.totalAmountUgx)}
-                  </Text>
-                  <View style={styles.settledPill}>
-                    <Text style={styles.settledPillText}>Settled</Text>
-                  </View>
-                </View>
+            {historyItems.length === 0 ? (
+              <View style={[styles.emptyStateCard, Shadows.sm]}>
+                <Text style={styles.emptyTitle}>
+                  {lang === 'fr' ? 'Aucun historique' : 'No Approval History'}
+                </Text>
+                <Text style={styles.emptyDesc}>
+                  {lang === 'fr'
+                    ? 'Les dépenses approuvées ou rejetées apparaîtront ici.'
+                    : 'Approved and rejected group expenses will appear here.'}
+                </Text>
               </View>
-            ))}
+            ) : (
+              historyItems.map((item) => {
+                const exp = item.expense;
+                const isRejectedItem = exp.status === 'REJECTED';
+                return (
+                  <Pressable
+                    key={exp.id}
+                    style={[styles.historyCard, Shadows.sm]}
+                    onPress={() =>
+                      router.push(`/(main)/expense-details?expenseId=${exp.id}` as any)
+                    }
+                  >
+                    <View style={styles.historyLeft}>
+                      <View style={styles.historyIconCircle}>
+                        <Image
+                          source={getCategoryImage(exp.category?.icon || exp.category?.name)}
+                          style={{ width: 20, height: 20, borderRadius: Radius.xs }}
+                          resizeMode="contain"
+                        />
+                      </View>
+                      <View style={{ flexShrink: 1 }}>
+                        <Text style={styles.historyCategory} numberOfLines={1}>
+                          {exp.description || getCategoryTitle(exp)}
+                        </Text>
+                        <Text style={styles.historySub} numberOfLines={1}>
+                          {getActorName(exp)} • {item.groupName} •{' '}
+                          {formatRelativeDate(exp.createdAt, lang)}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.historyRight}>
+                      <Text style={styles.historyAmount}>
+                        {formatMinorUnits(exp.amount, item.groupCurrency)}
+                      </Text>
+                      <View style={isRejectedItem ? styles.rejectedPill : styles.settledPill}>
+                        <Text
+                          style={
+                            isRejectedItem ? styles.rejectedPillText : styles.settledPillText
+                          }
+                        >
+                          {isRejectedItem
+                            ? lang === 'fr'
+                              ? 'Rejetée'
+                              : 'Rejected'
+                            : t.expenseDetails.approved}
+                        </Text>
+                      </View>
+                    </View>
+                  </Pressable>
+                );
+              })
+            )}
           </View>
         )}
       </ScrollView>
@@ -755,53 +888,53 @@ export default function ApprovalsScreen() {
         >
           <View style={[styles.receiptModalCard, Shadows.lg]}>
             <View style={styles.receiptModalHeader}>
-              <View>
-                <Text style={styles.receiptModalTitle}>
-                  {selectedReceipt || 'Receipt Preview'}
+              <View style={{ flex: 1, marginRight: Spacing.sm }}>
+                <Text style={styles.receiptModalTitle} numberOfLines={1}>
+                  {selectedReceiptItem?.expense.receiptUrl?.split('/').pop() ||
+                    t.approvals.viewReceipt}
                 </Text>
                 <Text style={styles.receiptModalMeta}>
-                  Verified Proof • Supermarket Groceries
+                  {selectedReceiptItem
+                    ? `${selectedReceiptItem.groupName} • ${getCategoryTitle(selectedReceiptItem.expense)}`
+                    : ''}
                 </Text>
               </View>
               <Pressable
                 style={styles.receiptCloseBtn}
                 onPress={() => setReceiptModalVisible(false)}
               >
-                <Text style={styles.receiptCloseText}>Close</Text>
+                <Text style={styles.receiptCloseText}>
+                  {lang === 'fr' ? 'Fermer' : 'Close'}
+                </Text>
               </Pressable>
             </View>
 
-            {/* Receipt Digital Replica */}
             <View style={styles.receiptBody}>
-              <Text style={styles.receiptStoreName}>CARREFOUR SUPERMARKET</Text>
-              <Text style={styles.receiptStoreSub}>KAMPALA BOULEVARD BRANCH</Text>
-              <View style={styles.receiptDividerDashed} />
-
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptItem}>Fresh Milk (2L)</Text>
-                <Text style={styles.receiptItemPrice}>12,000</Text>
-              </View>
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptItem}>Whole Wheat Bread</Text>
-                <Text style={styles.receiptItemPrice}>8,500</Text>
-              </View>
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptItem}>Fresh Vegetables & Fruits</Text>
-                <Text style={styles.receiptItemPrice}>34,500</Text>
-              </View>
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptItem}>Cooking Oil & Staples</Text>
-                <Text style={styles.receiptItemPrice}>25,000</Text>
-              </View>
-
+              {selectedReceiptItem?.expense.receiptUrl ? (
+                <Image
+                  source={{ uri: selectedReceiptItem.expense.receiptUrl }}
+                  style={{ width: '100%', height: 220, borderRadius: Radius.md, marginBottom: Spacing.sm }}
+                  resizeMode="contain"
+                />
+              ) : null}
+              <Text style={styles.receiptStoreName}>
+                {selectedReceiptItem?.expense.description ||
+                  (selectedReceiptItem ? getCategoryTitle(selectedReceiptItem.expense) : '')}
+              </Text>
+              <Text style={styles.receiptStoreSub}>
+                {selectedReceiptItem?.expense.idempotencyKey || ''}
+              </Text>
               <View style={styles.receiptDividerSolid} />
               <View style={styles.receiptTotalRow}>
-                <Text style={styles.receiptTotalLabel}>TOTAL PAID</Text>
-                <Text style={styles.receiptTotalValue}>{formatAmount(80000)}</Text>
-              </View>
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptMethod}>Payment Method</Text>
-                <Text style={styles.receiptMethodVal}>MTN Mobile Money</Text>
+                <Text style={styles.receiptTotalLabel}>TOTAL</Text>
+                <Text style={styles.receiptTotalValue}>
+                  {selectedReceiptItem
+                    ? formatMinorUnits(
+                        selectedReceiptItem.expense.amount,
+                        selectedReceiptItem.groupCurrency
+                      )
+                    : ''}
+                </Text>
               </View>
             </View>
           </View>
@@ -1715,5 +1848,45 @@ const styles = StyleSheet.create({
     color: Colors.ON_PRIMARY,
     fontWeight: '400',
     lineHeight: 30,
+  },
+  loadingBox: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorBanner: {
+    backgroundColor: '#FFEBEE',
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+    alignItems: 'center',
+  },
+  errorText: {
+    ...Typography.bodySm,
+    color: '#C62828',
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+  retryBtn: {
+    backgroundColor: Colors.PRIMARY,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: 8,
+    borderRadius: Radius.full,
+  },
+  retryBtnText: {
+    ...Typography.labelSm,
+    color: Colors.ON_PRIMARY,
+    fontWeight: '700',
+  },
+  rejectedPill: {
+    backgroundColor: '#FFEBEE',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Radius.full,
+  },
+  rejectedPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#C62828',
   },
 });

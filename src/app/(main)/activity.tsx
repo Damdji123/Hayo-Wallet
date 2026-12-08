@@ -1,169 +1,66 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
-  Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useUser } from '@clerk/expo';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { ApiError } from '@/services/api';
+import {
+  ActivityFeedItem,
+  GroupRecord,
+  dashboardApi,
+  groupsApi,
+  usersApi,
+} from '@/services/backend';
+import { formatRelativeDate, getActivityImage, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
 
-interface ActivityItem {
-  id: string;
-  type: 'expense' | 'settlement' | 'contribution' | 'member';
-  titleEn: string;
-  titleFr: string;
-  actorName: string;
-  actorInitials: string;
-  actorAvatar?: string;
-  time: string;
-  dateGroup: 'today' | 'yesterday' | 'earlier';
-  category?: string;
-  categoryImage?: any;
-  categoryIcon?: string;
-  description: string;
-  amountUgx?: number;
-  amountPrefix?: string;
-  amountColor?: string;
-  groupName: string;
-  badgeLabelEn: string;
-  badgeLabelFr: string;
-  badgeBg: string;
-  badgeColor: string;
-  badgeIcon?: string;
-  expenseId?: string;
-  isYou?: boolean;
-}
-
-const ACTIVITIES: ActivityItem[] = [
-  {
-    id: 'act-1',
-    type: 'expense',
-    titleEn: 'Jane Doe added an expense',
-    titleFr: 'Jane Doe a ajouté une dépense',
-    actorName: 'Jane Doe',
-    actorInitials: 'JD',
-    time: '11:30 AM',
-    dateGroup: 'today',
-    category: 'Food & Groceries',
-    categoryImage: require('@/assets/images/cart.jpeg'),
-    description: 'Weekly supermarket shopping at Carrefour',
-    amountUgx: 80000,
-    amountPrefix: '',
-    groupName: 'Family',
-    badgeLabelEn: 'Pending Approval',
-    badgeLabelFr: 'En attente',
-    badgeBg: Colors.TERTIARY_FIXED,
-    badgeColor: Colors.ON_TERTIARY_FIXED,
-    expenseId: 'EXP-8891-UG',
-  },
-  {
-    id: 'act-2',
-    type: 'settlement',
-    titleEn: 'Mike Doe settled up',
-    titleFr: 'Mike Doe a réglé sa part',
-    actorName: 'Mike Doe',
-    actorInitials: 'MD',
-    time: '08:45 AM',
-    dateGroup: 'today',
-    category: 'MTN MoMo Instant',
-    categoryImage: require('@/assets/images/Reglement.jpeg'),
-    description: 'Groceries refund to Jane',
-    amountUgx: 50000,
-    amountPrefix: '',
-    amountColor: Colors.SECONDARY,
-    groupName: 'Family (Famille)',
-    badgeLabelEn: 'Settled',
-    badgeLabelFr: 'Réglé',
-    badgeBg: Colors.SECONDARY_CONTAINER,
-    badgeColor: Colors.ON_SECONDARY_CONTAINER,
-  },
-  {
-    id: 'act-3',
-    type: 'contribution',
-    titleEn: 'John Doe (You) contributed',
-    titleFr: 'John Doe a cotisé',
-    actorName: 'John Doe',
-    actorInitials: 'You',
-    time: '10:30 AM',
-    dateGroup: 'yesterday',
-    category: 'Pool Top-up • Family Pot',
-    categoryImage: require('@/assets/images/add revenu.jpeg'),
-    description: 'Automatic scheduled deposit',
-    amountUgx: 100000,
-    amountPrefix: '+',
-    amountColor: Colors.PRIMARY,
-    groupName: 'Family Pot',
-    badgeLabelEn: 'Pool Funded',
-    badgeLabelFr: 'Cagnotte Alimentée',
-    badgeBg: Colors.PRIMARY_FIXED,
-    badgeColor: Colors.ON_PRIMARY_FIXED,
-    isYou: true,
-  },
-  {
-    id: 'act-4',
-    type: 'expense',
-    titleEn: 'Sara Doe approved an expense',
-    titleFr: 'Sara Doe a validé une dépense',
-    actorName: 'Sara Doe',
-    actorInitials: 'SD',
-    time: '04:15 PM',
-    dateGroup: 'yesterday',
-    category: 'Transport & Fuel',
-    categoryImage: require('@/assets/images/transport.jpeg'),
-    description: 'Vacation Trip highway fuel',
-    amountUgx: 60000,
-    amountPrefix: '',
-    groupName: 'Vacation Trip',
-    badgeLabelEn: 'Approved',
-    badgeLabelFr: 'Validé',
-    badgeBg: Colors.SECONDARY_CONTAINER,
-    badgeColor: Colors.ON_SECONDARY_CONTAINER,
-  },
-  {
-    id: 'act-5',
-    type: 'member',
-    titleEn: 'Sara Doe joined the group',
-    titleFr: 'Sara Doe a rejoint le groupe',
-    actorName: 'Sara Doe',
-    actorInitials: 'SD',
-    time: '06:20 PM',
-    dateGroup: 'earlier',
-    category: 'Joined "Family (Famille)"',
-    categoryImage: require('@/assets/images/group.jpeg'),
-    description: 'Via invite link: ABCD-1234',
-    groupName: 'Family',
-    badgeLabelEn: 'Member',
-    badgeLabelFr: 'Membre',
-    badgeBg: Colors.SURFACE_CONTAINER,
-    badgeColor: Colors.ON_SURFACE_VARIANT,
-  },
-];
+type ActivityFilter = 'all' | 'expense' | 'settlement' | 'contribution' | 'member';
 
 export default function ActivityFeedScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ groupId?: string | string[] }>();
+  const paramGroupId = Array.isArray(params.groupId) ? params.groupId[0] : params.groupId;
+
   const { lang, setLang, t } = useLanguage();
   const { user } = useUser();
-  const { currency, formatAmount, openCurrencySelector } = useCurrency();
+  const { currency, formatMinorUnits, openCurrencySelector } = useCurrency();
 
-  const [activeTab, setActiveTab] = useState<'all' | 'expense' | 'settlement' | 'member'>('all');
-  const [selectedGroup, setSelectedGroup] = useState<string>('all');
+  const [activeTab, setActiveTab] = useState<ActivityFilter>('all');
+  const [groups, setGroups] = useState<GroupRecord[]>([]);
+  const [selectedGroupId, setSelectedGroupId] = useState<string>(paramGroupId || 'all');
+  const [activities, setActivities] = useState<ActivityFeedItem[]>([]);
+  const [totalEvents, setTotalEvents] = useState(0);
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+
   const [toastMsg, setToastMsg] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
+
+  const selectedGroupIdRef = useRef<string>(paramGroupId || 'all');
+  const lastParamGroupRef = useRef<string | undefined>(paramGroupId);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -171,41 +68,268 @@ export default function ActivityFeedScreen() {
     setTimeout(() => setToastVisible(false), 3000);
   };
 
-  const handleExport = (type: 'csv' | 'pdf') => {
+  const loadActivity = useCallback(
+    async (explicitGroupId?: string, explicitTab?: ActivityFilter) => {
+      try {
+        setErrorMsg(null);
+        const [allGroups, dashRes, meRes] = await Promise.all([
+          groupsApi.list(),
+          dashboardApi.getDashboard().catch(() => null),
+          usersApi.getMe().catch(() => null),
+        ]);
+
+        setGroups(allGroups);
+        if (dashRes) {
+          setPendingApprovalsCount(dashRes.pendingApprovalsCount);
+        }
+        if (meRes?.id) {
+          setCurrentUserId(meRes.id);
+        }
+
+        if (paramGroupId && lastParamGroupRef.current !== paramGroupId) {
+          lastParamGroupRef.current = paramGroupId;
+          selectedGroupIdRef.current = allGroups.some((g) => g.id === paramGroupId)
+            ? paramGroupId
+            : 'all';
+        }
+
+        let effectiveGroupId = explicitGroupId ?? selectedGroupIdRef.current;
+        if (
+          effectiveGroupId !== 'all' &&
+          !allGroups.some((g) => g.id === effectiveGroupId)
+        ) {
+          effectiveGroupId = 'all';
+        }
+
+        selectedGroupIdRef.current = effectiveGroupId;
+        setSelectedGroupId(effectiveGroupId);
+
+        const tabToFetch = explicitTab ?? activeTab;
+        const activityRes = await dashboardApi.getActivity({
+          groupId: effectiveGroupId !== 'all' ? effectiveGroupId : undefined,
+          type: tabToFetch,
+          page: 1,
+          limit: 50,
+        });
+
+        setActivities(activityRes.data);
+        setTotalEvents(activityRes.meta.total);
+        setLastSyncedAt(new Date());
+      } catch (err) {
+        setErrorMsg(
+          err instanceof ApiError
+            ? err.message
+            : lang === 'fr'
+              ? 'Impossible de charger le flux d’activité.'
+              : 'Unable to load activity feed.'
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [activeTab, lang, paramGroupId]
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      loadActivity();
+    }, [loadActivity])
+  );
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadActivity();
+  }, [loadActivity]);
+
+  const handleSelectTab = (nextTab: ActivityFilter) => {
+    setActiveTab(nextTab);
+    setLoading(true);
+    loadActivity(selectedGroupIdRef.current, nextTab);
+  };
+
+  const handleCycleGroup = () => {
+    if (groups.length === 0) return;
+    let nextId = 'all';
+    if (selectedGroupId === 'all') {
+      nextId = groups[0].id;
+    } else {
+      const idx = groups.findIndex((g) => g.id === selectedGroupId);
+      nextId = idx >= 0 && idx + 1 < groups.length ? groups[idx + 1].id : 'all';
+    }
+    selectedGroupIdRef.current = nextId;
+    setSelectedGroupId(nextId);
+    setLoading(true);
+    loadActivity(nextId, activeTab);
+  };
+
+  const filteredItems = activities.filter((item) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    const actorName = [item.actor?.firstName, item.actor?.lastName]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    const hay = `${item.description} ${item.category} ${item.groupName} ${actorName} ${item.referenceId}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  const handleExport = async (type: 'csv' | 'pdf') => {
     const rateCheck = RateLimiter.check('export_activity');
     if (!rateCheck.allowed) {
       showToast(t.signIn.rateLimitWarning);
       return;
     }
     RateLimiter.record('export_activity', true);
-    showToast(
-      lang === 'fr'
-        ? `Rapport ${type.toUpperCase()} généré avec succès !`
-        : `${type.toUpperCase()} report generated successfully!`
-    );
+
+    const lines = filteredItems.slice(0, 30).map((item) => {
+      const actorName =
+        [item.actor?.firstName, item.actor?.lastName].filter(Boolean).join(' ').trim() ||
+        'Member';
+      const amt =
+        item.amount !== null ? formatMinorUnits(item.amount, item.currency) : '-';
+      if (type === 'csv') {
+        return `"${item.createdAt}","${item.type}","${item.groupName}","${actorName}","${amt}","${item.status}","${item.description.replace(/"/g, '""')}"`;
+      }
+      return `${formatRelativeDate(item.createdAt, lang)} | ${item.groupName} | ${actorName} | ${item.category} | ${amt} (${item.status})`;
+    });
+
+    const header =
+      type === 'csv'
+        ? 'date,type,group,actor,amount,status,description\n'
+        : `SharedWallet Activity Summary (${filteredItems.length})\n\n`;
+
+    try {
+      await Share.share({
+        message: header + lines.join('\n'),
+        title: t.activityFeed.title,
+      });
+      showToast(
+        lang === 'fr'
+          ? `Rapport ${type.toUpperCase()} prêt au partage !`
+          : `${type.toUpperCase()} report ready to share!`
+      );
+    } catch {
+      showToast(
+        lang === 'fr'
+          ? `Export ${type.toUpperCase()} prêt.`
+          : `${type.toUpperCase()} export ready.`
+      );
+    }
   };
 
-  const filteredItems = ACTIVITIES.filter((item) => {
-    if (activeTab !== 'all' && item.type !== activeTab) return false;
-    if (selectedGroup !== 'all' && !item.groupName.toLowerCase().includes(selectedGroup.toLowerCase())) {
-      return false;
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const matchText = `${item.titleEn} ${item.titleFr} ${item.description} ${item.category || ''}`.toLowerCase();
-      if (!matchText.includes(q)) return false;
-    }
-    return true;
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfYesterday = startOfToday - 86400000;
+  const yesterdayDate = new Date(startOfYesterday);
+
+  const todayItems = filteredItems.filter(
+    (i) => new Date(i.createdAt).getTime() >= startOfToday
+  );
+  const yesterdayItems = filteredItems.filter((i) => {
+    const ms = new Date(i.createdAt).getTime();
+    return ms >= startOfYesterday && ms < startOfToday;
   });
+  const earlierItems = filteredItems.filter(
+    (i) => new Date(i.createdAt).getTime() < startOfYesterday
+  );
 
-  const todayItems = filteredItems.filter((i) => i.dateGroup === 'today');
-  const yesterdayItems = filteredItems.filter((i) => i.dateGroup === 'yesterday');
-  const earlierItems = filteredItems.filter((i) => i.dateGroup === 'earlier');
+  const formatDayLabel = (d: Date) =>
+    d.toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
 
-  const renderActivityCard = (item: ActivityItem) => {
-    const title = lang === 'fr' ? item.titleFr : item.titleEn;
-    const badgeLabel = lang === 'fr' ? item.badgeLabelFr : item.badgeLabelEn;
-    const formattedAmount = item.amountUgx ? `${item.amountPrefix || ''}${formatAmount(item.amountUgx)}` : null;
+  const getStatusBadgeStyle = (status: string) => {
+    switch (status) {
+      case 'PENDING_APPROVAL':
+      case 'PENDING':
+        return {
+          bg: Colors.TERTIARY_FIXED,
+          color: Colors.ON_TERTIARY_FIXED,
+          label: lang === 'fr' ? 'En attente' : 'Pending',
+        };
+      case 'REJECTED':
+      case 'CANCELLED':
+        return {
+          bg: '#FFEBEE',
+          color: '#C62828',
+          label: lang === 'fr' ? 'Rejetée' : 'Rejected',
+        };
+      case 'APPROVED':
+      case 'COMPLETED':
+      case 'PAID':
+        return {
+          bg: Colors.SECONDARY_CONTAINER,
+          color: Colors.ON_SECONDARY_CONTAINER,
+          label: status,
+        };
+      case 'PARTIAL':
+        return {
+          bg: Colors.PRIMARY_FIXED,
+          color: Colors.ON_PRIMARY_FIXED,
+          label: status,
+        };
+      default:
+        return {
+          bg: Colors.SURFACE_CONTAINER,
+          color: Colors.ON_SURFACE_VARIANT,
+          label: status,
+        };
+    }
+  };
+
+  const getActivityTitle = (item: ActivityFeedItem, actorName: string) => {
+    switch (item.type) {
+      case 'expense':
+        return lang === 'fr'
+          ? `${actorName} a ajouté une dépense`
+          : `${actorName} added an expense`;
+      case 'settlement':
+        return lang === 'fr'
+          ? `${actorName} a réglé un solde`
+          : `${actorName} settled up`;
+      case 'contribution':
+        return lang === 'fr'
+          ? `${actorName} a cotisé`
+          : `${actorName} contributed`;
+      case 'member':
+        return lang === 'fr'
+          ? `${actorName} a rejoint le groupe`
+          : `${actorName} joined the group`;
+    }
+  };
+
+  const selectedGroupObj = groups.find((g) => g.id === selectedGroupId) || null;
+  const lastSyncLabel = lastSyncedAt
+    ? lastSyncedAt.toLocaleTimeString(lang === 'fr' ? 'fr-FR' : 'en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '—';
+
+  const renderActivityCard = (item: ActivityFeedItem) => {
+    const actorName =
+      [item.actor?.firstName, item.actor?.lastName].filter(Boolean).join(' ').trim() ||
+      'Member';
+    const isYou = Boolean(currentUserId && item.actor?.id === currentUserId);
+    const initials = getInitials(
+      item.actor?.firstName,
+      item.actor?.lastName,
+      actorName.slice(0, 2).toUpperCase() || 'SW'
+    );
+    const badge = getStatusBadgeStyle(item.status);
+    const formattedAmount =
+      item.amount !== null
+        ? `${item.type === 'contribution' ? '+' : ''}${formatMinorUnits(item.amount, item.currency)}`
+        : null;
+    const amountColor =
+      item.type === 'contribution'
+        ? Colors.PRIMARY
+        : item.type === 'settlement'
+          ? Colors.SECONDARY
+          : Colors.ON_SURFACE;
 
     return (
       <View key={item.id} style={[styles.activityCard, Shadows.sm]}>
@@ -215,27 +339,31 @@ export default function ActivityFeedScreen() {
             <View
               style={[
                 styles.actorAvatarCircle,
-                item.isYou ? { backgroundColor: Colors.PRIMARY_FIXED } : { backgroundColor: Colors.SURFACE_CONTAINER_HIGH },
+                isYou
+                  ? { backgroundColor: Colors.PRIMARY_FIXED }
+                  : { backgroundColor: Colors.SURFACE_CONTAINER_HIGH },
               ]}
             >
               <Text
                 style={[
                   styles.actorInitials,
-                  item.isYou ? { color: Colors.ON_PRIMARY_FIXED } : { color: Colors.PRIMARY },
+                  isYou ? { color: Colors.ON_PRIMARY_FIXED } : { color: Colors.PRIMARY },
                 ]}
               >
-                {item.actorInitials}
+                {initials}
               </Text>
             </View>
 
             <View style={styles.actorInfo}>
               <View style={styles.actorTitleRow}>
                 <Text style={styles.actorTitleText} numberOfLines={1}>
-                  {title}
+                  {getActivityTitle(item, actorName)}
                 </Text>
-                {item.isYou && (
+                {isYou && (
                   <View style={styles.youBadge}>
-                    <Text style={styles.youBadgeText}>You</Text>
+                    <Text style={styles.youBadgeText}>
+                      {lang === 'fr' ? 'Vous' : 'You'}
+                    </Text>
                   </View>
                 )}
               </View>
@@ -245,60 +373,46 @@ export default function ActivityFeedScreen() {
             </View>
           </View>
 
-          <Text style={styles.timeText}>{item.time}</Text>
+          <Text style={styles.timeText}>{formatRelativeDate(item.createdAt, lang)}</Text>
         </View>
 
         {/* Inner Card Details Box */}
         <View style={styles.cardDetailBox}>
           <View style={styles.detailTopRow}>
             <View style={styles.categoryTitleGroup}>
-              {item.categoryImage ? (
-                <Image
-                  source={item.categoryImage}
-                  style={{ width: 18, height: 18, borderRadius: Radius.xs, marginRight: Spacing.xs }}
-                  resizeMode="contain"
-                />
-              ) : item.categoryIcon ? (
-                <Text style={{ fontSize: 16 }}>{item.categoryIcon}</Text>
-              ) : null}
+              <Image
+                source={getActivityImage(item.type, item.category)}
+                style={{ width: 18, height: 18, borderRadius: Radius.xs, marginRight: Spacing.xs }}
+                resizeMode="contain"
+              />
               <Text style={styles.categoryTitleText}>{item.category}</Text>
             </View>
             {formattedAmount && (
-              <Text
-                style={[
-                  styles.cardAmount,
-                  item.amountColor ? { color: item.amountColor } : { color: Colors.ON_SURFACE },
-                ]}
-              >
+              <Text style={[styles.cardAmount, { color: amountColor }]}>
                 {formattedAmount}
               </Text>
             )}
           </View>
 
-          <Text style={styles.descriptionText}>"{item.description}"</Text>
+          <Text style={styles.descriptionText}>{item.description}</Text>
 
           <View style={styles.detailBottomRow}>
-            <View style={[styles.statusBadge, { backgroundColor: item.badgeBg }]}>
-              {item.badgeIcon && (
-                <Text style={[styles.badgeIcon, { color: item.badgeColor }]}>
-                  {item.badgeIcon}
-                </Text>
-              )}
-              <Text style={[styles.badgeLabel, { color: item.badgeColor }]}>
-                {badgeLabel}
-              </Text>
+            <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
+              <Text style={[styles.badgeLabel, { color: badge.color }]}>{badge.label}</Text>
             </View>
-            <Text style={styles.groupMetaText}>Group: {item.groupName}</Text>
+            <Text style={styles.groupMetaText}>{item.groupName}</Text>
           </View>
         </View>
 
         {/* Footer Link if Expense */}
         {item.type === 'expense' && (
           <View style={styles.cardFooter}>
-            <Text style={styles.idText}>ID: {item.expenseId || 'EXP-9482-UG'}</Text>
+            <Text style={styles.idText}>ID: {item.referenceId.slice(0, 8)}</Text>
             <Pressable
               style={styles.viewDetailsBtn}
-              onPress={() => router.push('/(main)/expense-details' as any)}
+              onPress={() =>
+                router.push(`/(main)/expense-details?expenseId=${item.referenceId}` as any)
+              }
             >
               <Text style={styles.viewDetailsText}>{t.activityFeed.viewDetails}</Text>
             </Pressable>
@@ -379,6 +493,9 @@ export default function ActivityFeedScreen() {
         style={styles.scrollView}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[Colors.PRIMARY]} />
+        }
       >
         {/* ── Screen Header & Live Sync Status ── */}
         <View style={styles.screenHeader}>
@@ -393,7 +510,7 @@ export default function ActivityFeedScreen() {
                 style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
                 resizeMode="cover"
               />
-              <Text style={styles.syncTimeText}>2m ago</Text>
+              <Text style={styles.syncTimeText}>{lastSyncLabel}</Text>
             </View>
           </View>
 
@@ -407,31 +524,35 @@ export default function ActivityFeedScreen() {
         </View>
 
         {/* ── Quick Pending Approvals Callout Banner ── */}
-        <Pressable
-          style={[styles.approvalsCallout, Shadows.sm]}
-          onPress={() => router.push('/(main)/approvals' as any)}
-        >
-          <View style={styles.approvalsCalloutLeft}>
-            <View style={styles.approvalsIconWrap}>
-              <Image
-                source={require('@/assets/images/notification.jpg')}
-                style={{ width: 22, height: 22, borderRadius: Radius.full }}
-                resizeMode="cover"
-              />
+        {pendingApprovalsCount > 0 && (
+          <Pressable
+            style={[styles.approvalsCallout, Shadows.sm]}
+            onPress={() => router.push('/(main)/approvals' as any)}
+          >
+            <View style={styles.approvalsCalloutLeft}>
+              <View style={styles.approvalsIconWrap}>
+                <Image
+                  source={require('@/assets/images/notification.jpg')}
+                  style={{ width: 22, height: 22, borderRadius: Radius.full }}
+                  resizeMode="cover"
+                />
+              </View>
+              <View>
+                <Text style={styles.approvalsCalloutTitle}>
+                  {t.activityFeed.pendingApprovalsBanner} ({pendingApprovalsCount})
+                </Text>
+                <Text style={styles.approvalsCalloutSub}>
+                  {lang === 'en'
+                    ? 'Review & settle shared expenses'
+                    : 'Examinez et validez les dépenses'}
+                </Text>
+              </View>
             </View>
-            <View>
-              <Text style={styles.approvalsCalloutTitle}>
-                {t.activityFeed.pendingApprovalsBanner} (3)
-              </Text>
-              <Text style={styles.approvalsCalloutSub}>
-                {lang === 'en' ? 'Review & settle shared expenses' : 'Examinez et validez les dépenses'}
-              </Text>
+            <View style={styles.approvalsCalloutBtn}>
+              <Text style={styles.approvalsCalloutBtnText}>{t.activityFeed.reviewBtn}</Text>
             </View>
-          </View>
-          <View style={styles.approvalsCalloutBtn}>
-            <Text style={styles.approvalsCalloutBtnText}>{t.activityFeed.reviewBtn}</Text>
-          </View>
-        </Pressable>
+          </Pressable>
+        )}
 
         {/* ── Filter & Segmentation Pills ── */}
         <View style={styles.filterSection}>
@@ -442,41 +563,69 @@ export default function ActivityFeedScreen() {
           >
             <Pressable
               style={[styles.catPill, activeTab === 'all' && styles.catPillActive]}
-              onPress={() => setActiveTab('all')}
+              onPress={() => handleSelectTab('all')}
             >
               <Text style={[styles.catPillText, activeTab === 'all' && styles.catPillTextActive]}>
                 {t.activityFeed.tabAll}
               </Text>
               <View style={[styles.catPillCount, activeTab === 'all' && styles.catPillCountActive]}>
-                <Text style={[styles.catPillCountText, activeTab === 'all' && styles.catPillCountTextActive]}>
-                  {ACTIVITIES.length}
+                <Text
+                  style={[
+                    styles.catPillCountText,
+                    activeTab === 'all' && styles.catPillCountTextActive,
+                  ]}
+                >
+                  {totalEvents}
                 </Text>
               </View>
             </Pressable>
 
             <Pressable
               style={[styles.catPill, activeTab === 'expense' && styles.catPillActive]}
-              onPress={() => setActiveTab('expense')}
+              onPress={() => handleSelectTab('expense')}
             >
-              <Text style={[styles.catPillText, activeTab === 'expense' && styles.catPillTextActive]}>
+              <Text
+                style={[styles.catPillText, activeTab === 'expense' && styles.catPillTextActive]}
+              >
                 {t.activityFeed.tabExpenses}
               </Text>
             </Pressable>
 
             <Pressable
-              style={[styles.catPill, activeTab === 'settlement' && styles.catPillActive]}
-              onPress={() => setActiveTab('settlement')}
+              style={[styles.catPill, activeTab === 'contribution' && styles.catPillActive]}
+              onPress={() => handleSelectTab('contribution')}
             >
-              <Text style={[styles.catPillText, activeTab === 'settlement' && styles.catPillTextActive]}>
+              <Text
+                style={[
+                  styles.catPillText,
+                  activeTab === 'contribution' && styles.catPillTextActive,
+                ]}
+              >
+                {t.contributionsScreen.title}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              style={[styles.catPill, activeTab === 'settlement' && styles.catPillActive]}
+              onPress={() => handleSelectTab('settlement')}
+            >
+              <Text
+                style={[
+                  styles.catPillText,
+                  activeTab === 'settlement' && styles.catPillTextActive,
+                ]}
+              >
                 {t.activityFeed.tabSettlements}
               </Text>
             </Pressable>
 
             <Pressable
               style={[styles.catPill, activeTab === 'member' && styles.catPillActive]}
-              onPress={() => setActiveTab('member')}
+              onPress={() => handleSelectTab('member')}
             >
-              <Text style={[styles.catPillText, activeTab === 'member' && styles.catPillTextActive]}>
+              <Text
+                style={[styles.catPillText, activeTab === 'member' && styles.catPillTextActive]}
+              >
                 {t.activityFeed.tabMembers}
               </Text>
             </Pressable>
@@ -484,27 +633,18 @@ export default function ActivityFeedScreen() {
 
           {/* Secondary Group Selector & Search Bar */}
           <View style={[styles.groupSelectorBar, Shadows.sm]}>
-            <Pressable
-              style={styles.groupSelectorBtn}
-              onPress={() =>
-                setSelectedGroup((prev) =>
-                  prev === 'all' ? 'Family' : prev === 'Family' ? 'Vacation' : 'all'
-                )
-              }
-            >
+            <Pressable style={styles.groupSelectorBtn} onPress={handleCycleGroup}>
               <Image
                 source={require('@/assets/images/group.jpeg')}
                 style={{ width: 18, height: 18, borderRadius: Radius.xs, marginRight: Spacing.xs }}
                 resizeMode="contain"
               />
               <Text style={styles.groupSelectorText} numberOfLines={1}>
-                Filter:{' '}
+                {lang === 'fr' ? 'Filtre : ' : 'Filter: '}
                 <Text style={{ fontWeight: '700' }}>
-                  {selectedGroup === 'all'
-                    ? 'All Groups (3)'
-                    : selectedGroup === 'Family'
-                    ? 'Family'
-                    : 'Vacation Trip'}
+                  {selectedGroupObj
+                    ? selectedGroupObj.name
+                    : `${lang === 'fr' ? 'Tous' : 'All Groups'} (${groups.length})`}
                 </Text>
               </Text>
               <Text style={styles.groupSelectorDropdown}>▼</Text>
@@ -516,11 +656,19 @@ export default function ActivityFeedScreen() {
                 onPress={() => setShowSearch((v) => !v)}
                 accessibilityLabel="Search activities"
               >
-                <Text style={{ fontSize: 13, color: Colors.PRIMARY, fontWeight: '700' }}>Search</Text>
+                <Text style={{ fontSize: 13, color: Colors.PRIMARY, fontWeight: '700' }}>
+                  {lang === 'fr' ? 'Rech.' : 'Search'}
+                </Text>
               </Pressable>
               <Pressable
                 style={styles.toolIconBtn}
-                onPress={() => router.push('/(main)/balances' as any)}
+                onPress={() =>
+                  router.push(
+                    (selectedGroupId !== 'all'
+                      ? `/(main)/balances?groupId=${selectedGroupId}`
+                      : '/(main)/balances') as any
+                  )
+                }
                 accessibilityLabel="View Balances"
               >
                 <Image
@@ -532,12 +680,14 @@ export default function ActivityFeedScreen() {
             </View>
           </View>
 
-          {/* Search Input Bar (Expandable) */}
+          {/* Search Input Bar */}
           {showSearch && (
             <View style={styles.searchBarWrap}>
               <TextInput
                 style={styles.searchInput}
-                placeholder={lang === 'fr' ? 'Rechercher des activités...' : 'Search activities...'}
+                placeholder={
+                  lang === 'fr' ? 'Rechercher des activités...' : 'Search activities...'
+                }
                 placeholderTextColor={Colors.OUTLINE}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
@@ -545,81 +695,90 @@ export default function ActivityFeedScreen() {
               />
               {searchQuery.length > 0 && (
                 <Pressable onPress={() => setSearchQuery('')}>
-                  <Text style={{ fontSize: 13, color: Colors.OUTLINE, fontWeight: '700' }}>Clear</Text>
+                  <Text style={{ fontSize: 13, color: Colors.OUTLINE, fontWeight: '700' }}>
+                    {lang === 'fr' ? 'Effacer' : 'Clear'}
+                  </Text>
                 </Pressable>
               )}
             </View>
           )}
         </View>
 
-        {/* ── Timeline Section ── */}
-        <View style={styles.timelineSection}>
-          {/* Today Group */}
-          {todayItems.length > 0 && (
-            <View style={styles.dateGroupWrap}>
-              <View style={styles.dateGroupHeader}>
-                <View style={styles.dateGroupDotTitle}>
-                  <View style={[styles.dateDot, { backgroundColor: Colors.PRIMARY }]} />
-                  <Text style={styles.dateGroupTitle}>
-                    {t.activityFeed.today} •{' '}
-                    <Text style={styles.dateGroupSub}>
-                      {lang === 'en' ? "Aujourd'hui" : 'Today'}
-                    </Text>
+        {loading && activities.length === 0 ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={Colors.PRIMARY} />
+          </View>
+        ) : errorMsg ? (
+          <View style={[styles.errorBanner, Shadows.sm]}>
+            <Text style={styles.errorText}>{errorMsg}</Text>
+            <Pressable style={styles.retryBtn} onPress={() => loadActivity()}>
+              <Text style={styles.retryBtnText}>{lang === 'fr' ? 'Réessayer' : 'Retry'}</Text>
+            </Pressable>
+          </View>
+        ) : filteredItems.length === 0 ? (
+          <View style={[styles.emptyCard, Shadows.sm]}>
+            <Image
+              source={require('@/assets/images/Shared-Logo.jpeg')}
+              style={{ width: 44, height: 44, borderRadius: Radius.full }}
+              resizeMode="contain"
+            />
+            <Text style={styles.emptyTitle}>
+              {lang === 'fr' ? 'Aucune activité' : 'No Activity Yet'}
+            </Text>
+            <Text style={styles.emptySub}>
+              {lang === 'fr'
+                ? 'Les dépenses, cotisations et règlements de vos groupes apparaîtront ici.'
+                : 'Expenses, contributions, settlements, and member joins will appear here.'}
+            </Text>
+          </View>
+        ) : (
+          /* ── Timeline Section ── */
+          <View style={styles.timelineSection}>
+            {todayItems.length > 0 && (
+              <View style={styles.dateGroupWrap}>
+                <View style={styles.dateGroupHeader}>
+                  <View style={styles.dateGroupDotTitle}>
+                    <View style={[styles.dateDot, { backgroundColor: Colors.PRIMARY }]} />
+                    <Text style={styles.dateGroupTitle}>{t.activityFeed.today}</Text>
+                  </View>
+                  <Text style={styles.datePill}>{formatDayLabel(now)}</Text>
+                </View>
+
+                <View style={styles.cardsCol}>{todayItems.map(renderActivityCard)}</View>
+              </View>
+            )}
+
+            {yesterdayItems.length > 0 && (
+              <View style={styles.dateGroupWrap}>
+                <View style={styles.dateGroupHeader}>
+                  <View style={styles.dateGroupDotTitle}>
+                    <View style={[styles.dateDot, { backgroundColor: Colors.OUTLINE_VARIANT }]} />
+                    <Text style={styles.dateGroupTitle}>{t.activityFeed.yesterday}</Text>
+                  </View>
+                  <Text style={styles.datePill}>{formatDayLabel(yesterdayDate)}</Text>
+                </View>
+
+                <View style={styles.cardsCol}>{yesterdayItems.map(renderActivityCard)}</View>
+              </View>
+            )}
+
+            {earlierItems.length > 0 && (
+              <View style={styles.dateGroupWrap}>
+                <View style={styles.dateGroupHeader}>
+                  <View style={styles.dateGroupDotTitle}>
+                    <View style={[styles.dateDot, { backgroundColor: Colors.OUTLINE_VARIANT }]} />
+                    <Text style={styles.dateGroupTitle}>{t.activityFeed.earlier}</Text>
+                  </View>
+                  <Text style={styles.datePill}>
+                    {lang === 'fr' ? 'Historique' : 'History'}
                   </Text>
                 </View>
-                <Text style={styles.datePill}>May 20, 2025</Text>
-              </View>
 
-              <View style={styles.cardsCol}>
-                {todayItems.map(renderActivityCard)}
+                <View style={styles.cardsCol}>{earlierItems.map(renderActivityCard)}</View>
               </View>
-            </View>
-          )}
-
-          {/* Yesterday Group */}
-          {yesterdayItems.length > 0 && (
-            <View style={styles.dateGroupWrap}>
-              <View style={styles.dateGroupHeader}>
-                <View style={styles.dateGroupDotTitle}>
-                  <View style={[styles.dateDot, { backgroundColor: Colors.OUTLINE_VARIANT }]} />
-                  <Text style={styles.dateGroupTitle}>
-                    {t.activityFeed.yesterday} •{' '}
-                    <Text style={styles.dateGroupSub}>
-                      {lang === 'en' ? 'Hier' : 'Yesterday'}
-                    </Text>
-                  </Text>
-                </View>
-                <Text style={styles.datePill}>May 19, 2025</Text>
-              </View>
-
-              <View style={styles.cardsCol}>
-                {yesterdayItems.map(renderActivityCard)}
-              </View>
-            </View>
-          )}
-
-          {/* Earlier Group */}
-          {earlierItems.length > 0 && (
-            <View style={styles.dateGroupWrap}>
-              <View style={styles.dateGroupHeader}>
-                <View style={styles.dateGroupDotTitle}>
-                  <View style={[styles.dateDot, { backgroundColor: Colors.OUTLINE_VARIANT }]} />
-                  <Text style={styles.dateGroupTitle}>
-                    {t.activityFeed.earlier} •{' '}
-                    <Text style={styles.dateGroupSub}>
-                      {lang === 'en' ? 'Plus tôt' : 'Earlier'}
-                    </Text>
-                  </Text>
-                </View>
-                <Text style={styles.datePill}>May 18, 2025</Text>
-              </View>
-
-              <View style={styles.cardsCol}>
-                {earlierItems.map(renderActivityCard)}
-              </View>
-            </View>
-          )}
-        </View>
+            )}
+          </View>
+        )}
 
         {/* ── Tamper-Proof Audit Trail Card ── */}
         <View style={[styles.auditCard, Shadows.sm]}>
@@ -632,7 +791,9 @@ export default function ActivityFeedScreen() {
               />
               <Text style={styles.auditCardTitle}>{t.activityFeed.auditTitle}</Text>
             </View>
-            <Text style={styles.auditEventCount}>24 events</Text>
+            <Text style={styles.auditEventCount}>
+              {totalEvents} {lang === 'fr' ? 'événements' : 'events'}
+            </Text>
           </View>
 
           <Text style={styles.auditCardDesc}>{t.activityFeed.auditDesc}</Text>
@@ -656,7 +817,13 @@ export default function ActivityFeedScreen() {
 
             <Pressable
               style={[styles.exportBtn, { backgroundColor: Colors.PRIMARY_FIXED }]}
-              onPress={() => router.push('/(main)/audit-log' as any)}
+              onPress={() =>
+                router.push(
+                  (selectedGroupId !== 'all'
+                    ? `/(main)/audit-log?groupId=${selectedGroupId}`
+                    : '/(main)/audit-log') as any
+                )
+              }
               accessibilityLabel="Full Audit Log"
             >
               <Image
@@ -668,7 +835,6 @@ export default function ActivityFeedScreen() {
             </Pressable>
           </View>
 
-          {/* Idempotent sync badge */}
           <View style={styles.idempotentRow}>
             <View style={styles.idempotentDot} />
             <Text style={styles.idempotentText}>{t.activityFeed.offlineSyncText}</Text>
@@ -1308,5 +1474,52 @@ const styles = StyleSheet.create({
     color: Colors.ON_PRIMARY,
     fontWeight: '400',
     lineHeight: 30,
+  },
+  loadingBox: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorBanner: {
+    backgroundColor: '#FFEBEE',
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+    alignItems: 'center',
+  },
+  errorText: {
+    ...Typography.bodySm,
+    color: '#C62828',
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+  retryBtn: {
+    backgroundColor: Colors.PRIMARY,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: 8,
+    borderRadius: Radius.full,
+  },
+  retryBtnText: {
+    ...Typography.labelSm,
+    color: Colors.ON_PRIMARY,
+    fontWeight: '700',
+  },
+  emptyCard: {
+    backgroundColor: Colors.SURFACE_LOWEST,
+    borderRadius: Radius.xl,
+    padding: Spacing.xl,
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  emptyTitle: {
+    ...Typography.headlineSm,
+    fontWeight: '800',
+    color: Colors.ON_SURFACE,
+    textAlign: 'center',
+  },
+  emptySub: {
+    ...Typography.bodySm,
+    color: Colors.ON_SURFACE_VARIANT,
+    textAlign: 'center',
   },
 });
