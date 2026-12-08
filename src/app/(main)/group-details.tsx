@@ -22,10 +22,13 @@ import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
 import { ApiError } from '@/services/api';
 import {
+  ApprovalPolicy,
+  CategoryRecord,
   GroupDetailsResponse,
   GroupInvitationRecord,
   GroupMemberRecord,
   GroupRole,
+  categoriesApi,
   groupsApi,
   invitationsApi,
   membersApi,
@@ -49,6 +52,7 @@ export default function GroupDetailsScreen() {
   const [activeTab, setActiveTab] = useState<'members' | 'settings' | 'invitations'>('members');
   const [resolvedGroupId, setResolvedGroupId] = useState<string | null>(paramGroupId || null);
   const [groupDetails, setGroupDetails] = useState<GroupDetailsResponse | null>(null);
+  const [groupCategories, setGroupCategories] = useState<CategoryRecord[]>([]);
   const [invitations, setInvitations] = useState<GroupInvitationRecord[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -56,12 +60,18 @@ export default function GroupDetailsScreen() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submittingAction, setSubmittingAction] = useState(false);
   const [inviteEmailInput, setInviteEmailInput] = useState('');
+  const [newCategoryInput, setNewCategoryInput] = useState('');
 
   // Modal State
   const [roleModalVisible, setRoleModalVisible] = useState(false);
   const [selectedMember, setSelectedMember] = useState<GroupMemberRecord | null>(null);
   const [budgetModalVisible, setBudgetModalVisible] = useState(false);
+  const [editGroupName, setEditGroupName] = useState('');
+  const [editGroupDescription, setEditGroupDescription] = useState('');
   const [editBudgetInput, setEditBudgetInput] = useState('');
+  const [editContribTargetInput, setEditContribTargetInput] = useState('');
+  const [editApprovalPolicy, setEditApprovalPolicy] = useState<ApprovalPolicy>('OPEN');
+  const [editApprovalThresholdInput, setEditApprovalThresholdInput] = useState('');
 
   // Toast State
   const [toastMsg, setToastMsg] = useState('');
@@ -92,12 +102,16 @@ export default function GroupDetailsScreen() {
 
       setResolvedGroupId(targetId);
 
-      const [details, me] = await Promise.all([
+      const [details, me, catList] = await Promise.all([
         groupsApi.getDetails(targetId),
         usersApi.getMe().catch(() => null),
+        categoriesApi
+          .list({ groupId: targetId, type: 'EXPENSE' })
+          .catch(() => [] as CategoryRecord[]),
       ]);
 
       setGroupDetails(details);
+      setGroupCategories(catList);
       if (me?.id) {
         setCurrentUserId(me.id);
       }
@@ -106,7 +120,23 @@ export default function GroupDetailsScreen() {
       const budgetMajor = details.financials?.monthlyBudget
         ? fromMinorUnits(details.financials.monthlyBudget, groupCur)
         : 0;
+      const contribMajor = details.monthlyContributionTarget
+        ? fromMinorUnits(details.monthlyContributionTarget, groupCur)
+        : 0;
+      const threshMajor = details.approvalThreshold
+        ? fromMinorUnits(details.approvalThreshold, groupCur)
+        : 0;
+
+      setEditGroupName(details.name || '');
+      setEditGroupDescription(details.description || '');
       setEditBudgetInput(budgetMajor > 0 ? String(Math.round(budgetMajor)) : '');
+      setEditContribTargetInput(
+        contribMajor > 0 ? String(Math.round(contribMajor)) : '',
+      );
+      setEditApprovalPolicy(details.approvalPolicy || 'OPEN');
+      setEditApprovalThresholdInput(
+        threshMajor > 0 ? String(Math.round(threshMajor)) : '',
+      );
 
       if (details.userRole === 'OWNER' || details.userRole === 'ADMIN') {
         try {
@@ -210,7 +240,7 @@ export default function GroupDetailsScreen() {
     }
   };
 
-  const handleCopyCode = (tokenToCopy?: string) => {
+  const handleCopyCode = async (tokenToCopy?: string) => {
     const token = tokenToCopy || latestPendingInvite?.token;
     if (!token) {
       showToast(
@@ -219,6 +249,27 @@ export default function GroupDetailsScreen() {
           : 'No active invite token yet. Send an invitation below.'
       );
       return;
+    }
+
+    try {
+      const nav = (
+        globalThis as {
+          navigator?: { clipboard?: { writeText?: (text: string) => Promise<void> } };
+        }
+      ).navigator;
+      if (nav?.clipboard?.writeText) {
+        await nav.clipboard.writeText(token);
+        showToast(
+          lang === 'fr' ? `Code copié : ${token}` : `Copied invite code: ${token}`,
+        );
+        return;
+      }
+      await Share.share({
+        message: token,
+        title: t.groupDetailsScreen.inviteCodeTitle,
+      });
+    } catch {
+      // Clipboard/share fallback
     }
     showToast(`${t.groupDetailsScreen.copyCode}: ${token}`);
   };
@@ -340,8 +391,27 @@ export default function GroupDetailsScreen() {
 
   const handleSaveBudget = async () => {
     if (!resolvedGroupId || submittingAction) return;
-    const num = parseFloat(editBudgetInput.replace(/[^0-9.]/g, '')) || 0;
-    if (num <= 0) return;
+    const trimmedName = editGroupName.trim();
+    if (trimmedName.length < 2) {
+      showToast(t.createGroupScreen.toastNameRequired);
+      return;
+    }
+
+    const budgetNum = parseFloat(editBudgetInput.replace(/[^0-9.]/g, '')) || 0;
+    const contribNum =
+      parseFloat(editContribTargetInput.replace(/[^0-9.]/g, '')) || 0;
+    const thresholdNum =
+      parseFloat(editApprovalThresholdInput.replace(/[^0-9.]/g, '')) || 0;
+
+    if (editApprovalPolicy === 'THRESHOLD' && thresholdNum <= 0) {
+      showToast(
+        lang === 'fr'
+          ? 'Veuillez saisir un seuil d’approbation valide (> 0).'
+          : 'Please enter a valid approval threshold (> 0).',
+      );
+      return;
+    }
+
     const rateCheck = RateLimiter.check('update_group_budget');
     if (!rateCheck.allowed) {
       showToast(
@@ -353,8 +423,21 @@ export default function GroupDetailsScreen() {
     setSubmittingAction(true);
 
     try {
-      const monthlyBudgetMinor = toMinorUnits(num, groupCurrency);
-      await groupsApi.update(resolvedGroupId, { monthlyBudget: monthlyBudgetMinor });
+      const monthlyBudgetMinor =
+        budgetNum > 0 ? toMinorUnits(budgetNum, groupCurrency) : 0;
+      const monthlyContributionMinor =
+        contribNum > 0 ? toMinorUnits(contribNum, groupCurrency) : 0;
+
+      await groupsApi.update(resolvedGroupId, {
+        name: trimmedName,
+        description: editGroupDescription.trim() || undefined,
+        monthlyBudget: monthlyBudgetMinor,
+        monthlyContributionTarget: monthlyContributionMinor,
+        approvalPolicy: editApprovalPolicy,
+        ...(editApprovalPolicy === 'THRESHOLD'
+          ? { approvalThreshold: toMinorUnits(thresholdNum, groupCurrency) }
+          : {}),
+      });
       setBudgetModalVisible(false);
       await loadGroupDetails();
       showToast(t.groupDetailsScreen.toastBudgetUpdated);
@@ -363,12 +446,91 @@ export default function GroupDetailsScreen() {
         err instanceof ApiError
           ? err.message
           : lang === 'fr'
-            ? 'Impossible de mettre à jour le budget'
-            : 'Unable to update budget'
+            ? 'Impossible de mettre à jour les paramètres.'
+            : 'Unable to update group settings.'
       );
     } finally {
       setSubmittingAction(false);
     }
+  };
+
+  const customCategories = groupCategories.filter(
+    (c) => !c.isDefault && c.groupId === resolvedGroupId,
+  );
+
+  const handleCreateCategory = async () => {
+    if (!resolvedGroupId || submittingAction || !canManageGroup) return;
+    const trimmed = newCategoryInput.trim();
+    if (trimmed.length < 2) {
+      showToast(
+        lang === 'fr'
+          ? 'Nom de catégorie trop court (min. 2 caractères).'
+          : 'Category name must be at least 2 characters.',
+      );
+      return;
+    }
+
+    setSubmittingAction(true);
+    try {
+      await categoriesApi.createForGroup(resolvedGroupId, {
+        name: trimmed,
+        nameEn: trimmed,
+        nameFr: trimmed,
+        type: 'EXPENSE',
+      });
+      setNewCategoryInput('');
+      await loadGroupDetails();
+      showToast(
+        lang === 'fr' ? 'Catégorie ajoutée.' : 'Custom category created.',
+      );
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Impossible de créer la catégorie.'
+            : 'Unable to create custom category.',
+      );
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleDeleteCategory = (cat: CategoryRecord) => {
+    if (!resolvedGroupId || submittingAction || !canManageGroup) return;
+    Alert.alert(
+      lang === 'fr' ? 'Supprimer la catégorie ?' : 'Delete Category?',
+      lang === 'fr'
+        ? `Supprimer « ${cat.nameFr || cat.name} » de ce groupe ?`
+        : `Remove "${cat.nameEn || cat.name}" from this group?`,
+      [
+        { text: t.contributionsScreen.cancelBtn, style: 'cancel' },
+        {
+          text: lang === 'fr' ? 'Supprimer' : 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setSubmittingAction(true);
+            try {
+              await categoriesApi.removeFromGroup(resolvedGroupId, cat.id);
+              await loadGroupDetails();
+              showToast(
+                lang === 'fr' ? 'Catégorie supprimée.' : 'Custom category deleted.',
+              );
+            } catch (err) {
+              showToast(
+                err instanceof ApiError
+                  ? err.message
+                  : lang === 'fr'
+                    ? 'Impossible de supprimer la catégorie.'
+                    : 'Unable to delete category.',
+              );
+            } finally {
+              setSubmittingAction(false);
+            }
+          },
+        },
+      ],
+    );
   };
 
   const handleLeaveOrDeleteGroup = () => {
@@ -943,15 +1105,17 @@ export default function GroupDetailsScreen() {
             {activeTab === 'settings' && (
               <View style={styles.tabContent}>
                 <View style={[styles.card, Shadows.sm]}>
-                  <Text style={styles.cardTitle}>{t.groupDetailsScreen.monthlyBudget}</Text>
+                  <Text style={styles.cardTitle}>
+                    {lang === 'fr' ? 'Paramètres & Budget' : 'Group Settings & Budget'}
+                  </Text>
                   <Text style={styles.cardSub}>
                     {targetBudgetMinor > 0
                       ? lang === 'fr'
-                        ? `Budget mensuel actuel : ${formatMinorUnits(targetBudgetMinor, groupCurrency)}`
-                        : `Currently set at ${formatMinorUnits(targetBudgetMinor, groupCurrency)} per month.`
+                        ? `Budget mensuel : ${formatMinorUnits(targetBudgetMinor, groupCurrency)} • Politique : ${groupDetails?.approvalPolicy || 'OPEN'}`
+                        : `Monthly budget: ${formatMinorUnits(targetBudgetMinor, groupCurrency)} • Policy: ${groupDetails?.approvalPolicy || 'OPEN'}`
                       : lang === 'fr'
-                        ? 'Aucun budget mensuel défini.'
-                        : 'No monthly budget configured yet.'}
+                        ? `Aucun budget mensuel défini • Politique : ${groupDetails?.approvalPolicy || 'OPEN'}`
+                        : `No monthly budget configured • Policy: ${groupDetails?.approvalPolicy || 'OPEN'}`}
                   </Text>
                   {canManageGroup && (
                     <Pressable
@@ -962,6 +1126,72 @@ export default function GroupDetailsScreen() {
                         {t.groupDetailsScreen.editBudgetBtn}
                       </Text>
                     </Pressable>
+                  )}
+                </View>
+
+                {/* ── Custom Group Categories ── */}
+                <View style={[styles.card, Shadows.sm]}>
+                  <Text style={styles.cardTitle}>
+                    {lang === 'fr' ? 'Catégories personnalisées' : 'Custom Categories'}
+                  </Text>
+                  <Text style={styles.cardSub}>
+                    {lang === 'fr'
+                      ? 'Ajoutez des catégories spécifiques aux dépenses de ce groupe.'
+                      : 'Manage custom expense categories specific to this group wallet.'}
+                  </Text>
+
+                  {customCategories.length === 0 ? (
+                    <Text style={styles.cardSub}>
+                      {lang === 'fr'
+                        ? 'Aucune catégorie personnalisée pour ce groupe.'
+                        : 'No custom categories added for this group yet.'}
+                    </Text>
+                  ) : (
+                    <View style={styles.customCatList}>
+                      {customCategories.map((cat) => (
+                        <View key={cat.id} style={styles.customCatRow}>
+                          <Text style={styles.customCatName}>
+                            {(lang === 'fr' ? cat.nameFr : cat.nameEn) || cat.name}
+                          </Text>
+                          {canManageGroup && (
+                            <Pressable
+                              style={styles.customCatDelBtn}
+                              onPress={() => handleDeleteCategory(cat)}
+                              disabled={submittingAction}
+                            >
+                              <Text style={styles.customCatDelText}>
+                                {lang === 'fr' ? 'Supprimer' : 'Delete'}
+                              </Text>
+                            </Pressable>
+                          )}
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                  {canManageGroup && (
+                    <View style={styles.addEmailRow}>
+                      <TextInput
+                        style={styles.emailInput}
+                        value={newCategoryInput}
+                        onChangeText={setNewCategoryInput}
+                        placeholder={
+                          lang === 'fr'
+                            ? 'Nouvelle catégorie (ex: Jardinage)'
+                            : 'New category (e.g. Cleaning)'
+                        }
+                        placeholderTextColor={Colors.OUTLINE}
+                      />
+                      <Pressable
+                        style={[styles.addEmailBtn, submittingAction && { opacity: 0.65 }]}
+                        onPress={handleCreateCategory}
+                        disabled={submittingAction}
+                      >
+                        <Text style={styles.addEmailBtnText}>
+                          + {lang === 'fr' ? 'Ajouter' : 'Add'}
+                        </Text>
+                      </Pressable>
+                    </View>
                   )}
                 </View>
 
@@ -1031,19 +1261,112 @@ export default function GroupDetailsScreen() {
         </View>
       </Modal>
 
-      {/* ── Budget Edit Modal ── */}
+      {/* ── Group Settings & Budget Edit Modal ── */}
       <Modal visible={budgetModalVisible} transparent animationType="fade">
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, Shadows.lg]}>
-            <Text style={styles.modalTitle}>{t.groupDetailsScreen.editBudgetBtn}</Text>
-            <Text style={styles.modalSub}>{groupCurrency}</Text>
+          <View style={[styles.modalCard, Shadows.lg, { maxHeight: '85%' }]}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ gap: Spacing.sm }}
+            >
+              <Text style={styles.modalTitle}>
+                {lang === 'fr' ? 'Paramètres du groupe' : 'Edit Group Settings'}
+              </Text>
 
-            <TextInput
-              style={styles.modalInput}
-              value={editBudgetInput}
-              onChangeText={setEditBudgetInput}
-              keyboardType="numeric"
-            />
+              <Text style={styles.settingsFieldLabel}>
+                {lang === 'fr' ? 'Nom du groupe' : 'Group Name'}
+              </Text>
+              <TextInput
+                style={styles.settingsTextInput}
+                value={editGroupName}
+                onChangeText={setEditGroupName}
+                placeholder={t.createGroupScreen.namePlaceholder}
+                placeholderTextColor={Colors.OUTLINE}
+              />
+
+              <Text style={styles.settingsFieldLabel}>
+                {lang === 'fr' ? 'Description' : 'Description'}
+              </Text>
+              <TextInput
+                style={styles.settingsTextInput}
+                value={editGroupDescription}
+                onChangeText={setEditGroupDescription}
+                placeholder={t.createGroupScreen.descPlaceholder}
+                placeholderTextColor={Colors.OUTLINE}
+              />
+
+              <Text style={styles.settingsFieldLabel}>
+                {t.groupDetailsScreen.monthlyBudget} ({groupCurrency})
+              </Text>
+              <TextInput
+                style={styles.modalInput}
+                value={editBudgetInput}
+                onChangeText={setEditBudgetInput}
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor={Colors.OUTLINE}
+              />
+
+              <Text style={styles.settingsFieldLabel}>
+                {lang === 'fr'
+                  ? `Objectif cotisation mensuelle (${groupCurrency})`
+                  : `Monthly Contribution Target (${groupCurrency})`}
+              </Text>
+              <TextInput
+                style={styles.modalInput}
+                value={editContribTargetInput}
+                onChangeText={setEditContribTargetInput}
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor={Colors.OUTLINE}
+              />
+
+              <Text style={styles.settingsFieldLabel}>
+                {lang === 'fr' ? 'Politique d’approbation' : 'Approval Policy'}
+              </Text>
+              <View style={styles.policyRow}>
+                {(['OPEN', 'THRESHOLD', 'STRICT'] as const).map((policy) => {
+                  const active = editApprovalPolicy === policy;
+                  return (
+                    <Pressable
+                      key={policy}
+                      style={[
+                        styles.policyChip,
+                        active && styles.policyChipActive,
+                      ]}
+                      onPress={() => setEditApprovalPolicy(policy)}
+                    >
+                      <Text
+                        style={[
+                          styles.policyChipText,
+                          active && styles.policyChipTextActive,
+                        ]}
+                      >
+                        {policy}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {editApprovalPolicy === 'THRESHOLD' && (
+                <>
+                  <Text style={styles.settingsFieldLabel}>
+                    {lang === 'fr'
+                      ? `Seuil d’approbation (${groupCurrency})`
+                      : `Approval Threshold (${groupCurrency})`}
+                  </Text>
+                  <TextInput
+                    style={styles.modalInput}
+                    value={editApprovalThresholdInput}
+                    onChangeText={setEditApprovalThresholdInput}
+                    keyboardType="numeric"
+                    placeholder="0"
+                    placeholderTextColor={Colors.OUTLINE}
+                  />
+                </>
+              )}
+            </ScrollView>
 
             <View style={styles.modalBtnsRow}>
               <Pressable
@@ -1690,5 +2013,77 @@ const styles = StyleSheet.create({
   toastText: {
     ...Typography.labelMd,
     color: Colors.SURFACE_LOWEST,
+  },
+  customCatList: {
+    gap: Spacing.xs,
+    marginVertical: Spacing.xs,
+  },
+  customCatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.SURFACE_LOW,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+    borderRadius: Radius.md,
+  },
+  customCatName: {
+    ...Typography.labelMd,
+    color: Colors.ON_SURFACE,
+    flex: 1,
+  },
+  customCatDelBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.ERROR_CONTAINER,
+  },
+  customCatDelText: {
+    ...Typography.labelSm,
+    color: Colors.ON_ERROR_CONTAINER,
+    fontWeight: '700',
+  },
+  settingsFieldLabel: {
+    ...Typography.labelSm,
+    color: Colors.ON_SURFACE_VARIANT,
+    fontWeight: '700',
+    marginTop: 4,
+  },
+  settingsTextInput: {
+    backgroundColor: Colors.SURFACE_LOW,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 9,
+    ...Typography.bodyMd,
+    color: Colors.ON_SURFACE,
+    borderWidth: 1,
+    borderColor: Colors.SURFACE_HIGH,
+  },
+  policyRow: {
+    flexDirection: 'row',
+    gap: Spacing.xs,
+    marginTop: 2,
+  },
+  policyChip: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.SURFACE_LOW,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Colors.SURFACE_HIGH,
+  },
+  policyChipActive: {
+    backgroundColor: Colors.PRIMARY_FIXED,
+    borderColor: Colors.PRIMARY,
+  },
+  policyChipText: {
+    ...Typography.labelSm,
+    color: Colors.ON_SURFACE_VARIANT,
+    fontWeight: '600',
+  },
+  policyChipTextActive: {
+    color: Colors.PRIMARY_DARK,
+    fontWeight: '700',
   },
 });

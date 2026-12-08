@@ -1,6 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Modal,
   Pressable,
@@ -14,10 +15,12 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useAuth } from '@clerk/expo';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { useOfflineSync } from '@/context/offline-sync-context';
 import { ApiError, generateIdempotencyKey } from '@/services/api';
 import {
   ContributionRecord,
@@ -26,6 +29,7 @@ import {
   contributionsApi,
   groupsApi,
 } from '@/services/backend';
+import { isOfflineNetworkError, offlineCache } from '@/services/offline-queue';
 import { formatRelativeDate, getGroupImage, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
@@ -39,6 +43,9 @@ export default function ContributionsScreen() {
   const paramGroupId = Array.isArray(params.groupId) ? params.groupId[0] : params.groupId;
 
   const { lang, setLang, t } = useLanguage();
+  const { userId: authUserId } = useAuth();
+  const { enqueueOperation, markOffline, markOnline, syncVersion } =
+    useOfflineSync();
   const { currency, formatMinorUnits, fromMinorUnits, toMinorUnits, openCurrencySelector } =
     useCurrency();
 
@@ -60,8 +67,9 @@ export default function ContributionsScreen() {
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'momo' | 'bank'>('cash');
   const [paymentNotes, setPaymentNotes] = useState('');
 
-  // Modal State for Creating Expected Contribution Target (OWNER/ADMIN)
+  // Modal State for Creating / Editing Expected Contribution Target (OWNER/ADMIN)
   const [createModalVisible, setCreateModalVisible] = useState(false);
+  const [editingContribution, setEditingContribution] = useState<ContributionRecord | null>(null);
   const [selectedContributorId, setSelectedContributorId] = useState<string | null>(null);
   const [targetAmountInput, setTargetAmountInput] = useState('');
   const [targetNotes, setTargetNotes] = useState('');
@@ -83,7 +91,34 @@ export default function ContributionsScreen() {
     async (explicitGroupId?: string) => {
       try {
         setErrorMsg(null);
-        const list = await groupsApi.list();
+        let list: GroupRecord[] = [];
+        try {
+          list = await groupsApi.list();
+          markOnline();
+          if (authUserId) {
+            void offlineCache.writeCache(
+              authUserId,
+              'contributions_groups',
+              list,
+            );
+          }
+        } catch (groupErr) {
+          if (isOfflineNetworkError(groupErr) && authUserId) {
+            markOffline();
+            const cachedGroups = await offlineCache.readCache<GroupRecord[]>(
+              authUserId,
+              'contributions_groups',
+            );
+            if (cachedGroups && cachedGroups.length > 0) {
+              list = cachedGroups;
+            } else {
+              throw groupErr;
+            }
+          } else {
+            throw groupErr;
+          }
+        }
+
         setGroups(list);
 
         if (paramGroupId && lastParamGroupRef.current !== paramGroupId) {
@@ -105,36 +140,69 @@ export default function ContributionsScreen() {
           return;
         }
 
-        const [details, pool] = await Promise.all([
-          groupsApi.getDetails(targetId),
-          contributionsApi.listForGroup(targetId),
-        ]);
+        try {
+          const [details, pool] = await Promise.all([
+            groupsApi.getDetails(targetId),
+            contributionsApi.listForGroup(targetId),
+          ]);
 
-        setGroupDetails(details);
-        setContributions(pool);
-        setExpandedId((prev) =>
-          prev && pool.some((c) => c.id === prev) ? prev : pool[0]?.id || null
-        );
+          markOnline();
+          if (authUserId) {
+            void offlineCache.writeCache(
+              authUserId,
+              `contributions_pool_${targetId}`,
+              { details, pool },
+            );
+          }
+
+          setGroupDetails(details);
+          setContributions(pool);
+          setExpandedId((prev) =>
+            prev && pool.some((c) => c.id === prev) ? prev : pool[0]?.id || null,
+          );
+        } catch (poolErr) {
+          if (isOfflineNetworkError(poolErr) && authUserId) {
+            markOffline();
+            const cachedPool = await offlineCache.readCache<{
+              details?: GroupDetailsResponse;
+              pool?: ContributionRecord[];
+            }>(authUserId, `contributions_pool_${targetId}`);
+            if (cachedPool?.details && Array.isArray(cachedPool.pool)) {
+              setGroupDetails(cachedPool.details);
+              setContributions(cachedPool.pool);
+              setExpandedId((prev) =>
+                prev && cachedPool.pool!.some((c) => c.id === prev)
+                  ? prev
+                  : cachedPool.pool![0]?.id || null,
+              );
+              return;
+            }
+          }
+          throw poolErr;
+        }
       } catch (err) {
+        if (isOfflineNetworkError(err)) {
+          markOffline();
+        }
         setErrorMsg(
           err instanceof ApiError
             ? err.message
             : lang === 'fr'
               ? 'Impossible de charger les cotisations.'
-              : 'Unable to load group contributions.'
+              : 'Unable to load group contributions.',
         );
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [lang, paramGroupId]
+    [authUserId, lang, markOffline, markOnline, paramGroupId],
   );
 
   useFocusEffect(
     useCallback(() => {
-      loadGroupPool();
-    }, [loadGroupPool])
+      void loadGroupPool();
+    }, [loadGroupPool, syncVersion]),
   );
 
   const onRefresh = useCallback(() => {
@@ -206,19 +274,52 @@ export default function ContributionsScreen() {
     RateLimiter.record('record_contribution_payment', true);
     setSubmitting(true);
 
+    const idempotencyKey = generateIdempotencyKey('idem_pay');
+    const method = paymentMethod.toUpperCase();
+    const notesVal = paymentNotes.trim() || undefined;
+    const paidAt = new Date().toISOString();
+
     try {
       await contributionsApi.recordPayment(targetContribution.id, {
         amount: amountMinor,
         currency: targetCurr,
-        paymentMethod: paymentMethod.toUpperCase(),
-        idempotencyKey: generateIdempotencyKey('idem_pay'),
-        notes: paymentNotes.trim() || undefined,
+        paymentMethod: method,
+        idempotencyKey,
+        notes: notesVal,
       });
 
+      markOnline();
       setRecordModalVisible(false);
       await loadGroupPool(selectedGroupId || undefined);
       showToast(t.contributionsScreen.toastPaymentRecorded);
     } catch (err) {
+      if (isOfflineNetworkError(err) && authUserId) {
+        await enqueueOperation({
+          operationId: `sync_${idempotencyKey}`,
+          entityType: 'CONTRIBUTION_PAYMENT',
+          label: getContributorName(targetContribution),
+          amountMinor,
+          currency: targetCurr,
+          payload: {
+            contributionId: targetContribution.id,
+            amount: amountMinor,
+            currency: targetCurr,
+            paymentMethod: method,
+            paidAt,
+            ...(notesVal ? { notes: notesVal } : {}),
+            idempotencyKey,
+          },
+        });
+
+        setRecordModalVisible(false);
+        showToast(
+          lang === 'fr'
+            ? 'Hors ligne : paiement enregistré dans la file de synchronisation.'
+            : 'Offline: contribution payment saved to sync queue.',
+        );
+        return;
+      }
+
       showToast(
         err instanceof ApiError
           ? err.message
@@ -232,16 +333,30 @@ export default function ContributionsScreen() {
   };
 
   const handleOpenCreateModal = () => {
+    setEditingContribution(null);
     setSelectedContributorId(activeMembers[0]?.userId || null);
     setTargetAmountInput('');
     setTargetNotes('');
     setCreateModalVisible(true);
   };
 
+  const handleOpenEditTarget = (item: ContributionRecord) => {
+    setEditingContribution(item);
+    setSelectedContributorId(item.contributorId);
+    const curr = item.currency || groupCurrency;
+    const major = fromMinorUnits(item.expectedAmount, curr);
+    setTargetAmountInput(major > 0 ? String(major) : '');
+    setTargetNotes(item.notes || '');
+    setCreateModalVisible(true);
+  };
+
   const handleCreateTarget = async () => {
-    if (!selectedGroupId || !selectedContributorId || submitting) return;
+    if (!selectedGroupId || (!editingContribution && !selectedContributorId) || submitting) {
+      return;
+    }
+    const targetCurr = editingContribution?.currency || groupCurrency;
     const amountNum = parseFloat(targetAmountInput.replace(/[^0-9.]/g, '')) || 0;
-    const amountMinor = amountNum > 0 ? toMinorUnits(amountNum, groupCurrency) : 0;
+    const amountMinor = amountNum > 0 ? toMinorUnits(amountNum, targetCurr) : 0;
     if (amountMinor < 1) {
       showToast(t.contributionsScreen.toastInvalidAmount);
       return;
@@ -249,29 +364,83 @@ export default function ContributionsScreen() {
 
     setSubmitting(true);
     try {
-      await contributionsApi.create({
-        groupId: selectedGroupId,
-        contributorId: selectedContributorId,
-        expectedAmount: amountMinor,
-        currency: groupCurrency,
-        notes: targetNotes.trim() || undefined,
-      });
+      if (editingContribution) {
+        await contributionsApi.update(editingContribution.id, {
+          expectedAmount: amountMinor,
+          notes: targetNotes.trim(),
+        });
+      } else {
+        await contributionsApi.create({
+          groupId: selectedGroupId,
+          contributorId: selectedContributorId as string,
+          expectedAmount: amountMinor,
+          currency: groupCurrency,
+          notes: targetNotes.trim() || undefined,
+        });
+      }
+      const wasEdit = Boolean(editingContribution);
+      setEditingContribution(null);
       setCreateModalVisible(false);
       await loadGroupPool(selectedGroupId);
       showToast(
-        lang === 'fr' ? 'Objectif de cotisation créé.' : 'Contribution target created.'
+        wasEdit
+          ? lang === 'fr'
+            ? 'Objectif de cotisation mis à jour.'
+            : 'Contribution target updated.'
+          : lang === 'fr'
+            ? 'Objectif de cotisation créé.'
+            : 'Contribution target created.'
       );
     } catch (err) {
       showToast(
         err instanceof ApiError
           ? err.message
           : lang === 'fr'
-            ? 'Impossible de créer la cotisation.'
-            : 'Unable to create contribution target.'
+            ? 'Impossible d’enregistrer la cotisation.'
+            : 'Unable to save contribution target.'
       );
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleDeleteContribution = (item: ContributionRecord) => {
+    if (!canManageGroup || submitting || item.totalPaid > 0) return;
+    Alert.alert(
+      lang === 'fr' ? 'Supprimer la cotisation ?' : 'Delete Contribution Target?',
+      lang === 'fr'
+        ? `Supprimer l’objectif de ${getContributorName(item)} ?`
+        : `Remove expected contribution target for ${getContributorName(item)}?`,
+      [
+        { text: t.contributionsScreen.cancelBtn, style: 'cancel' },
+        {
+          text: lang === 'fr' ? 'Supprimer' : 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setSubmitting(true);
+            try {
+              await contributionsApi.remove(item.id);
+              await loadGroupPool(selectedGroupId || undefined);
+              showToast(
+                lang === 'fr'
+                  ? 'Objectif de cotisation supprimé.'
+                  : 'Contribution target deleted.',
+              );
+            } catch (err) {
+              showToast(
+                err instanceof ApiError
+                  ? err.message
+                  : lang === 'fr'
+                    ? 'Impossible de supprimer la cotisation.'
+                    : 'Unable to delete contribution target.',
+              );
+            } finally {
+              setSubmitting(false);
+            }
+          },
+        },
+      ],
+    );
   };
 
   const handleSendReminder = async (item: ContributionRecord) => {
@@ -671,6 +840,31 @@ export default function ContributionsScreen() {
                         )}
                       </View>
 
+                      {canManageGroup && (
+                        <View style={styles.adminTargetRow}>
+                          <Pressable
+                            style={styles.adminTargetEditBtn}
+                            onPress={() => handleOpenEditTarget(item)}
+                            disabled={submitting}
+                          >
+                            <Text style={styles.adminTargetEditText}>
+                              {lang === 'fr' ? 'Modifier objectif' : 'Edit Target'}
+                            </Text>
+                          </Pressable>
+                          {item.totalPaid === 0 && (
+                            <Pressable
+                              style={styles.adminTargetDelBtn}
+                              onPress={() => handleDeleteContribution(item)}
+                              disabled={submitting}
+                            >
+                              <Text style={styles.adminTargetDelText}>
+                                {lang === 'fr' ? 'Supprimer' : 'Delete'}
+                              </Text>
+                            </Pressable>
+                          )}
+                        </View>
+                      )}
+
                       {/* Expandable Installment Payment History */}
                       {isExpanded && (
                         <View style={styles.installmentsBox}>
@@ -811,47 +1005,63 @@ export default function ContributionsScreen() {
         <View style={styles.modalOverlay}>
           <View style={[styles.modalCard, Shadows.lg]}>
             <Text style={styles.modalTitle}>
-              {lang === 'fr' ? 'Nouvel Objectif' : 'New Contribution Target'}
+              {editingContribution
+                ? lang === 'fr'
+                  ? 'Modifier l’objectif'
+                  : 'Edit Contribution Target'
+                : lang === 'fr'
+                  ? 'Nouvel Objectif'
+                  : 'New Contribution Target'}
             </Text>
-            <Text style={styles.modalSub}>{groupDetails?.name}</Text>
+            <Text style={styles.modalSub}>
+              {editingContribution
+                ? getContributorName(editingContribution)
+                : groupDetails?.name}
+            </Text>
 
-            <Text style={styles.modalFieldLabel}>
-              {lang === 'fr' ? 'Membre' : 'Member'}
-            </Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 6, marginVertical: 4 }}
-            >
-              {activeMembers.map((m) => {
-                const name =
-                  [m.user.firstName, m.user.lastName].filter(Boolean).join(' ').trim() ||
-                  m.user.email ||
-                  'Member';
-                const selected = m.userId === selectedContributorId;
-                return (
-                  <Pressable
-                    key={m.id}
-                    style={[styles.memberPickerChip, selected && styles.memberPickerChipActive]}
-                    onPress={() => setSelectedContributorId(m.userId)}
-                  >
-                    <Text
-                      style={[
-                        styles.methodChoiceText,
-                        selected && styles.methodChoiceTextActive,
-                      ]}
-                    >
-                      {name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+            {!editingContribution && (
+              <>
+                <Text style={styles.modalFieldLabel}>
+                  {lang === 'fr' ? 'Membre' : 'Member'}
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 6, marginVertical: 4 }}
+                >
+                  {activeMembers.map((m) => {
+                    const name =
+                      [m.user.firstName, m.user.lastName].filter(Boolean).join(' ').trim() ||
+                      m.user.email ||
+                      'Member';
+                    const selected = m.userId === selectedContributorId;
+                    return (
+                      <Pressable
+                        key={m.id}
+                        style={[styles.memberPickerChip, selected && styles.memberPickerChipActive]}
+                        onPress={() => setSelectedContributorId(m.userId)}
+                      >
+                        <Text
+                          style={[
+                            styles.methodChoiceText,
+                            selected && styles.methodChoiceTextActive,
+                          ]}
+                        >
+                          {name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </>
+            )}
 
             <Text style={styles.modalFieldLabel}>{t.contributionsScreen.expectedPool}</Text>
             <View style={styles.modalInputRow}>
               <View style={styles.modalCurrencyBox}>
-                <Text style={styles.modalCurrencyText}>{groupCurrency}</Text>
+                <Text style={styles.modalCurrencyText}>
+                  {editingContribution?.currency || groupCurrency}
+                </Text>
               </View>
               <TextInput
                 style={styles.modalInput}
@@ -1338,6 +1548,34 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: Colors.ON_SURFACE_VARIANT,
     fontWeight: '600',
+  },
+  adminTargetRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: Spacing.xs,
+    marginTop: 6,
+  },
+  adminTargetEditBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.PRIMARY_FIXED,
+  },
+  adminTargetEditText: {
+    ...Typography.labelSm,
+    color: Colors.PRIMARY_DARK,
+    fontWeight: '700',
+  },
+  adminTargetDelBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.ERROR_CONTAINER,
+  },
+  adminTargetDelText: {
+    ...Typography.labelSm,
+    color: Colors.ON_ERROR_CONTAINER,
+    fontWeight: '700',
   },
   methodChoiceTextActive: {
     color: Colors.PRIMARY,

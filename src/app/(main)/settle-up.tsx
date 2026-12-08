@@ -14,11 +14,13 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useAuth } from '@clerk/expo';
 import * as ImagePicker from 'expo-image-picker';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { useOfflineSync } from '@/context/offline-sync-context';
 import { ApiError, generateIdempotencyKey } from '@/services/api';
 import {
   BalancesResponse,
@@ -28,6 +30,7 @@ import {
   settlementsApi,
   usersApi,
 } from '@/services/backend';
+import { isOfflineNetworkError, offlineCache } from '@/services/offline-queue';
 import { getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 
@@ -53,6 +56,9 @@ export default function SettleUpScreen() {
   const paramGroupName = firstParam(params.groupName);
 
   const { lang, setLang, t } = useLanguage();
+  const { userId: authUserId } = useAuth();
+  const { enqueueOperation, markOffline, markOnline, syncVersion } =
+    useOfflineSync();
   const { currency, formatMinorUnits, fromMinorUnits, toMinorUnits, openCurrencySelector } =
     useCurrency();
 
@@ -87,17 +93,10 @@ export default function SettleUpScreen() {
     useCallback(() => {
       let active = true;
       (async () => {
-        try {
-          setErrorMsg(null);
-          const [list, me] = await Promise.all([
-            groupsApi.list(),
-            usersApi.getMe().catch(() => null),
-          ]);
-          if (!active) return;
-
+        const applyGroupInit = (list: GroupRecord[], meId: string | null) => {
           setGroups(list);
-          if (me?.id) {
-            setCurrentUserId(me.id);
+          if (meId) {
+            setCurrentUserId(meId);
           }
 
           const paramKey = `${paramGroupId || ''}:${paramToUserId || ''}:${paramAmountStr || ''}`;
@@ -110,17 +109,49 @@ export default function SettleUpScreen() {
             }
           } else {
             setSelectedGroupId((prev) =>
-              prev && list.some((g) => g.id === prev) ? prev : list[0]?.id ?? null
+              prev && list.some((g) => g.id === prev) ? prev : list[0]?.id ?? null,
             );
           }
+        };
+
+        try {
+          setErrorMsg(null);
+          const [list, me] = await Promise.all([
+            groupsApi.list(),
+            usersApi.getMe().catch(() => null),
+          ]);
+          if (!active) return;
+
+          markOnline();
+          if (authUserId) {
+            void offlineCache.writeCache(authUserId, 'settle_init', {
+              list,
+              meId: me?.id ?? null,
+            });
+          }
+          applyGroupInit(list, me?.id ?? null);
         } catch (err) {
           if (!active) return;
+          if (isOfflineNetworkError(err)) {
+            markOffline();
+            if (authUserId) {
+              const cached = await offlineCache.readCache<{
+                list?: GroupRecord[];
+                meId?: string | null;
+              }>(authUserId, 'settle_init');
+              if (!active) return;
+              if (cached?.list && cached.list.length > 0) {
+                applyGroupInit(cached.list, cached.meId ?? null);
+                return;
+              }
+            }
+          }
           setErrorMsg(
             err instanceof ApiError
               ? err.message
               : lang === 'fr'
                 ? 'Impossible de charger vos groupes.'
-                : 'Unable to load groups for settlement.'
+                : 'Unable to load groups for settlement.',
           );
         } finally {
           if (active) setLoading(false);
@@ -129,7 +160,15 @@ export default function SettleUpScreen() {
       return () => {
         active = false;
       };
-    }, [lang, paramAmountStr, paramGroupId, paramToUserId])
+    }, [
+      authUserId,
+      lang,
+      markOffline,
+      markOnline,
+      paramAmountStr,
+      paramGroupId,
+      paramToUserId,
+    ]),
   );
 
   useEffect(() => {
@@ -143,19 +182,15 @@ export default function SettleUpScreen() {
         return;
       }
 
-      try {
-        setErrorMsg(null);
-        const [details, balances] = await Promise.all([
-          groupsApi.getDetails(selectedGroupId),
-          settlementsApi.getGroupBalances(selectedGroupId),
-        ]);
-        if (!active) return;
-
+      const applyGroupBalances = (
+        details: GroupDetailsResponse,
+        balances: BalancesResponse,
+      ) => {
         setGroupDetails(details);
         setGroupBalances(balances);
 
         const eligible = details.members.filter(
-          (m) => m.status === 'ACTIVE' && m.userId !== currentUserId
+          (m) => m.status === 'ACTIVE' && m.userId !== currentUserId,
         );
 
         let nextRecipient =
@@ -167,7 +202,7 @@ export default function SettleUpScreen() {
 
         if (!nextRecipient) {
           const suggested = balances.suggestedSettlements.find(
-            (s) => currentUserId && s.fromUser.id === currentUserId
+            (s) => currentUserId && s.fromUser.id === currentUserId,
           );
           if (suggested && eligible.some((m) => m.userId === suggested.toUser.id)) {
             nextRecipient = suggested.toUser.id;
@@ -186,7 +221,7 @@ export default function SettleUpScreen() {
             currentUserId &&
             s.fromUser.id === currentUserId &&
             nextRecipient &&
-            s.toUser.id === nextRecipient
+            s.toUser.id === nextRecipient,
         )?.amount;
 
         const parsedParamAmt = paramAmountStr ? parseInt(paramAmountStr, 10) : 0;
@@ -199,15 +234,50 @@ export default function SettleUpScreen() {
             ? parsedParamAmt
             : 0);
 
-        setRawAmount(initialMinor > 0 ? String(fromMinorUnits(initialMinor, grpCurr)) : '');
+        setRawAmount(
+          initialMinor > 0 ? String(fromMinorUnits(initialMinor, grpCurr)) : '',
+        );
+      };
+
+      try {
+        setErrorMsg(null);
+        const [details, balances] = await Promise.all([
+          groupsApi.getDetails(selectedGroupId),
+          settlementsApi.getGroupBalances(selectedGroupId),
+        ]);
+        if (!active) return;
+
+        markOnline();
+        if (authUserId) {
+          void offlineCache.writeCache(
+            authUserId,
+            `settle_group_${selectedGroupId}`,
+            { details, balances },
+          );
+        }
+        applyGroupBalances(details, balances);
       } catch (err) {
         if (!active) return;
+        if (isOfflineNetworkError(err)) {
+          markOffline();
+          if (authUserId) {
+            const cached = await offlineCache.readCache<{
+              details?: GroupDetailsResponse;
+              balances?: BalancesResponse;
+            }>(authUserId, `settle_group_${selectedGroupId}`);
+            if (!active) return;
+            if (cached?.details && cached?.balances) {
+              applyGroupBalances(cached.details, cached.balances);
+              return;
+            }
+          }
+        }
         setErrorMsg(
           err instanceof ApiError
             ? err.message
             : lang === 'fr'
               ? 'Impossible de charger les soldes du groupe.'
-              : 'Unable to load group balances.'
+              : 'Unable to load group balances.',
         );
       }
     })();
@@ -215,15 +285,19 @@ export default function SettleUpScreen() {
       active = false;
     };
   }, [
+    authUserId,
     currency.code,
     currentUserId,
     fromMinorUnits,
     lang,
+    markOffline,
+    markOnline,
     paramAmountStr,
     paramCurrency,
     paramGroupId,
     paramToUserId,
     selectedGroupId,
+    syncVersion,
   ]);
 
   const selectedGroup = groups.find((g) => g.id === selectedGroupId) || null;
@@ -360,26 +434,56 @@ export default function SettleUpScreen() {
     setIsSubmitting(true);
     RateLimiter.record('record_settlement', true);
 
-    try {
-      const methodTag = paymentMethod.toUpperCase();
-      const description = note.trim()
-        ? `[${methodTag}] ${note.trim()}`
-        : `[${methodTag}] Settlement`;
+    const idempotencyKey = generateIdempotencyKey('idem_set');
+    const methodTag = paymentMethod.toUpperCase();
+    const description = note.trim()
+      ? `[${methodTag}] ${note.trim()}`
+      : `[${methodTag}] Settlement`;
 
+    try {
       await settlementsApi.create({
         groupId: selectedGroupId,
         toUserId: selectedToUserId,
         amount: enteredMinor,
         currency: activeCurrency,
         description,
-        idempotencyKey: generateIdempotencyKey('idem_set'),
+        idempotencyKey,
       });
 
+      markOnline();
       showToast(t.settleUp.toastSuccess);
       setTimeout(() => {
         router.replace(`/(main)/balances?groupId=${selectedGroupId}` as any);
       }, 600);
     } catch (err) {
+      if (isOfflineNetworkError(err) && authUserId) {
+        await enqueueOperation({
+          operationId: `sync_${idempotencyKey}`,
+          entityType: 'SETTLEMENT',
+          label: recipientName,
+          amountMinor: enteredMinor,
+          currency: activeCurrency,
+          payload: {
+            groupId: selectedGroupId,
+            toUserId: selectedToUserId,
+            amount: enteredMinor,
+            currency: activeCurrency,
+            description,
+            idempotencyKey,
+          },
+        });
+
+        showToast(
+          lang === 'fr'
+            ? 'Hors ligne : règlement enregistré dans la file de synchronisation.'
+            : 'Offline: settlement saved to sync queue.',
+        );
+        setTimeout(() => {
+          router.replace('/(main)/dashboard' as any);
+        }, 700);
+        return;
+      }
+
       showToast(
         err instanceof ApiError
           ? err.message

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -11,48 +11,96 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useUser } from '@clerk/expo';
+import { useAuth, useUser } from '@clerk/expo';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { useOfflineSync } from '@/context/offline-sync-context';
+import { useRealtime } from '@/context/realtime-context';
 import { resolveMediaUrl } from '@/services/api';
 import { dashboardApi, DashboardResponse } from '@/services/backend';
+import { isOfflineNetworkError, offlineCache } from '@/services/offline-queue';
 import { formatRelativeDate, getActivityImage, getGroupImage } from '@/utils/asset-helpers';
 import { BottomNav } from '@/components/bottom-nav';
+import { OfflineQueueModal } from '@/components/offline-queue-modal';
 
 export default function DashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { lang, setLang, t } = useLanguage();
+  const { userId: authUserId } = useAuth();
   const { user } = useUser();
   const { currency, formatMinorUnits, openCurrencyModal } = useCurrency();
+  const {
+    unreadNotificationsCount: liveUnreadNotifications,
+    pendingApprovalsCount: livePendingApprovals,
+    realtimeVersion,
+  } = useRealtime();
+  const {
+    pendingCount,
+    failedCount,
+    totalQueuedCount,
+    isSyncing,
+    isOnline,
+    syncVersion,
+    syncNow,
+    markOffline,
+    markOnline,
+  } = useOfflineSync();
 
   const [balanceVisible, setBalanceVisible] = useState(true);
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [queueModalVisible, setQueueModalVisible] = useState(false);
 
-  const loadDashboard = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    }
-    try {
-      const data = await dashboardApi.getDashboard();
-      setDashboard(data);
-      setLoadError(null);
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : 'Unable to sync dashboard with server.';
-      setLoadError(msg);
-    } finally {
-      setLoading(false);
+  const lastSyncVersionRef = useRef(syncVersion);
+  const lastRealtimeVersionRef = useRef(realtimeVersion);
+
+  const loadDashboard = useCallback(
+    async (isRefresh = false) => {
       if (isRefresh) {
-        setRefreshing(false);
+        setRefreshing(true);
       }
-    }
-  }, []);
+      try {
+        const data = await dashboardApi.getDashboard();
+        markOnline();
+        setDashboard(data);
+        setLoadError(null);
+        if (authUserId) {
+          void offlineCache.writeCache(authUserId, 'dashboard_snapshot', data);
+        }
+      } catch (err: unknown) {
+        if (isOfflineNetworkError(err)) {
+          markOffline();
+          if (authUserId) {
+            const cached = await offlineCache.readCache<DashboardResponse>(
+              authUserId,
+              'dashboard_snapshot',
+            );
+            if (cached) {
+              setDashboard(cached);
+              setLoadError(null);
+              return;
+            }
+          }
+        }
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Unable to sync dashboard with server.';
+        setLoadError(msg);
+      } finally {
+        setLoading(false);
+        if (isRefresh) {
+          setRefreshing(false);
+        }
+      }
+    },
+    [authUserId, markOffline, markOnline],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -60,10 +108,36 @@ export default function DashboardScreen() {
     }, [loadDashboard]),
   );
 
+  useEffect(() => {
+    if (syncVersion > 0 && syncVersion !== lastSyncVersionRef.current) {
+      lastSyncVersionRef.current = syncVersion;
+      void loadDashboard(true);
+    }
+  }, [syncVersion, loadDashboard]);
+
+  useEffect(() => {
+    if (
+      realtimeVersion > 0 &&
+      realtimeVersion !== lastRealtimeVersionRef.current
+    ) {
+      lastRealtimeVersionRef.current = realtimeVersion;
+      void loadDashboard(false);
+    }
+  }, [realtimeVersion, loadDashboard]);
+
+  const handlePullToRefresh = useCallback(async () => {
+    if (pendingCount > 0) {
+      await syncNow();
+    }
+    await loadDashboard(true);
+  }, [loadDashboard, pendingCount, syncNow]);
+
   const userName = dashboard?.user?.firstName || user?.firstName || 'User';
   const avatarUrl = resolveMediaUrl(dashboard?.user?.avatarUrl) || user?.imageUrl;
-  const unreadNotifications = dashboard?.unreadNotificationsCount ?? 0;
-  const pendingApprovalsCount = dashboard?.pendingApprovalsCount ?? 0;
+  const unreadNotifications =
+    liveUnreadNotifications ?? dashboard?.unreadNotificationsCount ?? 0;
+  const pendingApprovalsCount =
+    livePendingApprovals ?? dashboard?.pendingApprovalsCount ?? 0;
   const groupsSummary = dashboard?.groupsSummary ?? [];
   const recentActivity = dashboard?.recentActivity ?? [];
 
@@ -147,7 +221,7 @@ export default function DashboardScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => loadDashboard(true)}
+            onRefresh={() => void handlePullToRefresh()}
             tintColor={Colors.PRIMARY}
           />
         }
@@ -174,10 +248,42 @@ export default function DashboardScreen() {
                 {t.dashboard.greeting}, {userName}
               </Text>
             </View>
-            <View style={styles.syncRow}>
-              <View style={styles.syncDot} />
-              <Text style={styles.syncText}>{t.dashboard.synced}</Text>
-            </View>
+            <Pressable
+              style={styles.syncRow}
+              onPress={() => setQueueModalVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Open offline sync queue"
+            >
+              <View
+                style={[
+                  styles.syncDot,
+                  failedCount > 0
+                    ? { backgroundColor: Colors.ERROR }
+                    : !isOnline || pendingCount > 0
+                      ? { backgroundColor: Colors.WARNING }
+                      : null,
+                ]}
+              />
+              <Text style={styles.syncText}>
+                {isSyncing
+                  ? lang === 'fr'
+                    ? 'Synchronisation en cours...'
+                    : 'Syncing offline queue...'
+                  : failedCount > 0
+                    ? lang === 'fr'
+                      ? `${failedCount} échec(s) de synchro`
+                      : `${failedCount} sync failed`
+                    : pendingCount > 0
+                      ? lang === 'fr'
+                        ? `${pendingCount} en attente hors ligne`
+                        : `${pendingCount} pending offline`
+                      : !isOnline
+                        ? lang === 'fr'
+                          ? 'Mode hors ligne actif'
+                          : 'Offline mode active'
+                        : t.dashboard.synced}
+              </Text>
+            </Pressable>
           </View>
 
           {/* Currency Micro-Chip */}
@@ -191,6 +297,83 @@ export default function DashboardScreen() {
             <Text style={styles.currencyChipSub}>{currency.symbol}</Text>
           </Pressable>
         </View>
+
+        {/* ── Offline Sync Queue Banner ── */}
+        {(totalQueuedCount > 0 || !isOnline) && (
+          <Pressable
+            style={[
+              styles.offlineSyncBanner,
+              failedCount > 0 && { backgroundColor: Colors.ERROR_CONTAINER },
+              Shadows.sm,
+            ]}
+            onPress={() => setQueueModalVisible(true)}
+          >
+            <View style={styles.offlineSyncLeft}>
+              <Image
+                source={require('@/assets/images/cloud.jpeg')}
+                style={{ width: 22, height: 22, borderRadius: Radius.xs }}
+                resizeMode="contain"
+              />
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[
+                    styles.offlineSyncTitle,
+                    failedCount > 0 && { color: Colors.ON_ERROR_CONTAINER },
+                  ]}
+                >
+                  {isSyncing
+                    ? lang === 'fr'
+                      ? 'Synchronisation de la file...'
+                      : 'Syncing queued items...'
+                    : failedCount > 0
+                      ? lang === 'fr'
+                        ? `${failedCount} opération(s) en échec • Touchez pour gérer`
+                        : `${failedCount} sync error(s) • Tap to review`
+                      : pendingCount > 0
+                        ? lang === 'fr'
+                          ? `${pendingCount} opération(s) en attente hors ligne`
+                          : `${pendingCount} operation(s) queued offline`
+                        : lang === 'fr'
+                          ? 'Connexion serveur indisponible'
+                          : 'Server unreachable • Offline ready'}
+                </Text>
+                <Text
+                  style={[
+                    styles.offlineSyncSub,
+                    failedCount > 0 && { color: Colors.ON_ERROR_CONTAINER },
+                  ]}
+                >
+                  {totalQueuedCount > 0
+                    ? lang === 'fr'
+                      ? 'Relecture automatique dès reconnexion'
+                      : 'Auto-replays idempotently when back online'
+                    : lang === 'fr'
+                      ? 'Vos nouvelles saisies seront mises en file locale'
+                      : 'New entries will queue locally until online'}
+                </Text>
+              </View>
+            </View>
+
+            {totalQueuedCount > 0 && (
+              <Pressable
+                style={styles.syncNowChipBtn}
+                onPress={(e) => {
+                  e.stopPropagation?.();
+                  void syncNow({ includeFailed: true });
+                }}
+                disabled={isSyncing}
+              >
+                {isSyncing ? (
+                  <ActivityIndicator size="small" color={Colors.ON_PRIMARY} />
+                ) : (
+                  <Text style={styles.syncNowChipText}>
+                    {lang === 'fr' ? 'Synchro' : 'Sync Now'}
+                  </Text>
+                )}
+              </Pressable>
+            )}
+          </Pressable>
+        )}
 
         {/* ── Main Hero Balance Card ── */}
         <View style={[styles.balanceCard, Shadows.lg]}>
@@ -525,7 +708,11 @@ export default function DashboardScreen() {
         </View>
 
         {/* ── Offline Reconcile Trust Banner ── */}
-        <View style={styles.offlineReconcileBanner}>
+        <Pressable
+          style={styles.offlineReconcileBanner}
+          onPress={() => setQueueModalVisible(true)}
+          accessibilityRole="button"
+        >
           <View style={styles.offlineReconcileLeft}>
             <Image
               source={require('@/assets/images/cloud.jpeg')}
@@ -534,12 +721,40 @@ export default function DashboardScreen() {
             />
             <Text style={styles.offlineReconcileText}>{t.dashboard.offlineReconcile}</Text>
           </View>
-          <Text style={styles.activeTag}>{t.dashboard.active}</Text>
-        </View>
+          <Text
+            style={[
+              styles.activeTag,
+              failedCount > 0
+                ? { color: Colors.ERROR }
+                : pendingCount > 0 || !isOnline
+                  ? { color: Colors.TERTIARY }
+                  : null,
+            ]}
+          >
+            {failedCount > 0
+              ? lang === 'fr'
+                ? `${failedCount} échec`
+                : `${failedCount} failed`
+              : pendingCount > 0
+                ? lang === 'fr'
+                  ? `${pendingCount} en attente`
+                  : `${pendingCount} pending`
+                : !isOnline
+                  ? lang === 'fr'
+                    ? 'Hors ligne'
+                    : 'Offline'
+                  : t.dashboard.active}
+          </Text>
+        </Pressable>
       </ScrollView>
 
       {/* ── Standard 5-Tab Bottom Navigation Bar ── */}
       <BottomNav activeTab="home" />
+
+      <OfflineQueueModal
+        visible={queueModalVisible}
+        onClose={() => setQueueModalVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -1064,6 +1279,45 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.sm,
     flex: 1,
+  },
+  offlineSyncBanner: {
+    backgroundColor: Colors.TERTIARY_FIXED,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  offlineSyncLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    flex: 1,
+  },
+  offlineSyncTitle: {
+    ...Typography.labelMd,
+    color: Colors.TERTIARY,
+    fontWeight: '700',
+  },
+  offlineSyncSub: {
+    ...Typography.bodySm,
+    color: Colors.TERTIARY,
+    opacity: 0.85,
+  },
+  syncNowChipBtn: {
+    backgroundColor: Colors.PRIMARY,
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 7,
+    minWidth: 74,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  syncNowChipText: {
+    ...Typography.labelSm,
+    color: Colors.ON_PRIMARY,
+    fontWeight: '700',
   },
   offlineReconcileText: {
     ...Typography.bodySm,

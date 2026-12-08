@@ -1,0 +1,37 @@
+name: Hayo-Wallet CI
+
+on:
+  push:
+    branches: [main, master, 'feature/**']
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  typecheck-and-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run offline queue tests
+        run: npx --yes tsx scripts/test-offline-queue.js
+
+      - name: Run realtime core tests
+        run: npx --yes tsx scripts/test-realtime.js
+
+      - name: Run language switching tests
+        run: npx --yes tsx scripts/test-language-switch.js
+
+      - name: Run security suite
+        run: npx --yes tsx scripts/test-security.js

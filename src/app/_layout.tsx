@@ -5,6 +5,8 @@ import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { LanguageProvider } from '@/context/language-context';
 import { CurrencyProvider } from '@/context/currency-context';
+import { OfflineSyncProvider } from '@/context/offline-sync-context';
+import { RealtimeProvider } from '@/context/realtime-context';
 import { CurrencySelectorModal } from '@/components/currency-selector-modal';
 import { ApiAuthBridge } from '@/components/api-auth-bridge';
 
@@ -25,9 +27,13 @@ export default function RootLayout() {
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
       <LanguageProvider>
         <CurrencyProvider>
-          <ApiAuthBridge />
-          <Stack screenOptions={{ headerShown: false }} />
-          <CurrencySelectorModal />
+          <OfflineSyncProvider>
+            <RealtimeProvider>
+              <ApiAuthBridge />
+              <Stack screenOptions={{ headerShown: false }} />
+              <CurrencySelectorModal />
+            </RealtimeProvider>
+          </OfflineSyncProvider>
         </CurrencyProvider>
       </LanguageProvider>
     </ClerkProvider>

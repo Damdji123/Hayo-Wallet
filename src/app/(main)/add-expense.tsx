@@ -14,12 +14,13 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useUser } from '@clerk/expo';
+import { useAuth, useUser } from '@clerk/expo';
 import * as ImagePicker from 'expo-image-picker';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { useOfflineSync } from '@/context/offline-sync-context';
 import { ApiError, generateIdempotencyKey } from '@/services/api';
 import {
   CategoryRecord,
@@ -32,6 +33,7 @@ import {
   uploadsApi,
   usersApi,
 } from '@/services/backend';
+import { isOfflineNetworkError, offlineCache } from '@/services/offline-queue';
 import { getCategoryImage, getGroupImage, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 
@@ -43,7 +45,9 @@ export default function AddExpenseScreen() {
   const paramMode = Array.isArray(params.mode) ? params.mode[0] : params.mode;
 
   const { lang, setLang, t } = useLanguage();
+  const { userId: authUserId } = useAuth();
   const { user } = useUser();
+  const { enqueueOperation, markOffline, markOnline } = useOfflineSync();
   const { currency, formatMinorUnits, fromMinorUnits, toMinorUnits, openCurrencySelector } =
     useCurrency();
 
@@ -86,14 +90,85 @@ export default function AddExpenseScreen() {
       let active = true;
       (async () => {
         try {
-          const [groupsRes, meRes, catsRes] = await Promise.all([
-            groupsApi.list().catch(() => [] as GroupRecord[]),
-            usersApi.getMe().catch(() => null),
-            categoriesApi.list({ type: 'EXPENSE' }).catch(() => [] as CategoryRecord[]),
+          const [groupsSettled, meSettled, catsSettled] = await Promise.allSettled([
+            groupsApi.list(),
+            usersApi.getMe(),
+            categoriesApi.list({ type: 'EXPENSE' }),
           ]);
           if (!active) return;
 
-          setGroups(groupsRes);
+          const anyOnlineSuccess =
+            groupsSettled.status === 'fulfilled' ||
+            meSettled.status === 'fulfilled' ||
+            catsSettled.status === 'fulfilled';
+
+          const anyNetworkFailure =
+            (groupsSettled.status === 'rejected' &&
+              isOfflineNetworkError(groupsSettled.reason)) ||
+            (meSettled.status === 'rejected' &&
+              isOfflineNetworkError(meSettled.reason)) ||
+            (catsSettled.status === 'rejected' &&
+              isOfflineNetworkError(catsSettled.reason));
+
+          let groupsRes =
+            groupsSettled.status === 'fulfilled' ? groupsSettled.value : null;
+          let meRes: {
+            id: string;
+            firstName: string | null;
+            lastName: string | null;
+            email?: string;
+          } | null = meSettled.status === 'fulfilled' ? meSettled.value : null;
+          let catsRes =
+            catsSettled.status === 'fulfilled' ? catsSettled.value : null;
+
+          if (anyOnlineSuccess && !anyNetworkFailure) {
+            markOnline();
+            if (authUserId) {
+              void offlineCache.writeCache(authUserId, 'add_expense_init', {
+                groups: groupsRes ?? [],
+                me: meRes
+                  ? {
+                      id: meRes.id,
+                      firstName: meRes.firstName,
+                      lastName: meRes.lastName,
+                      email: meRes.email,
+                    }
+                  : null,
+                categories: catsRes ?? [],
+              });
+            }
+          } else if (anyNetworkFailure) {
+            markOffline();
+            if (authUserId) {
+              const cachedInit = await offlineCache.readCache<{
+                groups?: GroupRecord[];
+                me?: {
+                  id: string;
+                  firstName: string | null;
+                  lastName: string | null;
+                  email?: string;
+                } | null;
+                categories?: CategoryRecord[];
+              }>(authUserId, 'add_expense_init');
+              if (!active) return;
+              if (cachedInit) {
+                if (!groupsRes && Array.isArray(cachedInit.groups)) {
+                  groupsRes = cachedInit.groups;
+                }
+                if (!meRes && cachedInit.me) {
+                  meRes = cachedInit.me;
+                }
+                if (!catsRes && Array.isArray(cachedInit.categories)) {
+                  catsRes = cachedInit.categories;
+                }
+              }
+            }
+          }
+
+          const resolvedGroups = groupsRes ?? [];
+          const resolvedCats = catsRes ?? [];
+
+          setGroups(resolvedGroups);
           if (meRes) {
             setCurrentUserId(meRes.id);
             const resolvedName =
@@ -105,18 +180,21 @@ export default function AddExpenseScreen() {
             setSelectedPayerId((prev) => prev || meRes.id);
           }
 
-          setCategories((prev) => (prev.length > 0 ? prev : catsRes));
-          setSelectedCategoryId((prev) => prev || catsRes[0]?.id || null);
+          setCategories((prev) => (resolvedCats.length > 0 ? resolvedCats : prev));
+          setSelectedCategoryId((prev) => prev || resolvedCats[0]?.id || null);
 
           const paramKey = `${paramMode || ''}:${paramGroupId || ''}`;
           if (lastParamKeyRef.current !== paramKey) {
             lastParamKeyRef.current = paramKey;
             if (paramMode === 'personal') {
               setSelectedGroupId(null);
-            } else if (paramGroupId && groupsRes.some((g) => g.id === paramGroupId)) {
+            } else if (
+              paramGroupId &&
+              resolvedGroups.some((g) => g.id === paramGroupId)
+            ) {
               setSelectedGroupId(paramGroupId);
             } else {
-              setSelectedGroupId(groupsRes[0]?.id ?? null);
+              setSelectedGroupId(resolvedGroups[0]?.id ?? null);
             }
           }
         } finally {
@@ -126,12 +204,36 @@ export default function AddExpenseScreen() {
       return () => {
         active = false;
       };
-    }, [paramGroupId, paramMode, user?.fullName])
+    }, [authUserId, markOffline, markOnline, paramGroupId, paramMode, user?.fullName])
   );
 
   useEffect(() => {
     let active = true;
     (async () => {
+      const applyGroupDetails = (
+        details: GroupDetailsResponse,
+        groupCats: CategoryRecord[],
+      ) => {
+        setGroupDetails(details);
+        const activeMembersList = details.members.filter(
+          (m) => m.status === 'ACTIVE',
+        );
+        const meInGroup = activeMembersList.find(
+          (m) => m.userId === currentUserId,
+        );
+        setSelectedPayerId(
+          meInGroup?.userId || activeMembersList[0]?.userId || currentUserId,
+        );
+        setSelectedBeneficiaryIds(activeMembersList.map((m) => m.userId));
+        setCustomSplitInputs({});
+        setCategories(groupCats);
+        setSelectedCategoryId((prev) =>
+          prev && groupCats.some((c) => c.id === prev)
+            ? prev
+            : groupCats[0]?.id || null,
+        );
+      };
+
       if (selectedGroupId) {
         try {
           const [details, groupCats] = await Promise.all([
@@ -140,18 +242,34 @@ export default function AddExpenseScreen() {
           ]);
           if (!active) return;
 
-          setGroupDetails(details);
-          const activeMembersList = details.members.filter((m) => m.status === 'ACTIVE');
-          const meInGroup = activeMembersList.find((m) => m.userId === currentUserId);
-          setSelectedPayerId(meInGroup?.userId || activeMembersList[0]?.userId || currentUserId);
-          setSelectedBeneficiaryIds(activeMembersList.map((m) => m.userId));
-          setCustomSplitInputs({});
-          setCategories(groupCats);
-          setSelectedCategoryId((prev) =>
-            prev && groupCats.some((c) => c.id === prev) ? prev : groupCats[0]?.id || null
-          );
-        } catch {
+          markOnline();
+          if (authUserId) {
+            void offlineCache.writeCache(
+              authUserId,
+              `group_detail_${selectedGroupId}`,
+              { details, groupCats },
+            );
+          }
+          applyGroupDetails(details, groupCats);
+        } catch (err) {
           if (!active) return;
+          if (isOfflineNetworkError(err)) {
+            markOffline();
+            if (authUserId) {
+              const cachedGroup = await offlineCache.readCache<{
+                details?: GroupDetailsResponse;
+                groupCats?: CategoryRecord[];
+              }>(authUserId, `group_detail_${selectedGroupId}`);
+              if (!active) return;
+              if (cachedGroup?.details) {
+                applyGroupDetails(
+                  cachedGroup.details,
+                  cachedGroup.groupCats || [],
+                );
+                return;
+              }
+            }
+          }
           setGroupDetails(null);
         }
       } else {
@@ -162,11 +280,17 @@ export default function AddExpenseScreen() {
         try {
           const personalCats = await categoriesApi.list({ type: 'EXPENSE' });
           if (!active) return;
+          markOnline();
           setCategories(personalCats);
           setSelectedCategoryId((prev) =>
-            prev && personalCats.some((c) => c.id === prev) ? prev : personalCats[0]?.id || null
+            prev && personalCats.some((c) => c.id === prev)
+              ? prev
+              : personalCats[0]?.id || null,
           );
-        } catch {
+        } catch (err) {
+          if (isOfflineNetworkError(err)) {
+            markOffline();
+          }
           // Keep existing category fallback list if already loaded
         }
       }
@@ -174,7 +298,7 @@ export default function AddExpenseScreen() {
     return () => {
       active = false;
     };
-  }, [currentUserId, selectedGroupId]);
+  }, [authUserId, currentUserId, markOffline, markOnline, selectedGroupId]);
 
   const selectedGroup = groups.find((g) => g.id === selectedGroupId) || null;
   const activeCurrency = selectedGroup?.baseCurrency || currency.code;
@@ -428,41 +552,92 @@ export default function AddExpenseScreen() {
     setIsSubmitting(true);
     RateLimiter.record('add_expense', true);
 
+    const idempotencyKey = generateIdempotencyKey('idem_exp');
+    const expenseDate = new Date().toISOString();
+    const catLabel = getCategoryLabel(selectedCategory);
+    const description = note.trim() || catLabel;
+    const notesVal = note.trim() || undefined;
+    const paidById =
+      selectedGroupId && selectedPayerId ? selectedPayerId : undefined;
+    let uploadedReceiptUrl: string | undefined =
+      receiptUri && /^(https?:\/\/|\/uploads\/)/i.test(receiptUri)
+        ? receiptUri
+        : undefined;
+
     try {
-      let uploadedReceiptUrl: string | undefined;
-      if (receiptUri) {
-        if (/^(https?:\/\/|\/uploads\/)/i.test(receiptUri)) {
-          uploadedReceiptUrl = receiptUri;
-        } else {
-          const uploaded = await uploadsApi.uploadReceipt({
-            uri: receiptUri,
-            name: receiptFileName || undefined,
-            mimeType: receiptMimeType || undefined,
-          });
-          uploadedReceiptUrl = uploaded.url;
-        }
+      if (receiptUri && !uploadedReceiptUrl) {
+        const uploaded = await uploadsApi.uploadReceipt({
+          uri: receiptUri,
+          name: receiptFileName || undefined,
+          mimeType: receiptMimeType || undefined,
+        });
+        uploadedReceiptUrl = uploaded.url;
       }
 
-      const catLabel = getCategoryLabel(selectedCategory);
       const created = await expensesApi.create({
         groupId: selectedGroupId || undefined,
         categoryId: selectedCategory.id,
         amount: amountMinor,
         currency: activeCurrency,
-        description: note.trim() || catLabel,
-        expenseDate: new Date().toISOString(),
+        description,
+        expenseDate,
         receiptUrl: uploadedReceiptUrl,
-        paidById: selectedGroupId && selectedPayerId ? selectedPayerId : undefined,
-        notes: note.trim() || undefined,
-        idempotencyKey: generateIdempotencyKey('idem_exp'),
+        paidById,
+        notes: notesVal,
+        idempotencyKey,
         beneficiaries: beneficiariesPayload,
       });
 
+      markOnline();
       showToast(t.addExpense.toastSuccess);
       setTimeout(() => {
         router.replace(`/(main)/expense-details?expenseId=${created.id}` as any);
       }, 500);
     } catch (err) {
+      if (isOfflineNetworkError(err) && authUserId) {
+        await enqueueOperation({
+          operationId: `sync_${idempotencyKey}`,
+          entityType: 'EXPENSE',
+          label: description,
+          amountMinor,
+          currency: activeCurrency,
+          payload: {
+            ...(selectedGroupId ? { groupId: selectedGroupId } : {}),
+            categoryId: selectedCategory.id,
+            amount: amountMinor,
+            currency: activeCurrency,
+            description,
+            expenseDate,
+            ...(uploadedReceiptUrl ? { receiptUrl: uploadedReceiptUrl } : {}),
+            ...(paidById ? { paidById } : {}),
+            ...(notesVal ? { notes: notesVal } : {}),
+            idempotencyKey,
+            ...(beneficiariesPayload
+              ? { beneficiaries: beneficiariesPayload }
+              : {}),
+          },
+          ...(receiptUri && !uploadedReceiptUrl
+            ? {
+                pendingReceiptFile: {
+                  uri: receiptUri,
+                  name: receiptFileName || undefined,
+                  mimeType: receiptMimeType || undefined,
+                },
+              }
+            : {}),
+        });
+
+        showToast(
+          lang === 'fr'
+            ? 'Hors ligne : dépense enregistrée dans la file de synchronisation.'
+            : 'Offline: expense saved to sync queue.',
+        );
+        setTimeout(() => {
+          router.replace('/(main)/dashboard' as any);
+        }, 700);
+        return;
+      }
+
       showToast(
         err instanceof ApiError
           ? err.message

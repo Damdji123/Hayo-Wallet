@@ -288,10 +288,6 @@ export default function SignInScreen() {
     }
   };
 
-  const handleForgotPassword = () => {
-    showToast(t.signIn.toastForgot);
-  };
-
   // Loading spinner rotation
   useEffect(() => {
     if (isLoading) {

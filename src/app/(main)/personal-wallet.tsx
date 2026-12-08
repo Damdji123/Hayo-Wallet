@@ -51,6 +51,7 @@ export default function PersonalWalletScreen() {
 
   // Income Modal State
   const [incomeModalVisible, setIncomeModalVisible] = useState(false);
+  const [editingIncomeId, setEditingIncomeId] = useState<string | null>(null);
   const [incomeTitle, setIncomeTitle] = useState('');
   const [incomeAmountInput, setIncomeAmountInput] = useState('');
   const [selectedIncomeCategoryId, setSelectedIncomeCategoryId] = useState<string | null>(null);
@@ -146,6 +147,23 @@ export default function PersonalWalletScreen() {
     }));
   }, [lang, t.addExpense.other, transactions]);
 
+  const handleOpenAddIncome = () => {
+    setEditingIncomeId(null);
+    setIncomeTitle('');
+    setIncomeAmountInput('');
+    setSelectedIncomeCategoryId(incomeCategories[0]?.id || null);
+    setIncomeModalVisible(true);
+  };
+
+  const handleOpenEditIncome = (tx: PersonalWalletSummary['transactions'][number]) => {
+    setEditingIncomeId(tx.id);
+    setIncomeTitle(tx.title || '');
+    const major = fromMinorUnits(tx.amount, tx.currency || walletCurrency);
+    setIncomeAmountInput(major > 0 ? String(major) : '');
+    setSelectedIncomeCategoryId(tx.categoryObj?.id || incomeCategories[0]?.id || null);
+    setIncomeModalVisible(true);
+  };
+
   const handleSaveIncome = async () => {
     if (submitting) return;
     const amountNum = parseFloat(incomeAmountInput.replace(/[^0-9.]/g, '')) || 0;
@@ -155,29 +173,47 @@ export default function PersonalWalletScreen() {
       return;
     }
 
-    const rateCheck = RateLimiter.check('add_personal_income');
-    if (!rateCheck.allowed) {
-      showToast(
-        t.personalWalletScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds))
-      );
-      return;
+    if (!editingIncomeId) {
+      const rateCheck = RateLimiter.check('add_personal_income');
+      if (!rateCheck.allowed) {
+        showToast(
+          t.personalWalletScreen.rateLimitLocked.replace('{seconds}', String(rateCheck.waitSeconds))
+        );
+        return;
+      }
+      RateLimiter.record('add_personal_income', true);
     }
-    RateLimiter.record('add_personal_income', true);
     setSubmitting(true);
 
     try {
-      await personalWalletApi.createIncome({
-        title: incomeTitle.trim(),
-        amount: amountMinor,
-        currency: walletCurrency,
-        categoryId: selectedIncomeCategoryId || undefined,
-        idempotencyKey: generateIdempotencyKey('idem_inc'),
-      });
+      if (editingIncomeId) {
+        await personalWalletApi.updateIncome(editingIncomeId, {
+          title: incomeTitle.trim(),
+          amount: amountMinor,
+          currency: walletCurrency,
+          categoryId: selectedIncomeCategoryId || null,
+        });
+      } else {
+        await personalWalletApi.createIncome({
+          title: incomeTitle.trim(),
+          amount: amountMinor,
+          currency: walletCurrency,
+          categoryId: selectedIncomeCategoryId || undefined,
+          idempotencyKey: generateIdempotencyKey('idem_inc'),
+        });
+      }
+      setEditingIncomeId(null);
       setIncomeTitle('');
       setIncomeAmountInput('');
       setIncomeModalVisible(false);
       await loadWallet();
-      showToast(t.personalWalletScreen.toastIncomeSaved);
+      showToast(
+        editingIncomeId
+          ? lang === 'fr'
+            ? 'Revenu mis à jour.'
+            : 'Income entry updated.'
+          : t.personalWalletScreen.toastIncomeSaved
+      );
     } catch (err) {
       showToast(
         err instanceof ApiError
@@ -215,14 +251,20 @@ export default function PersonalWalletScreen() {
     ).toISOString();
 
     try {
-      await budgetsApi.create({
-        name: lang === 'fr' ? 'Plafond mensuel personnel' : 'Monthly Personal Cap',
-        amount: capMinor,
-        currency: walletCurrency,
-        period: 'MONTHLY',
-        startDate,
-        endDate,
-      });
+      if (summary?.monthlyBudgetId) {
+        await budgetsApi.update(summary.monthlyBudgetId, {
+          amount: capMinor,
+        });
+      } else {
+        await budgetsApi.create({
+          name: lang === 'fr' ? 'Plafond mensuel personnel' : 'Monthly Personal Cap',
+          amount: capMinor,
+          currency: walletCurrency,
+          period: 'MONTHLY',
+          startDate,
+          endDate,
+        });
+      }
       setBudgetModalVisible(false);
       await loadWallet();
       showToast(lang === 'fr' ? 'Plafond personnel mis à jour.' : 'Personal budget cap updated.');
@@ -420,7 +462,7 @@ export default function PersonalWalletScreen() {
             <View style={styles.actionsRow}>
               <Pressable
                 style={[styles.actionBtn, { backgroundColor: '#006E2D' }]}
-                onPress={() => setIncomeModalVisible(true)}
+                onPress={handleOpenAddIncome}
               >
                 <Text style={styles.actionBtnText}>{t.personalWalletScreen.addIncomeBtn}</Text>
               </Pressable>
@@ -549,14 +591,24 @@ export default function PersonalWalletScreen() {
                             {formatMinorUnits(tx.amount, tx.currency || walletCurrency)}
                           </Text>
                           {tx.type === 'INCOME' && (
-                            <Pressable
-                              style={styles.deleteMiniBtn}
-                              onPress={() => handleDeleteIncome(tx.id, tx.title)}
-                            >
-                              <Text style={styles.deleteMiniText}>
-                                {lang === 'fr' ? 'Supprimer' : 'Delete'}
-                              </Text>
-                            </Pressable>
+                            <View style={styles.incomeMiniActions}>
+                              <Pressable
+                                style={styles.editMiniBtn}
+                                onPress={() => handleOpenEditIncome(tx)}
+                              >
+                                <Text style={styles.editMiniText}>
+                                  {lang === 'fr' ? 'Modif.' : 'Edit'}
+                                </Text>
+                              </Pressable>
+                              <Pressable
+                                style={styles.deleteMiniBtn}
+                                onPress={() => handleDeleteIncome(tx.id, tx.title)}
+                              >
+                                <Text style={styles.deleteMiniText}>
+                                  {lang === 'fr' ? 'Supprimer' : 'Delete'}
+                                </Text>
+                              </Pressable>
+                            </View>
                           )}
                         </View>
                       </Pressable>
@@ -573,7 +625,13 @@ export default function PersonalWalletScreen() {
       <Modal visible={incomeModalVisible} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={[styles.modalCard, Shadows.lg]}>
-            <Text style={styles.modalTitle}>{t.personalWalletScreen.modalIncomeTitle}</Text>
+            <Text style={styles.modalTitle}>
+              {editingIncomeId
+                ? lang === 'fr'
+                  ? 'Modifier le revenu'
+                  : 'Edit Income Entry'
+                : t.personalWalletScreen.modalIncomeTitle}
+            </Text>
 
             <Text style={styles.fieldLabel}>{t.personalWalletScreen.incomeSourceLabel}</Text>
             <TextInput
@@ -1164,6 +1222,23 @@ const styles = StyleSheet.create({
   txRightCol: {
     alignItems: 'flex-end',
     gap: 4,
+  },
+  incomeMiniActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  editMiniBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.PRIMARY_FIXED,
+  },
+  editMiniText: {
+    ...Typography.labelSm,
+    color: Colors.PRIMARY_DARK,
+    fontSize: 10,
+    fontWeight: '700',
   },
   deleteMiniBtn: {
     paddingHorizontal: 8,

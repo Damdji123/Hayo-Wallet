@@ -2,13 +2,17 @@ import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
+import Constants from 'expo-constants';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useAuth, useUser } from '@clerk/expo';
@@ -17,11 +21,19 @@ import * as ImagePicker from 'expo-image-picker';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { useOfflineSync } from '@/context/offline-sync-context';
 import { ApiError, resolveMediaUrl } from '@/services/api';
-import { dashboardApi, DashboardResponse, uploadsApi, usersApi } from '@/services/backend';
+import {
+  dashboardApi,
+  DashboardResponse,
+  NotificationPreferences,
+  uploadsApi,
+  usersApi,
+} from '@/services/backend';
 import { getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
+import { OfflineQueueModal } from '@/components/offline-queue-modal';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -30,19 +42,34 @@ export default function ProfileScreen() {
   const { signOut } = useAuth();
   const { lang, setLang, t } = useLanguage();
   const { currency, openCurrencySelector } = useCurrency();
+  const { pendingCount, failedCount, isSyncing, isOnline } = useOfflineSync();
 
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [queueModalVisible, setQueueModalVisible] = useState(false);
+  const [prefsModalVisible, setPrefsModalVisible] = useState(false);
+  const [prefsLoading, setPrefsLoading] = useState(false);
+  const [prefsSaving, setPrefsSaving] = useState(false);
+  const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
+  const [helpModalVisible, setHelpModalVisible] = useState(false);
+  const [privacyModalVisible, setPrivacyModalVisible] = useState(false);
+  const [aboutModalVisible, setAboutModalVisible] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
 
   const loadProfileData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     try {
-      const data = await dashboardApi.getDashboard();
+      const [data, prefRes] = await Promise.all([
+        dashboardApi.getDashboard(),
+        usersApi.getPreferences().catch(() => null),
+      ]);
       setDashboard(data);
+      if (prefRes) {
+        setPrefs(prefRes);
+      }
     } catch {
       // Keep cached/fallback profile UI if backend is offline
     } finally {
@@ -115,6 +142,57 @@ export default function ProfileScreen() {
       );
     } finally {
       setUploadingPhoto(false);
+    }
+  };
+
+  const handleOpenPreferences = async () => {
+    setPrefsModalVisible(true);
+    if (!prefs) {
+      setPrefsLoading(true);
+      try {
+        const fetched = await usersApi.getPreferences();
+        setPrefs(fetched);
+      } catch (err) {
+        showToast(
+          err instanceof ApiError
+            ? err.message
+            : lang === 'fr'
+              ? 'Impossible de charger vos préférences.'
+              : 'Unable to load notification preferences.',
+        );
+      } finally {
+        setPrefsLoading(false);
+      }
+    }
+  };
+
+  type PrefToggleKey =
+    | 'expenseApproval'
+    | 'contributions'
+    | 'budgetAlerts'
+    | 'groupInvitations'
+    | 'settlements';
+
+  const handleTogglePref = async (key: PrefToggleKey) => {
+    if (!prefs || prefsSaving) return;
+    const prevValue = prefs[key];
+    const nextValue = !prevValue;
+    setPrefs({ ...prefs, [key]: nextValue });
+    setPrefsSaving(true);
+    try {
+      const updated = await usersApi.updatePreferences({ [key]: nextValue });
+      setPrefs(updated);
+    } catch (err) {
+      setPrefs({ ...prefs, [key]: prevValue });
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : lang === 'fr'
+            ? 'Échec de mise à jour des notifications.'
+            : 'Unable to update notification setting.',
+      );
+    } finally {
+      setPrefsSaving(false);
     }
   };
 
@@ -502,8 +580,44 @@ export default function ProfileScreen() {
 
             <View style={styles.menuDivider} />
 
+            {/* Notification Preferences */}
+            <Pressable
+              style={styles.menuItem}
+              onPress={() => void handleOpenPreferences()}
+              accessibilityLabel="Notification Preferences"
+              accessibilityRole="button"
+            >
+              <View style={styles.menuItemLeft}>
+                <View style={[styles.menuIconWrap, { backgroundColor: Colors.TERTIARY_FIXED }]}>
+                  <Image
+                    source={require('@/assets/images/notification.jpg')}
+                    style={{ width: 20, height: 20, borderRadius: Radius.full }}
+                    resizeMode="cover"
+                  />
+                </View>
+                <View style={styles.menuItemInfo}>
+                  <Text style={styles.menuItemTitle}>
+                    {lang === 'fr' ? 'Préférences de notifications' : 'Notification Preferences'}
+                  </Text>
+                  <Text style={styles.menuItemDesc}>
+                    {lang === 'fr'
+                      ? 'Alertes budget, approbations, cotisations et règlements'
+                      : 'Expense approvals, budget alerts, contributions and settlements'}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
+
+            <View style={styles.menuDivider} />
+
             {/* Offline Mode & Ledger Sync */}
-            <View style={styles.menuItem}>
+            <Pressable
+              style={styles.menuItem}
+              onPress={() => setQueueModalVisible(true)}
+              accessibilityLabel="Open offline sync queue"
+              accessibilityRole="button"
+            >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SECONDARY_CONTAINER }]}>
                   <Image
@@ -519,11 +633,57 @@ export default function ProfileScreen() {
                       <Text style={styles.idempotentBadgeText}>Idempotent</Text>
                     </View>
                   </View>
-                  <Text style={styles.menuItemDesc}>{t.profile.offlineModeSub}</Text>
+                  <Text style={styles.menuItemDesc}>
+                    {isSyncing
+                      ? lang === 'fr'
+                        ? 'Synchronisation des opérations hors ligne...'
+                        : 'Syncing offline operations...'
+                      : failedCount > 0
+                        ? lang === 'fr'
+                          ? `${failedCount} échec(s) • ${pendingCount} en attente`
+                          : `${failedCount} failed • ${pendingCount} pending`
+                        : pendingCount > 0
+                          ? lang === 'fr'
+                            ? `${pendingCount} opération(s) en attente de synchro`
+                            : `${pendingCount} operation(s) queued for sync`
+                          : !isOnline
+                            ? lang === 'fr'
+                              ? 'Mode hors ligne • File prête'
+                              : 'Offline mode • Queue ready'
+                            : t.profile.offlineModeSub}
+                  </Text>
                 </View>
               </View>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.SECONDARY }} />
-            </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {isSyncing ? (
+                  <ActivityIndicator size="small" color={Colors.PRIMARY} />
+                ) : failedCount > 0 || pendingCount > 0 ? (
+                  <View
+                    style={[
+                      styles.langPill,
+                      {
+                        backgroundColor:
+                          failedCount > 0 ? Colors.ERROR : Colors.TERTIARY,
+                      },
+                    ]}
+                  >
+                    <Text style={styles.langPillText}>
+                      {failedCount + pendingCount}
+                    </Text>
+                  </View>
+                ) : (
+                  <View
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: 4,
+                      backgroundColor: isOnline ? Colors.SECONDARY : Colors.WARNING,
+                    }}
+                  />
+                )}
+                <Text style={styles.chevron}>›</Text>
+              </View>
+            </Pressable>
           </View>
         </View>
 
@@ -538,7 +698,7 @@ export default function ProfileScreen() {
             {/* Help & Support */}
             <Pressable
               style={styles.menuItem}
-              onPress={() => showToast(t.profile.helpSupport + ' FAQ')}
+              onPress={() => setHelpModalVisible(true)}
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
@@ -553,6 +713,7 @@ export default function ProfileScreen() {
                   <Text style={styles.menuItemDesc}>{t.profile.helpSupportSub}</Text>
                 </View>
               </View>
+              <Text style={styles.chevron}>›</Text>
             </Pressable>
 
             <View style={styles.menuDivider} />
@@ -560,7 +721,7 @@ export default function ProfileScreen() {
             {/* Privacy & Ledger Data */}
             <Pressable
               style={styles.menuItem}
-              onPress={() => showToast(t.profile.privacyData + ' • Section 20')}
+              onPress={() => setPrivacyModalVisible(true)}
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
@@ -583,7 +744,7 @@ export default function ProfileScreen() {
             {/* About App */}
             <Pressable
               style={styles.menuItem}
-              onPress={() => showToast(t.profile.aboutApp)}
+              onPress={() => setAboutModalVisible(true)}
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
@@ -624,6 +785,263 @@ export default function ProfileScreen() {
 
       {/* ── Standard 5-Tab Bottom Navigation Bar ── */}
       <BottomNav activeTab="profile" />
+
+      <OfflineQueueModal
+        visible={queueModalVisible}
+        onClose={() => setQueueModalVisible(false)}
+      />
+
+      {/* ── Notification Preferences Modal ── */}
+      <Modal
+        visible={prefsModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPrefsModalVisible(false)}
+      >
+        <View style={styles.infoModalOverlay}>
+          <View style={[styles.infoModalCard, Shadows.lg]}>
+            <View style={styles.infoModalHeader}>
+              <Text style={styles.infoModalTitle}>
+                {lang === 'fr' ? 'Notifications' : 'Notification Preferences'}
+              </Text>
+              <Pressable onPress={() => setPrefsModalVisible(false)}>
+                <Text style={styles.infoModalClose}>
+                  {lang === 'fr' ? 'Fermer' : 'Close'}
+                </Text>
+              </Pressable>
+            </View>
+
+            {prefsLoading || !prefs ? (
+              <View style={{ paddingVertical: 28, alignItems: 'center' }}>
+                <ActivityIndicator color={Colors.PRIMARY} />
+              </View>
+            ) : (
+              <View style={{ gap: 12 }}>
+                {(
+                  [
+                    {
+                      key: 'expenseApproval',
+                      en: 'Expense Approvals',
+                      fr: 'Approbations de dépenses',
+                    },
+                    {
+                      key: 'contributions',
+                      en: 'Group Contributions',
+                      fr: 'Cotisations de groupe',
+                    },
+                    {
+                      key: 'budgetAlerts',
+                      en: 'Budget Alerts',
+                      fr: 'Alertes de budget',
+                    },
+                    {
+                      key: 'groupInvitations',
+                      en: 'Group Invitations',
+                      fr: 'Invitations de groupe',
+                    },
+                    {
+                      key: 'settlements',
+                      en: 'Debt Settlements',
+                      fr: 'Règlements de dettes',
+                    },
+                  ] as const
+                ).map((item) => (
+                  <View key={item.key} style={styles.prefRow}>
+                    <Text style={styles.prefLabel}>
+                      {lang === 'fr' ? item.fr : item.en}
+                    </Text>
+                    <Switch
+                      value={Boolean(prefs[item.key])}
+                      onValueChange={() => void handleTogglePref(item.key)}
+                      trackColor={{
+                        false: Colors.OUTLINE_VARIANT,
+                        true: Colors.PRIMARY,
+                      }}
+                    />
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Help & Support FAQ Modal ── */}
+      <Modal
+        visible={helpModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setHelpModalVisible(false)}
+      >
+        <View style={styles.infoModalOverlay}>
+          <View style={[styles.infoModalCard, Shadows.lg]}>
+            <View style={styles.infoModalHeader}>
+              <Text style={styles.infoModalTitle}>{t.profile.helpSupport}</Text>
+              <Pressable onPress={() => setHelpModalVisible(false)}>
+                <Text style={styles.infoModalClose}>
+                  {lang === 'fr' ? 'Fermer' : 'Close'}
+                </Text>
+              </Pressable>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 340 }}>
+              <View style={{ gap: 12 }}>
+                <View style={styles.faqBlock}>
+                  <Text style={styles.faqQ}>
+                    {lang === 'fr'
+                      ? '1. File de synchronisation hors ligne'
+                      : '1. Offline Sync Queue'}
+                  </Text>
+                  <Text style={styles.faqA}>
+                    {lang === 'fr'
+                      ? 'Les dépenses, cotisations et règlements créés sans réseau sont sauvegardés localement avec leur clé d’idempotence et relus automatiquement dès que le serveur redevient joignable.'
+                      : 'Expenses, contributions, and settlements created without connectivity are saved locally with idempotency keys and automatically replayed when the server becomes reachable.'}
+                  </Text>
+                </View>
+
+                <View style={styles.faqBlock}>
+                  <Text style={styles.faqQ}>
+                    {lang === 'fr'
+                      ? '2. Rôles et politiques d’approbation'
+                      : '2. Group Roles & Approval Policies'}
+                  </Text>
+                  <Text style={styles.faqA}>
+                    {lang === 'fr'
+                      ? 'Chaque groupe peut utiliser OPEN (validation immédiate), THRESHOLD (validation admin au-dessus du seuil) ou STRICT (toute dépense soumise à approbation).'
+                      : 'Each group supports OPEN (auto-approved), THRESHOLD (admin review above limit), or STRICT (all expenses require OWNER/ADMIN approval).'}
+                  </Text>
+                </View>
+
+                <View style={styles.faqBlock}>
+                  <Text style={styles.faqQ}>
+                    {lang === 'fr'
+                      ? '3. Précision multi-devises'
+                      : '3. Multi-Currency Minor Units'}
+                  </Text>
+                  <Text style={styles.faqA}>
+                    {lang === 'fr'
+                      ? 'Tous les montants sont stockés en entiers d’unités mineures (centimes / francs) pour éliminer les erreurs d’arrondi.'
+                      : 'All monetary amounts are persisted as exact integer minor units so balances and splits never drift from floating-point rounding.'}
+                  </Text>
+                </View>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Privacy & Ledger Security Modal ── */}
+      <Modal
+        visible={privacyModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPrivacyModalVisible(false)}
+      >
+        <View style={styles.infoModalOverlay}>
+          <View style={[styles.infoModalCard, Shadows.lg]}>
+            <View style={styles.infoModalHeader}>
+              <Text style={styles.infoModalTitle}>{t.profile.privacyData}</Text>
+              <Pressable onPress={() => setPrivacyModalVisible(false)}>
+                <Text style={styles.infoModalClose}>
+                  {lang === 'fr' ? 'Fermer' : 'Close'}
+                </Text>
+              </Pressable>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 340 }}>
+              <View style={{ gap: 12 }}>
+                <View style={styles.faqBlock}>
+                  <Text style={styles.faqQ}>
+                    {lang === 'fr'
+                      ? 'Isolation stricte du portefeuille personnel'
+                      : 'Strict Personal Ledger Isolation'}
+                  </Text>
+                  <Text style={styles.faqA}>
+                    {lang === 'fr'
+                      ? 'Vos revenus personnels, dépenses privées et plafonds individuels ne sont jamais visibles par les membres de vos groupes partagés.'
+                      : 'Your personal incomes, private expenses, and individual caps remain strictly isolated from group members and group audit logs.'}
+                  </Text>
+                </View>
+
+                <View style={styles.faqBlock}>
+                  <Text style={styles.faqQ}>
+                    {lang === 'fr'
+                      ? 'Traçabilité et clés d’idempotence'
+                      : 'Idempotent Writes & Audit Trail'}
+                  </Text>
+                  <Text style={styles.faqA}>
+                    {lang === 'fr'
+                      ? 'Chaque écriture financière porte une clé d’idempotence unique et génère une trace d’audit horodatée côté serveur.'
+                      : 'Every financial write carries a unique idempotency key and creates an immutable server-side audit record.'}
+                  </Text>
+                </View>
+
+                <View style={styles.faqBlock}>
+                  <Text style={styles.faqQ}>
+                    {lang === 'fr'
+                      ? 'Stockage local cloisonné par compte'
+                      : 'User-Scoped Local Offline Cache'}
+                  </Text>
+                  <Text style={styles.faqA}>
+                    {lang === 'fr'
+                      ? 'La file hors ligne et le cache de lecture sont isolés par identifiant de session afin d’éviter toute fuite entre comptes.'
+                      : 'Offline mutation queues and read caches are isolated per authenticated account ID so switching users never exposes cached data.'}
+                  </Text>
+                </View>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── About App Modal ── */}
+      <Modal
+        visible={aboutModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAboutModalVisible(false)}
+      >
+        <View style={styles.infoModalOverlay}>
+          <View style={[styles.infoModalCard, Shadows.lg]}>
+            <View style={styles.infoModalHeader}>
+              <Text style={styles.infoModalTitle}>{t.profile.aboutApp}</Text>
+              <Pressable onPress={() => setAboutModalVisible(false)}>
+                <Text style={styles.infoModalClose}>
+                  {lang === 'fr' ? 'Fermer' : 'Close'}
+                </Text>
+              </Pressable>
+            </View>
+            <View style={{ gap: 10 }}>
+              <Text style={styles.faqQ}>Hayo-Wallet • SharedWallet</Text>
+              <Text style={styles.faqA}>
+                {lang === 'fr'
+                  ? 'Application de gestion financière collaborative et personnelle avec synchronisation hors ligne et support multi-devises.'
+                  : 'Collaborative group & personal finance ledger with idempotent offline-first sync and multi-currency precision.'}
+              </Text>
+              <View style={styles.aboutMetaRow}>
+                <Text style={styles.aboutMetaKey}>
+                  {lang === 'fr' ? 'Version :' : 'Version:'}
+                </Text>
+                <Text style={styles.aboutMetaVal}>
+                  {Constants.expoConfig?.version || '1.0.0'}
+                </Text>
+              </View>
+              <View style={styles.aboutMetaRow}>
+                <Text style={styles.aboutMetaKey}>
+                  {lang === 'fr' ? 'Plateforme :' : 'Platform:'}
+                </Text>
+                <Text style={styles.aboutMetaVal}>{Platform.OS}</Text>
+              </View>
+              <View style={styles.aboutMetaRow}>
+                <Text style={styles.aboutMetaKey}>
+                  {lang === 'fr' ? 'Langue / Devise :' : 'Language / Currency:'}
+                </Text>
+                <Text style={styles.aboutMetaVal}>
+                  {lang.toUpperCase()} • {currency.code}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1072,5 +1490,78 @@ const styles = StyleSheet.create({
     color: Colors.ON_PRIMARY,
     fontWeight: '700',
     lineHeight: 26,
+  },
+  infoModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 28, 48, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.lg,
+  },
+  infoModalCard: {
+    width: '100%',
+    maxWidth: 390,
+    backgroundColor: Colors.SURFACE_CONTAINER_LOWEST,
+    borderRadius: Radius.xl,
+    padding: Spacing.lg,
+    gap: Spacing.md,
+  },
+  infoModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  infoModalTitle: {
+    ...Typography.headlineSm,
+    color: Colors.ON_SURFACE,
+    fontWeight: '700',
+  },
+  infoModalClose: {
+    ...Typography.labelMd,
+    color: Colors.PRIMARY,
+    fontWeight: '700',
+  },
+  prefRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
+  prefLabel: {
+    ...Typography.bodyMd,
+    color: Colors.ON_SURFACE,
+    flex: 1,
+  },
+  faqBlock: {
+    backgroundColor: Colors.SURFACE_CONTAINER_LOW,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    gap: 4,
+  },
+  faqQ: {
+    ...Typography.labelLg,
+    color: Colors.ON_SURFACE,
+    fontWeight: '700',
+  },
+  faqA: {
+    ...Typography.bodySm,
+    color: Colors.ON_SURFACE_VARIANT,
+    lineHeight: 18,
+  },
+  aboutMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.SURFACE_CONTAINER,
+  },
+  aboutMetaKey: {
+    ...Typography.labelMd,
+    color: Colors.ON_SURFACE_VARIANT,
+  },
+  aboutMetaVal: {
+    ...Typography.labelMd,
+    color: Colors.ON_SURFACE,
+    fontWeight: '700',
   },
 });

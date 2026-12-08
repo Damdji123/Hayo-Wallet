@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -17,6 +17,7 @@ import { useUser } from '@clerk/expo';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { useRealtime } from '@/context/realtime-context';
 import { ApiError, resolveMediaUrl } from '@/services/api';
 import {
   ExpenseRecord,
@@ -44,6 +45,8 @@ export default function ApprovalsScreen() {
   const { lang, setLang, t } = useLanguage();
   const { user } = useUser();
   const { currency, formatMinorUnits, openCurrencyModal } = useCurrency();
+  const { realtimeVersion } = useRealtime();
+  const lastRealtimeVersionRef = useRef(realtimeVersion);
 
   const [activeTab, setActiveTab] = useState<'pending' | 'history'>('pending');
   const [selectedFilter, setSelectedFilter] = useState<string>('all');
@@ -159,6 +162,16 @@ export default function ApprovalsScreen() {
       loadApprovals();
     }, [loadApprovals])
   );
+
+  useEffect(() => {
+    if (
+      realtimeVersion > 0 &&
+      realtimeVersion !== lastRealtimeVersionRef.current
+    ) {
+      lastRealtimeVersionRef.current = realtimeVersion;
+      void loadApprovals();
+    }
+  }, [realtimeVersion, loadApprovals]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
