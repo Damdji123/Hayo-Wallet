@@ -35,3 +35,6 @@ jobs:
 
       - name: Run security suite
         run: npx --yes tsx scripts/test-security.js
+
+      - name: Run security hardening & secret-leak tests
+        run: npx --yes tsx scripts/test-security-hardening.js

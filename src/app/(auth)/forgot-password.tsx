@@ -144,6 +144,21 @@ export default function ForgotPasswordScreen() {
       return;
     }
 
+    const hourlyEmailCheck = RateLimiter.checkHourlyEmail(
+      'forgot_password_request',
+      email.trim(),
+      3,
+    );
+    if (!hourlyEmailCheck.allowed) {
+      showToast(
+        t.forgotPassword.rateLimitLocked.replace(
+          '{seconds}',
+          String(hourlyEmailCheck.waitSeconds),
+        ),
+      );
+      return;
+    }
+
     if (!signIn) {
       showToast(t.common.loading);
       return;
@@ -170,6 +185,7 @@ export default function ForgotPasswordScreen() {
         return;
       }
 
+      RateLimiter.recordHourlyEmail('forgot_password_request', email.trim());
       RateLimiter.record('forgot_password_request', true);
       showToast(t.forgotPassword.toastLinkSent);
       setPhase('reset');

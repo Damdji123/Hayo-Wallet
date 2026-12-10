@@ -7,6 +7,7 @@ import { AuthenticateWithRedirectCallback } from '@clerk/react';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useLanguage } from '@/context/language-context';
+import { validateInternalRedirect } from '@/utils/security-validation';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -18,10 +19,10 @@ export default function SSOCallback() {
   useEffect(() => {
     if (isLoaded) {
       if (isSignedIn) {
-        router.replace('/(main)/dashboard' as any);
+        router.replace(validateInternalRedirect('/(main)/dashboard') as any);
       } else {
         const timer = setTimeout(() => {
-          router.replace('/(main)/dashboard' as any);
+          router.replace(validateInternalRedirect('/(auth)/sign-in') as any);
         }, 2000);
         return () => clearTimeout(timer);
       }
@@ -32,8 +33,8 @@ export default function SSOCallback() {
     <View style={styles.container}>
       {Platform.OS === 'web' && (
         <AuthenticateWithRedirectCallback
-          signUpFallbackRedirectUrl="/(auth)/complete-profile"
-          signInFallbackRedirectUrl="/(main)/dashboard"
+          signUpFallbackRedirectUrl={validateInternalRedirect('/(auth)/complete-profile')}
+          signInFallbackRedirectUrl={validateInternalRedirect('/(main)/dashboard')}
         />
       )}
       <View style={[styles.card, Shadows.md]}>
