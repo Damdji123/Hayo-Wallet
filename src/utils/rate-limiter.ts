@@ -10,6 +10,9 @@ interface RateLimitState {
 }
 
 const rateLimitRegistry: Record<string, RateLimitState> = {};
+const hourlyEmailRegistry: Record<string, number[]> = {};
+
+export const HOURLY_EMAIL_WINDOW_MS = 60 * 60 * 1000;
 
 export const RATE_LIMIT_CONFIG = {
   MAX_FAILURES: 5,
@@ -90,5 +93,62 @@ export const RateLimiter = {
    */
   reset(key: string) {
     delete rateLimitRegistry[key];
+  },
+
+  /**
+   * Enforce per-email hourly request caps (default: 3 requests per email per hour).
+   */
+  checkHourlyEmail(
+    action: string,
+    email: string,
+    maxPerHour = 3,
+    nowMs = Date.now(),
+  ): { allowed: boolean; waitSeconds: number; remaining: number } {
+    const normalizedEmail = email.trim().toLowerCase();
+    const bucketKey = `${action}:${normalizedEmail}`;
+    const recent = (hourlyEmailRegistry[bucketKey] || []).filter(
+      (ts) => nowMs - ts < HOURLY_EMAIL_WINDOW_MS,
+    );
+    hourlyEmailRegistry[bucketKey] = recent;
+
+    if (recent.length >= maxPerHour) {
+      const oldest = recent[0];
+      const waitSeconds = Math.max(
+        1,
+        Math.ceil((oldest + HOURLY_EMAIL_WINDOW_MS - nowMs) / 1000),
+      );
+      return { allowed: false, waitSeconds, remaining: 0 };
+    }
+
+    return {
+      allowed: true,
+      waitSeconds: 0,
+      remaining: Math.max(0, maxPerHour - recent.length),
+    };
+  },
+
+  recordHourlyEmail(action: string, email: string, nowMs = Date.now()): void {
+    const normalizedEmail = email.trim().toLowerCase();
+    const bucketKey = `${action}:${normalizedEmail}`;
+    const recent = (hourlyEmailRegistry[bucketKey] || []).filter(
+      (ts) => nowMs - ts < HOURLY_EMAIL_WINDOW_MS,
+    );
+    recent.push(nowMs);
+    hourlyEmailRegistry[bucketKey] = recent;
+  },
+
+  resetHourlyEmail(action?: string): void {
+    if (!action) {
+      for (const k of Object.keys(hourlyEmailRegistry)) {
+        delete hourlyEmailRegistry[k];
+      }
+      return;
+    }
+    const prefix = `${action}:`;
+    for (const k of Object.keys(hourlyEmailRegistry)) {
+      if (k.startsWith(prefix)) {
+        delete hourlyEmailRegistry[k];
+      }
+    }
   },
 };

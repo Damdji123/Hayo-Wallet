@@ -857,5 +857,6 @@ export const realtimeApi = {
   getEvents: (since?: string) =>
     api.get<RealtimeEventsResponse>(
       `/api/v1/realtime/events${buildQuery({ since })}`,
+      { skipIdleActivity: true },
     ),
 };

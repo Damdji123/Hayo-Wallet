@@ -4,9 +4,14 @@ import { Platform } from 'react-native';
 export type TokenGetter = () => Promise<string | null>;
 
 let authTokenGetter: TokenGetter | null = null;
+let apiActivityListener: (() => void) | null = null;
 
 export function setAuthTokenGetter(getter: TokenGetter | null): void {
   authTokenGetter = getter;
+}
+
+export function setApiActivityListener(listener: (() => void) | null): void {
+  apiActivityListener = listener;
 }
 
 export async function getAuthToken(): Promise<string | null> {
@@ -88,6 +93,7 @@ export interface ApiRequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
   requireAuth?: boolean;
+  skipIdleActivity?: boolean;
   timeoutMs?: number;
   headers?: Record<string, string>;
 }
@@ -117,6 +123,7 @@ export async function apiRequest<T>(
     method = 'GET',
     body,
     requireAuth = true,
+    skipIdleActivity = false,
     timeoutMs = 15000,
     headers: customHeaders = {},
   } = options;
@@ -134,6 +141,9 @@ export async function apiRequest<T>(
   }
 
   if (requireAuth) {
+    if (!skipIdleActivity) {
+      apiActivityListener?.();
+    }
     const token = await getAuthToken();
     if (!token) {
       throw new ApiError(401, 'Authentication session unavailable.');
@@ -248,6 +258,7 @@ export async function apiUploadFile<T>(
   if (!token) {
     throw new ApiError(401, 'Authentication session unavailable.');
   }
+  apiActivityListener?.();
 
   const { fileName, mimeType } = inferUploadMimeAndName(file);
   const formData = new FormData();
