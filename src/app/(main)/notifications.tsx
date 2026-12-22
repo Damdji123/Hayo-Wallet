@@ -28,6 +28,7 @@ import {
 } from '@/services/backend';
 import { formatRelativeDate } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon, AppIconName } from '@/components/app-icon';
 import { BottomNav } from '@/components/bottom-nav';
 
 type NotificationCategory = 'all' | 'approvals' | 'budgets' | 'settlements';
@@ -296,17 +297,17 @@ export default function NotificationsScreen() {
     }
   };
 
-  const getVisualForType = (type: string) => {
+  const getVisualForType = (type: string): { bg: string; icon: AppIconName; color: string } => {
     if (type.includes('EXPENSE')) {
-      return { bg: '#EDE7F6', source: require('@/assets/images/Reglement.jpeg') };
+      return { bg: '#EDE7F6', icon: 'settlement', color: '#5E35B1' };
     }
     if (type === 'BUDGET_WARNING') {
-      return { bg: '#FFF3E0', source: require('@/assets/images/depense.png') };
+      return { bg: '#FFF3E0', icon: 'receipt', color: '#E65100' };
     }
     if (type === 'GROUP_INVITATION') {
-      return { bg: '#E3F2FD', source: require('@/assets/images/invite.jpeg') };
+      return { bg: '#E3F2FD', icon: 'user-plus', color: '#1565C0' };
     }
-    return { bg: '#E8F5E9', source: require('@/assets/images/salaire.jpeg') };
+    return { bg: '#E8F5E9', icon: 'banknote', color: '#2E7D32' };
   };
 
   return (
@@ -456,11 +457,7 @@ export default function NotificationsScreen() {
           </View>
         ) : notifications.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Image
-              source={require('@/assets/images/Shared-Logo.jpeg')}
-              style={{ width: 44, height: 44, borderRadius: Radius.full, marginBottom: 8 }}
-              resizeMode="contain"
-            />
+            <AppIcon name="bell" size={40} color={Colors.PRIMARY} style={{ marginBottom: 8 }} />
             <Text style={styles.emptyTitle}>{t.notificationsScreen.emptyTitle}</Text>
             <Text style={styles.emptySub}>{t.notificationsScreen.emptySub}</Text>
           </View>
@@ -491,11 +488,7 @@ export default function NotificationsScreen() {
                 <View style={styles.cardHeader}>
                   <View style={styles.cardHeaderLeft}>
                     <View style={[styles.iconWrap, { backgroundColor: visual.bg }]}>
-                      <Image
-                        source={visual.source}
-                        style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                        resizeMode="contain"
-                      />
+                      <AppIcon name={visual.icon} size={20} color={visual.color} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.cardTitle, isUnread && styles.cardTitleBold]}>
@@ -612,11 +605,7 @@ export default function NotificationsScreen() {
         {/* ── Notification Preferences Card (Section 27) ── */}
         <View style={[styles.preferencesCard, Shadows.sm]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.xs }}>
-            <Image
-              source={require('@/assets/images/notification.jpg')}
-              style={{ width: 18, height: 18, borderRadius: Radius.full, marginRight: 6 }}
-              resizeMode="cover"
-            />
+            <AppIcon name="bell" size={18} color={Colors.PRIMARY} style={{ marginRight: 6 }} />
             <Text style={styles.prefsTitle}>{t.profile.approvals}</Text>
           </View>
           <Text style={styles.prefsSub}>

@@ -22,6 +22,7 @@ import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme'
 import { useLanguage } from '@/context/language-context';
 import { SupportedLanguage } from '@/constants/translations';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 function Toast({ message, visible }: { message: string; visible: boolean }) {
@@ -50,11 +51,7 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
       ]}
       pointerEvents="none"
     >
-      <Image
-        source={require('@/assets/images/padlock.jpeg')}
-        style={{ width: 16, height: 16, borderRadius: 8 }}
-        resizeMode="cover"
-      />
+      <AppIcon name="lock" size={16} color={Colors.ON_PRIMARY} />
       <Text style={styles.toastText}>{message}</Text>
     </Animated.View>
   );
@@ -369,11 +366,7 @@ export default function SignInScreen() {
               <View style={{ flex: 1, gap: Spacing.sm }}>
                 {/* Encrypted pill */}
                 <View style={styles.encryptedPill}>
-                  <Image
-                    source={require('@/assets/images/padlock.jpeg')}
-                    style={{ width: 14, height: 14, borderRadius: 7 }}
-                    resizeMode="cover"
-                  />
+                  <AppIcon name="lock" size={13} color={Colors.PRIMARY} />
                   <Text style={styles.encryptedText}>{t.signIn.encryptedSession}</Text>
                 </View>
                 <Text style={styles.heroTitle}>{t.signIn.welcomeBack}</Text>
@@ -420,11 +413,7 @@ export default function SignInScreen() {
             <View style={styles.fieldBlock}>
               <Text style={styles.fieldLabel}>{t.signIn.passwordLabel}</Text>
               <View style={[styles.inputWrap, passwordFocused && styles.inputWrapFocused]}>
-                <Image
-                  source={require('@/assets/images/key.jpeg')}
-                  style={{ width: 16, height: 16, borderRadius: 8 }}
-                  resizeMode="cover"
-                />
+                <AppIcon name="key" size={16} color={Colors.ON_SURFACE_VARIANT} />
                 <TextInput
                   style={styles.input}
                   value={password}
@@ -441,11 +430,7 @@ export default function SignInScreen() {
                   onPress={() => setSecureText(v => !v)}
                   accessibilityLabel={secureText ? t.signIn.showPassword : t.signIn.hidePassword}
                 >
-                  <Image
-                    source={secureText ? require('@/assets/images/ClosedEye.png') : require('@/assets/images/OpenEye.png')}
-                    style={styles.eyeIconImage}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name={secureText ? 'eye-off' : 'eye'} size={18} color={Colors.ON_SURFACE_VARIANT} />
                 </Pressable>
               </View>
             </View>
@@ -501,7 +486,7 @@ export default function SignInScreen() {
               disabled={isSubmitting}
               accessibilityLabel={`Continue with ${t.signIn.google}`}
             >
-              <Image source={require('@/assets/images/google.png')} style={styles.ssoLogo} />
+              <AppIcon name="google" size={20} />
               <Text style={styles.ssoBtnText}>{t.signIn.google}</Text>
             </Pressable>
             <Pressable
@@ -510,7 +495,7 @@ export default function SignInScreen() {
               disabled={isSubmitting}
               accessibilityLabel={`Continue with ${t.signIn.facebook}`}
             >
-              <Image source={require('@/assets/images/facebook.png')} style={styles.ssoLogo} />
+              <AppIcon name="facebook" size={20} />
               <Text style={styles.ssoBtnText}>{t.signIn.facebook}</Text>
             </Pressable>
           </View>
@@ -529,11 +514,7 @@ export default function SignInScreen() {
           {/* ── Trust footer (Anonymous Security) ── */}
           <View style={styles.trustFooter}>
             <View style={[styles.securityPill, Shadows.sm]}>
-              <Image
-                source={require('@/assets/images/padlock.jpeg')}
-                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
-                resizeMode="cover"
-              />
+              <AppIcon name="shield" size={14} color={Colors.SECONDARY} style={{ marginRight: 6 }} />
               <Text style={styles.securityText}>{t.common.securedBy} 256-bit Encryption</Text>
             </View>
             <Text style={styles.trustLinks}>

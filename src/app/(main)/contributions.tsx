@@ -30,8 +30,9 @@ import {
   groupsApi,
 } from '@/services/backend';
 import { isOfflineNetworkError, offlineCache } from '@/services/offline-queue';
-import { formatRelativeDate, getGroupImage, getInitials } from '@/utils/asset-helpers';
+import { formatRelativeDate, getGroupIconName, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 import { BottomNav } from '@/components/bottom-nav';
 
 type FilterTab = 'all' | 'paid' | 'partial' | 'overdue';
@@ -514,10 +515,11 @@ export default function ContributionsScreen() {
           <View style={{ flexShrink: 1 }}>
             <Text style={styles.headerTitle}>{t.contributionsScreen.title}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Image
-                source={getGroupImage(groupDetails?.type)}
-                style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
-                resizeMode="contain"
+              <AppIcon
+                name={getGroupIconName(groupDetails?.type)}
+                size={14}
+                color={Colors.PRIMARY}
+                style={{ marginRight: 4 }}
               />
               <Text style={styles.headerSub} numberOfLines={1}>
                 {groupDetails?.name || t.groups.tabMyGroups}
@@ -598,11 +600,7 @@ export default function ContributionsScreen() {
           </View>
         ) : !groupDetails ? (
           <View style={[styles.emptyCard, Shadows.sm]}>
-            <Image
-              source={require('@/assets/images/group.jpeg')}
-              style={{ width: 48, height: 48, borderRadius: Radius.lg }}
-              resizeMode="cover"
-            />
+            <AppIcon name="users" size={44} color={Colors.PRIMARY} />
             <Text style={styles.emptyTitle}>
               {lang === 'fr' ? 'Aucun groupe trouvé' : 'No Group Found'}
             </Text>
@@ -657,10 +655,11 @@ export default function ContributionsScreen() {
 
               {/* Core Principle Alert Note from Section 6 */}
               <View style={styles.bufferNoteBox}>
-                <Image
-                  source={require('@/assets/images/salaire.jpeg')}
-                  style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
-                  resizeMode="cover"
+                <AppIcon
+                  name="banknote"
+                  size={14}
+                  color={Colors.PRIMARY}
+                  style={{ marginRight: 6 }}
                 />
                 <Text style={styles.bufferNoteText}>{t.contributionsScreen.cashBufferNote}</Text>
               </View>
@@ -794,15 +793,11 @@ export default function ContributionsScreen() {
                               onPress={() => handleOpenRecordModal(item)}
                             >
                               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <Image
-                                  source={require('@/assets/images/Reglement.jpeg')}
-                                  style={{
-                                    width: 14,
-                                    height: 14,
-                                    borderRadius: Radius.xs,
-                                    marginRight: 4,
-                                  }}
-                                  resizeMode="contain"
+                                <AppIcon
+                                  name="settlement"
+                                  size={14}
+                                  color={Colors.ON_PRIMARY}
+                                  style={{ marginRight: 4 }}
                                 />
                                 <Text style={styles.recordPaymentBtnText}>
                                   {t.contributionsScreen.recordPaymentBtn}
@@ -815,15 +810,11 @@ export default function ContributionsScreen() {
                               onPress={() => handleSendReminder(item)}
                             >
                               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <Image
-                                  source={require('@/assets/images/notification.jpg')}
-                                  style={{
-                                    width: 14,
-                                    height: 14,
-                                    borderRadius: Radius.full,
-                                    marginRight: 4,
-                                  }}
-                                  resizeMode="cover"
+                                <AppIcon
+                                  name="bell"
+                                  size={14}
+                                  color={Colors.PRIMARY}
+                                  style={{ marginRight: 4 }}
                                 />
                                 <Text style={styles.remindBtnText}>
                                   {t.contributionsScreen.remindBtn}

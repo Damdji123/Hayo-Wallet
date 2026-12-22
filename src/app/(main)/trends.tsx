@@ -32,8 +32,9 @@ import {
   reportsApi,
   usersApi,
 } from '@/services/backend';
-import { getCategoryImage, getGroupImage, getInitials } from '@/utils/asset-helpers';
+import { getCategoryIconName, getGroupIconName, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 import { BottomNav } from '@/components/bottom-nav';
 
 type PeriodMode = 'week' | 'month' | 'year';
@@ -448,11 +449,7 @@ export default function TrendsScreen() {
       {/* ── Toast Notification Banner ── */}
       {toastVisible && (
         <View style={[styles.toastBanner, Shadows.lg]}>
-          <Image
-            source={require('@/assets/images/padlock.jpeg')}
-            style={{ width: 14, height: 14, borderRadius: 7 }}
-            resizeMode="cover"
-          />
+          <AppIcon name="lock" size={14} color={Colors.SECONDARY_FIXED} />
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
@@ -506,10 +503,10 @@ export default function TrendsScreen() {
                   style={[styles.groupSwitchChip, active && styles.groupSwitchChipActive]}
                   onPress={() => handleSelectGroup(grp.id)}
                 >
-                  <Image
-                    source={getGroupImage(grp.type)}
-                    style={{ width: 14, height: 14, borderRadius: 3 }}
-                    resizeMode="contain"
+                  <AppIcon
+                    name={getGroupIconName(grp.type)}
+                    size={14}
+                    color={active ? Colors.ON_PRIMARY : Colors.PRIMARY}
                   />
                   <Text
                     style={[styles.groupSwitchChipText, active && styles.groupSwitchChipTextActive]}
@@ -733,11 +730,7 @@ export default function TrendsScreen() {
               </View>
 
               <View style={styles.alertNoticeBox}>
-                <Image
-                  source={require('@/assets/images/padlock.jpeg')}
-                  style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
-                  resizeMode="cover"
-                />
+                <AppIcon name="lock" size={14} color={Colors.PRIMARY} style={{ marginRight: 6 }} />
                 <Text style={styles.alertNoticeText}>
                   {burnPercentage > 85
                     ? lang === 'fr'
@@ -756,10 +749,10 @@ export default function TrendsScreen() {
                 {/* Insight 1: Top Category */}
                 <View style={styles.insightItem}>
                   <View style={[styles.insightIconBox, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                    <Image
-                      source={getCategoryImage(topCategoryInsight?.icon || topCategoryInsight?.name)}
-                      style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                      resizeMode="contain"
+                    <AppIcon
+                      name={getCategoryIconName(topCategoryInsight?.icon || topCategoryInsight?.name)}
+                      size={22}
+                      color={Colors.PRIMARY}
                     />
                   </View>
                   <View style={styles.insightInfo}>
@@ -776,12 +769,12 @@ export default function TrendsScreen() {
                 {/* Insight 2: Largest Expense */}
                 <View style={styles.insightItem}>
                   <View style={[styles.insightIconBox, { backgroundColor: Colors.TERTIARY_FIXED }]}>
-                    <Image
-                      source={getCategoryImage(
+                    <AppIcon
+                      name={getCategoryIconName(
                         largestExpense?.category?.icon || largestExpense?.description || undefined
                       )}
-                      style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                      resizeMode="contain"
+                      size={22}
+                      color={Colors.ON_TERTIARY_FIXED}
                     />
                   </View>
                   <View style={styles.insightInfo}>
@@ -800,11 +793,7 @@ export default function TrendsScreen() {
                 {/* Insight 3: Velocity Change */}
                 <View style={styles.insightItem}>
                   <View style={[styles.insightIconBox, { backgroundColor: Colors.SECONDARY_FIXED }]}>
-                    <Image
-                      source={require('@/assets/images/depense.png')}
-                      style={{ width: 22, height: 22 }}
-                      resizeMode="contain"
-                    />
+                    <AppIcon name="receipt" size={22} color={Colors.SECONDARY} />
                   </View>
                   <View style={styles.insightInfo}>
                     <Text style={styles.insightTitle}>{t.trends.insightChange}</Text>

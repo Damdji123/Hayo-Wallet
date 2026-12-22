@@ -32,6 +32,7 @@ import {
 } from '@/services/backend';
 import { getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 import { BottomNav } from '@/components/bottom-nav';
 import { OfflineQueueModal } from '@/components/offline-queue-modal';
 
@@ -280,11 +281,7 @@ export default function ProfileScreen() {
             onPress={() => router.push('/(main)/notifications' as any)}
             accessibilityLabel="Notifications"
           >
-            <Image
-              source={require('@/assets/images/notification.jpg')}
-              style={{ width: 20, height: 20, borderRadius: Radius.full }}
-              resizeMode="cover"
-            />
+            <AppIcon name="bell" size={20} color={Colors.ON_SURFACE} />
             {unreadNotificationsCount > 0 && <View style={styles.notifBadge} />}
           </Pressable>
 
@@ -298,11 +295,7 @@ export default function ProfileScreen() {
       {/* ── Toast Notification Banner ── */}
       {toastVisible && (
         <View style={[styles.toastBanner, Shadows.lg]}>
-          <Image
-            source={require('@/assets/images/padlock.jpeg')}
-            style={{ width: 14, height: 14, borderRadius: 7 }}
-            resizeMode="cover"
-          />
+          <AppIcon name="lock" size={14} color={Colors.SECONDARY_FIXED} />
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
@@ -346,11 +339,7 @@ export default function ProfileScreen() {
               {uploadingPhoto ? (
                 <ActivityIndicator size="small" color={Colors.PRIMARY} />
               ) : (
-                <Image
-                  source={require('@/assets/images/profile.jpeg')}
-                  style={{ width: 16, height: 16, borderRadius: 8 }}
-                  resizeMode="cover"
-                />
+                <AppIcon name="user" size={15} color={Colors.PRIMARY} />
               )}
             </Pressable>
           </View>
@@ -359,11 +348,7 @@ export default function ProfileScreen() {
           <View style={styles.identityRow}>
             <Text style={styles.heroName}>{userName}</Text>
             <View style={styles.verifiedBadge}>
-              <Image
-                source={require('@/assets/images/padlock.jpeg')}
-                style={{ width: 12, height: 12, borderRadius: 6 }}
-                resizeMode="cover"
-              />
+              <AppIcon name="shield" size={12} color={Colors.SECONDARY} />
             </View>
           </View>
 
@@ -374,11 +359,7 @@ export default function ProfileScreen() {
 
           {/* Group Role Pill */}
           <View style={styles.rolePill}>
-            <Image
-              source={require('@/assets/images/group.jpeg')}
-              style={{ width: 12, height: 12, borderRadius: 2, marginRight: 4 }}
-              resizeMode="contain"
-            />
+            <AppIcon name="users" size={12} color={Colors.PRIMARY} style={{ marginRight: 4 }} />
             <Text style={styles.rolePillText}>{t.profile.activeInGroups}</Text>
           </View>
 
@@ -424,11 +405,7 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                  <Image
-                    source={require('@/assets/images/profile.jpeg')}
-                    style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                    resizeMode="cover"
-                  />
+                  <AppIcon name="user" size={20} color={Colors.PRIMARY} />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.personalInfo}</Text>
@@ -447,11 +424,7 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                  <Image
-                    source={require('@/assets/images/Shared-Logo.jpeg')}
-                    style={{ width: 20, height: 20, borderRadius: 10 }}
-                    resizeMode="cover"
-                  />
+                  <AppIcon name="globe" size={20} color={Colors.PRIMARY} />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <View style={styles.langItemTitleRow}>
@@ -478,11 +451,7 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SECONDARY_FIXED }]}>
-                  <Image
-                    source={require('@/assets/images/salaire.jpeg')}
-                    style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name="banknote" size={20} color={Colors.SECONDARY} />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.defaultCurrency}</Text>
@@ -509,11 +478,7 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                  <Image
-                    source={require('@/assets/images/add revenu.jpeg')}
-                    style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name="wallet-plus" size={20} color={Colors.PRIMARY} />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.personalWallet}</Text>
@@ -533,11 +498,7 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.TERTIARY_FIXED }]}>
-                  <Image
-                    source={require('@/assets/images/depense.png')}
-                    style={{ width: 20, height: 20 }}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name="receipt" size={20} color={Colors.ON_TERTIARY_FIXED} />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.recurringBills}</Text>
@@ -564,11 +525,7 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                  <Image
-                    source={require('@/assets/images/Reglement.jpeg')}
-                    style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name="settlement" size={20} color={Colors.PRIMARY} />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.approvals}</Text>
@@ -589,11 +546,7 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.TERTIARY_FIXED }]}>
-                  <Image
-                    source={require('@/assets/images/notification.jpg')}
-                    style={{ width: 20, height: 20, borderRadius: Radius.full }}
-                    resizeMode="cover"
-                  />
+                  <AppIcon name="bell" size={20} color={Colors.ON_TERTIARY_FIXED} />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>
@@ -620,11 +573,7 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SECONDARY_CONTAINER }]}>
-                  <Image
-                    source={require('@/assets/images/cloud.jpeg')}
-                    style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name="cloud" size={20} color={Colors.SECONDARY} />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <View style={styles.langItemTitleRow}>
@@ -702,11 +651,7 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                  <Image
-                    source={require('@/assets/images/Shared-Logo.jpeg')}
-                    style={{ width: 20, height: 20, borderRadius: 10 }}
-                    resizeMode="cover"
-                  />
+                  <AppIcon name="shield" size={20} color={Colors.PRIMARY} />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.helpSupport}</Text>
@@ -725,11 +670,7 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                  <Image
-                    source={require('@/assets/images/padlock.jpeg')}
-                    style={{ width: 20, height: 20, borderRadius: 10 }}
-                    resizeMode="cover"
-                  />
+                  <AppIcon name="lock" size={20} color={Colors.PRIMARY} />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.privacyData}</Text>
@@ -748,11 +689,7 @@ export default function ProfileScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <View style={[styles.menuIconWrap, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                  <Image
-                    source={require('@/assets/images/Shared-Logo.jpeg')}
-                    style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name="wallet" size={20} color={Colors.PRIMARY} />
                 </View>
                 <View style={styles.menuItemInfo}>
                   <Text style={styles.menuItemTitle}>{t.profile.aboutApp}</Text>

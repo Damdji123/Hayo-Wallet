@@ -21,7 +21,8 @@ import { useRealtime } from '@/context/realtime-context';
 import { resolveMediaUrl } from '@/services/api';
 import { dashboardApi, DashboardResponse } from '@/services/backend';
 import { isOfflineNetworkError, offlineCache } from '@/services/offline-queue';
-import { formatRelativeDate, getActivityImage, getGroupImage } from '@/utils/asset-helpers';
+import { formatRelativeDate, getActivityIconName, getGroupIconName } from '@/utils/asset-helpers';
+import { AppIcon } from '@/components/app-icon';
 import { BottomNav } from '@/components/bottom-nav';
 import { OfflineQueueModal } from '@/components/offline-queue-modal';
 
@@ -185,11 +186,7 @@ export default function DashboardScreen() {
             accessibilityLabel="Notifications"
             accessibilityRole="button"
           >
-            <Image
-              source={require('@/assets/images/notification.jpg')}
-              style={{ width: 20, height: 20, borderRadius: Radius.full }}
-              resizeMode="contain"
-            />
+            <AppIcon name="bell" size={20} color={Colors.ON_SURFACE} />
             {unreadNotifications > 0 && <View style={styles.notificationDot} />}
           </Pressable>
 
@@ -203,11 +200,7 @@ export default function DashboardScreen() {
             {avatarUrl ? (
               <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
             ) : (
-              <Image
-                source={require('@/assets/images/profile.jpeg')}
-                style={styles.avatarImg}
-                resizeMode="cover"
-              />
+              <AppIcon name="user" size={20} color={Colors.PRIMARY} />
             )}
           </Pressable>
         </View>
@@ -309,11 +302,7 @@ export default function DashboardScreen() {
             onPress={() => setQueueModalVisible(true)}
           >
             <View style={styles.offlineSyncLeft}>
-              <Image
-                source={require('@/assets/images/cloud.jpeg')}
-                style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                resizeMode="contain"
-              />
+              <AppIcon name="cloud" size={22} color={failedCount > 0 ? Colors.ON_ERROR_CONTAINER : Colors.PRIMARY} />
               <View style={{ flex: 1 }}>
                 <Text
                   style={[
@@ -385,11 +374,7 @@ export default function DashboardScreen() {
             {/* Top Row: Label & Privacy Eye Action */}
             <View style={styles.balanceTopRow}>
               <View style={styles.balanceLabelGroup}>
-                <Image
-                  source={require('@/assets/images/depense.png')}
-                  style={{ width: 18, height: 18, borderRadius: Radius.xs }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="wallet" size={18} color={Colors.ON_PRIMARY} />
                 <Text style={styles.balanceLabel}>{t.dashboard.totalBalance}</Text>
               </View>
 
@@ -398,11 +383,7 @@ export default function DashboardScreen() {
                 onPress={() => setBalanceVisible((v) => !v)}
                 accessibilityLabel="Toggle balance visibility"
               >
-                <Image
-                  source={balanceVisible ? require('@/assets/images/OpenEye.png') : require('@/assets/images/ClosedEye.png')}
-                  style={{ width: 20, height: 20, borderRadius: Radius.full }}
-                  resizeMode="contain"
-                />
+                <AppIcon name={balanceVisible ? 'eye' : 'eye-off'} size={18} color={Colors.ON_PRIMARY} />
               </Pressable>
             </View>
 
@@ -412,11 +393,7 @@ export default function DashboardScreen() {
                 {balanceVisible ? formatMinorUnits(combinedMinor, displayCurrency) : '••••••••••••'}
               </Text>
               <View style={styles.verifiedRow}>
-                <Image
-                  source={require('@/assets/images/padlock.jpeg')}
-                  style={{ width: 12, height: 12, borderRadius: 6 }}
-                  resizeMode="cover"
-                />
+                <AppIcon name="lock" size={12} color={Colors.ON_PRIMARY} />
                 <Text style={styles.verifiedText}>{t.dashboard.manualSync}</Text>
               </View>
             </View>
@@ -445,11 +422,7 @@ export default function DashboardScreen() {
           <View style={[styles.pendingBanner, Shadows.sm]}>
             <View style={styles.pendingLeft}>
               <View style={styles.pendingIconWrap}>
-                <Image
-                  source={require('@/assets/images/notification.jpg')}
-                  style={{ width: 20, height: 20, borderRadius: Radius.full }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="bell" size={20} color={Colors.TERTIARY} />
               </View>
               <View style={styles.pendingTextCol}>
                 <Text style={styles.pendingTitle}>
@@ -484,11 +457,7 @@ export default function DashboardScreen() {
               onPress={() => router.push('/(main)/personal-wallet' as any)}
             >
               <View style={[styles.actionIconCircle, { backgroundColor: Colors.SECONDARY_CONTAINER + '60' }]}>
-                <Image
-                  source={require('@/assets/images/add revenu.jpeg')}
-                  style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="wallet-plus" size={22} color={Colors.SECONDARY} />
               </View>
               <Text style={styles.actionTileText}>{t.dashboard.addIncome}</Text>
             </Pressable>
@@ -499,11 +468,7 @@ export default function DashboardScreen() {
               onPress={() => router.push('/(main)/add-expense' as any)}
             >
               <View style={[styles.actionIconCircle, { backgroundColor: '#FFDAD6' }]}>
-                <Image
-                  source={require('@/assets/images/depense.png')}
-                  style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="receipt" size={22} color={Colors.ERROR} />
               </View>
               <Text style={styles.actionTileText}>{t.dashboard.addExpense}</Text>
             </Pressable>
@@ -514,11 +479,7 @@ export default function DashboardScreen() {
               onPress={() => router.push('/(main)/create-group' as any)}
             >
               <View style={[styles.actionIconCircle, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                <Image
-                  source={require('@/assets/images/group.jpeg')}
-                  style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="users" size={22} color={Colors.PRIMARY} />
               </View>
               <Text style={styles.actionTileText}>{t.dashboard.createGroup}</Text>
             </Pressable>
@@ -529,11 +490,7 @@ export default function DashboardScreen() {
               onPress={() => router.push('/(main)/groups' as any)}
             >
               <View style={[styles.actionIconCircle, { backgroundColor: Colors.SURFACE_CONTAINER_HIGH }]}>
-                <Image
-                  source={require('@/assets/images/invite.jpeg')}
-                  style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="user-plus" size={22} color={Colors.PRIMARY} />
               </View>
               <Text style={styles.actionTileText}>{t.dashboard.invite}</Text>
             </Pressable>
@@ -560,11 +517,7 @@ export default function DashboardScreen() {
             >
               <View style={styles.groupCardTop}>
                 <View style={[styles.groupIconCircle, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                  <Image
-                    source={require('@/assets/images/group.jpeg')}
-                    style={{ width: 24, height: 24, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name="users" size={24} color={Colors.PRIMARY} />
                 </View>
                 <Text style={styles.viewAllLink}>{t.dashboard.createGroup}</Text>
               </View>
@@ -595,11 +548,7 @@ export default function DashboardScreen() {
                 >
                   <View style={styles.groupCardTop}>
                     <View style={[styles.groupIconCircle, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                      <Image
-                        source={getGroupImage(group.type)}
-                        style={{ width: 24, height: 24, borderRadius: Radius.xs }}
-                        resizeMode="contain"
-                      />
+                      <AppIcon name={getGroupIconName(group.type)} size={22} color={Colors.PRIMARY} />
                     </View>
                     <View style={styles.roleBadge}>
                       <Text style={styles.roleBadgeText}>{group.userRole}</Text>
@@ -673,11 +622,7 @@ export default function DashboardScreen() {
                     >
                       <View style={styles.activityLeft}>
                         <View style={[styles.activityIconCircle, { backgroundColor: Colors.SURFACE_CONTAINER }]}>
-                          <Image
-                            source={getActivityImage(item.type, item.category)}
-                            style={{ width: 24, height: 24, borderRadius: Radius.xs }}
-                            resizeMode="contain"
-                          />
+                          <AppIcon name={getActivityIconName(item.type, item.category)} size={20} />
                         </View>
                         <View style={styles.activityInfo}>
                           <Text style={styles.activityTitle} numberOfLines={1}>
@@ -714,11 +659,7 @@ export default function DashboardScreen() {
           accessibilityRole="button"
         >
           <View style={styles.offlineReconcileLeft}>
-            <Image
-              source={require('@/assets/images/cloud.jpeg')}
-              style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-              resizeMode="contain"
-            />
+            <AppIcon name="cloud" size={20} color={Colors.PRIMARY} />
             <Text style={styles.offlineReconcileText}>{t.dashboard.offlineReconcile}</Text>
           </View>
           <Text

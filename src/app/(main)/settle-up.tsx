@@ -33,6 +33,7 @@ import {
 import { isOfflineNetworkError, offlineCache } from '@/services/offline-queue';
 import { getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 
 const firstParam = (v?: string | string[]) => (Array.isArray(v) ? v[0] : v);
 
@@ -583,11 +584,7 @@ export default function SettleUpScreen() {
         {/* ── Feedback Toast ── */}
         {toastVisible && (
           <View style={[styles.toastBanner, Shadows.lg]}>
-            <Image
-              source={require('@/assets/images/padlock.jpeg')}
-              style={{ width: 14, height: 14, borderRadius: 7 }}
-              resizeMode="cover"
-            />
+            <AppIcon name="lock" size={14} color={Colors.SECONDARY_FIXED} />
             <Text style={styles.toastText}>{toastMsg}</Text>
           </View>
         )}
@@ -634,11 +631,7 @@ export default function SettleUpScreen() {
             </View>
           ) : !selectedGroupId || otherMembers.length === 0 ? (
             <View style={[styles.emptyCard, Shadows.sm]}>
-              <Image
-                source={require('@/assets/images/group.jpeg')}
-                style={{ width: 48, height: 48, borderRadius: Radius.lg }}
-                resizeMode="cover"
-              />
+              <AppIcon name="users" size={44} color={Colors.PRIMARY} />
               <Text style={styles.emptyTitle}>
                 {lang === 'fr' ? 'Aucun destinataire disponible' : 'No Recipients Available'}
               </Text>
@@ -738,11 +731,7 @@ export default function SettleUpScreen() {
                 <View style={styles.debtBannerTop}>
                   <View style={styles.debtTitleGroup}>
                     <View style={styles.debtIconCircle}>
-                      <Image
-                        source={require('@/assets/images/Reglement.jpeg')}
-                        style={{ width: 18, height: 18, borderRadius: 9 }}
-                        resizeMode="cover"
-                      />
+                      <AppIcon name="settlement" size={16} color={Colors.PRIMARY} />
                     </View>
                     <Text style={styles.debtTitle}>
                       {suggestedDebtMinor > 0
@@ -759,10 +748,11 @@ export default function SettleUpScreen() {
 
                 <View style={styles.debtBannerBottom}>
                   <View style={styles.debtMetaRow}>
-                    <Image
-                      source={require('@/assets/images/depense.png')}
-                      style={{ width: 14, height: 14, marginRight: 6 }}
-                      resizeMode="contain"
+                    <AppIcon
+                      name="receipt"
+                      size={14}
+                      color={Colors.ON_SURFACE_VARIANT}
+                      style={{ marginRight: 6 }}
                     />
                     <Text style={styles.debtMetaText}>
                       {groupDetails?.name || paramGroupName || 'SharedWallet'} • {activeCurrency}
@@ -891,10 +881,11 @@ export default function SettleUpScreen() {
                       ]}
                       onPress={() => setPaymentMethod('cash')}
                     >
-                      <Image
-                        source={require('@/assets/images/salaire.jpeg')}
-                        style={{ width: 22, height: 22, borderRadius: Radius.xs, marginBottom: 4 }}
-                        resizeMode="contain"
+                      <AppIcon
+                        name="banknote"
+                        size={22}
+                        color={paymentMethod === 'cash' ? Colors.PRIMARY : Colors.ON_SURFACE_VARIANT}
+                        style={{ marginBottom: 4 }}
                       />
                       <Text
                         style={[
@@ -913,10 +904,11 @@ export default function SettleUpScreen() {
                       ]}
                       onPress={() => setPaymentMethod('momo')}
                     >
-                      <Image
-                        source={require('@/assets/images/Reglement.jpeg')}
-                        style={{ width: 22, height: 22, borderRadius: Radius.xs, marginBottom: 4 }}
-                        resizeMode="contain"
+                      <AppIcon
+                        name="settlement"
+                        size={22}
+                        color={paymentMethod === 'momo' ? Colors.PRIMARY : Colors.ON_SURFACE_VARIANT}
+                        style={{ marginBottom: 4 }}
                       />
                       <Text
                         style={[
@@ -935,10 +927,11 @@ export default function SettleUpScreen() {
                       ]}
                       onPress={() => setPaymentMethod('bank')}
                     >
-                      <Image
-                        source={require('@/assets/images/house.jpeg')}
-                        style={{ width: 22, height: 22, borderRadius: 2, marginBottom: 4 }}
-                        resizeMode="contain"
+                      <AppIcon
+                        name="home"
+                        size={22}
+                        color={paymentMethod === 'bank' ? Colors.PRIMARY : Colors.ON_SURFACE_VARIANT}
+                        style={{ marginBottom: 4 }}
                       />
                       <Text
                         style={[
@@ -956,10 +949,11 @@ export default function SettleUpScreen() {
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>{t.settleUp.dateTime}</Text>
                   <View style={styles.datePickerFake}>
-                    <Image
-                      source={require('@/assets/images/Reglement.jpeg')}
-                      style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
-                      resizeMode="cover"
+                    <AppIcon
+                      name="settlement"
+                      size={16}
+                      color={Colors.PRIMARY}
+                      style={{ marginRight: 6 }}
                     />
                     <Text style={styles.datePickerFakeText}>{nowFormatted}</Text>
                   </View>
@@ -993,11 +987,7 @@ export default function SettleUpScreen() {
                           resizeMode="cover"
                         />
                       ) : (
-                        <Image
-                          source={require('@/assets/images/depense.png')}
-                          style={{ width: 24, height: 24 }}
-                          resizeMode="contain"
-                        />
+                        <AppIcon name="receipt" size={22} color={Colors.PRIMARY} />
                       )}
                     </View>
                     <View style={styles.receiptMetaCol}>
@@ -1061,11 +1051,7 @@ export default function SettleUpScreen() {
 
               {/* ── Notice Disclaimer ── */}
               <View style={styles.disclaimerBox}>
-                <Image
-                  source={require('@/assets/images/padlock.jpeg')}
-                  style={{ width: 18, height: 18, marginRight: 8 }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="lock" size={16} color={Colors.PRIMARY} style={{ marginRight: 8 }} />
                 <Text style={styles.disclaimerText}>{t.settleUp.disclaimer}</Text>
               </View>
 

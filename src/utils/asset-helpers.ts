@@ -1,52 +1,52 @@
-import { ImageSourcePropType } from 'react-native';
+import type { AppIconName } from '@/components/app-icon';
 
-export function getGroupImage(type?: string | null): ImageSourcePropType {
+export function getGroupIconName(type?: string | null): AppIconName {
   const key = (type || '').toLowerCase();
   if (key.includes('family') || key.includes('famille') || key.includes('house') || key.includes('room')) {
-    return require('@/assets/images/house.jpeg');
+    return 'home';
   }
   if (key.includes('trip') || key.includes('travel') || key.includes('voyage')) {
-    return require('@/assets/images/trip.jpeg');
+    return 'plane';
   }
   if (key.includes('couple') || key.includes('friend')) {
-    return require('@/assets/images/friends circle.jpeg');
+    return 'heart';
   }
   if (key.includes('project') || key.includes('work')) {
-    return require('@/assets/images/salaire.jpeg');
+    return 'banknote';
   }
-  return require('@/assets/images/group.jpeg');
+  return 'users';
 }
 
-export function getActivityImage(type: string, category?: string | null): ImageSourcePropType {
+export function getActivityIconName(type: string, category?: string | null): AppIconName {
   const cat = (category || '').toLowerCase();
   if (type === 'contribution') {
-    return require('@/assets/images/add revenu.jpeg');
+    return 'wallet-plus';
   }
   if (type === 'settlement') {
-    return require('@/assets/images/Reglement.jpeg');
+    return 'settlement';
   }
   if (type === 'member') {
-    return require('@/assets/images/group.jpeg');
+    return 'users';
   }
   if (cat.includes('transport') || cat.includes('fuel') || cat.includes('car')) {
-    return require('@/assets/images/transport.jpeg');
+    return 'car';
   }
   if (cat.includes('food') || cat.includes('grocer') || cat.includes('shop') || cat.includes('course')) {
-    return require('@/assets/images/cart.jpeg');
+    return 'cart';
   }
   if (cat.includes('rent') || cat.includes('hous') || cat.includes('loyer')) {
-    return require('@/assets/images/house.jpeg');
+    return 'home';
   }
   if (cat.includes('travel') || cat.includes('trip') || cat.includes('voyage')) {
-    return require('@/assets/images/trip.jpeg');
+    return 'plane';
   }
   if (cat.includes('entertain') || cat.includes('loisir')) {
-    return require('@/assets/images/friends circle.jpeg');
+    return 'heart';
   }
   if (cat.includes('salary') || cat.includes('salaire')) {
-    return require('@/assets/images/salaire.jpeg');
+    return 'banknote';
   }
-  return require('@/assets/images/depense.png');
+  return 'receipt';
 }
 
 export function formatRelativeDate(isoDate: string, lang: 'en' | 'fr'): string {
@@ -70,10 +70,10 @@ export function formatRelativeDate(isoDate: string, lang: 'en' | 'fr'): string {
   });
 }
 
-export function getCategoryImage(iconOrName?: string | null): ImageSourcePropType {
+export function getCategoryIconName(iconOrName?: string | null): AppIconName {
   const key = (iconOrName || '').toLowerCase();
   if (
-    key.includes('cart.jpeg') ||
+    key.includes('cart') ||
     key.includes('food') ||
     key.includes('grocer') ||
     key.includes('dining') ||
@@ -84,55 +84,51 @@ export function getCategoryImage(iconOrName?: string | null): ImageSourcePropTyp
     key.includes('marché') ||
     key.includes('alimentation')
   ) {
-    return require('@/assets/images/cart.jpeg');
+    return 'cart';
   }
   if (
-    key.includes('house.jpeg') ||
     key.includes('rent') ||
     key.includes('hous') ||
     key.includes('loyer') ||
     key.includes('logement')
   ) {
-    return require('@/assets/images/house.jpeg');
+    return 'home';
   }
   if (
-    key.includes('transport.jpeg') ||
     key.includes('transport') ||
     key.includes('fuel') ||
     key.includes('carburant') ||
     key.includes('car')
   ) {
-    return require('@/assets/images/transport.jpeg');
+    return 'car';
   }
   if (
-    key.includes('trip.jpeg') ||
     key.includes('travel') ||
     key.includes('trip') ||
     key.includes('voyage') ||
     key.includes('séjour')
   ) {
-    return require('@/assets/images/trip.jpeg');
+    return 'plane';
   }
   if (
-    key.includes('friends circle.jpeg') ||
+    key.includes('friend') ||
     key.includes('entertain') ||
     key.includes('loisir') ||
     key.includes('sortie')
   ) {
-    return require('@/assets/images/friends circle.jpeg');
+    return 'heart';
   }
-  if (key.includes('salaire.jpeg') || key.includes('salary') || key.includes('salaire')) {
-    return require('@/assets/images/salaire.jpeg');
+  if (key.includes('salary') || key.includes('salaire')) {
+    return 'banknote';
   }
   if (
-    key.includes('add revenu.jpeg') ||
     key.includes('income') ||
     key.includes('revenu') ||
     key.includes('freelance')
   ) {
-    return require('@/assets/images/add revenu.jpeg');
+    return 'wallet-plus';
   }
-  return require('@/assets/images/depense.png');
+  return 'receipt';
 }
 
 export function getInitials(

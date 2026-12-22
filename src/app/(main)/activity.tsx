@@ -26,8 +26,9 @@ import {
   groupsApi,
   usersApi,
 } from '@/services/backend';
-import { formatRelativeDate, getActivityImage, getInitials } from '@/utils/asset-helpers';
+import { formatRelativeDate, getActivityIconName, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 import { BottomNav } from '@/components/bottom-nav';
 
 type ActivityFilter = 'all' | 'expense' | 'settlement' | 'contribution' | 'member';
@@ -380,10 +381,10 @@ export default function ActivityFeedScreen() {
         <View style={styles.cardDetailBox}>
           <View style={styles.detailTopRow}>
             <View style={styles.categoryTitleGroup}>
-              <Image
-                source={getActivityImage(item.type, item.category)}
-                style={{ width: 18, height: 18, borderRadius: Radius.xs, marginRight: Spacing.xs }}
-                resizeMode="contain"
+              <AppIcon
+                name={getActivityIconName(item.type, item.category)}
+                size={18}
+                style={{ marginRight: Spacing.xs }}
               />
               <Text style={styles.categoryTitleText}>{item.category}</Text>
             </View>
@@ -480,11 +481,7 @@ export default function ActivityFeedScreen() {
       {/* ── Toast Notification Banner ── */}
       {toastVisible && (
         <View style={[styles.toastBanner, Shadows.lg]}>
-          <Image
-            source={require('@/assets/images/padlock.jpeg')}
-            style={{ width: 14, height: 14, borderRadius: 7 }}
-            resizeMode="cover"
-          />
+          <AppIcon name="lock" size={14} color={Colors.SECONDARY_FIXED} />
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
@@ -505,11 +502,7 @@ export default function ActivityFeedScreen() {
               <Text style={styles.syncStatusText}>{t.activityFeed.syncActive}</Text>
             </View>
             <View style={styles.syncTimeRow}>
-              <Image
-                source={require('@/assets/images/cloud.jpeg')}
-                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
-                resizeMode="cover"
-              />
+              <AppIcon name="cloud" size={14} color={Colors.PRIMARY} style={{ marginRight: 4 }} />
               <Text style={styles.syncTimeText}>{lastSyncLabel}</Text>
             </View>
           </View>
@@ -531,11 +524,7 @@ export default function ActivityFeedScreen() {
           >
             <View style={styles.approvalsCalloutLeft}>
               <View style={styles.approvalsIconWrap}>
-                <Image
-                  source={require('@/assets/images/notification.jpg')}
-                  style={{ width: 22, height: 22, borderRadius: Radius.full }}
-                  resizeMode="cover"
-                />
+                <AppIcon name="bell" size={20} color="#D97706" />
               </View>
               <View>
                 <Text style={styles.approvalsCalloutTitle}>
@@ -634,10 +623,11 @@ export default function ActivityFeedScreen() {
           {/* Secondary Group Selector & Search Bar */}
           <View style={[styles.groupSelectorBar, Shadows.sm]}>
             <Pressable style={styles.groupSelectorBtn} onPress={handleCycleGroup}>
-              <Image
-                source={require('@/assets/images/group.jpeg')}
-                style={{ width: 18, height: 18, borderRadius: Radius.xs, marginRight: Spacing.xs }}
-                resizeMode="contain"
+              <AppIcon
+                name="users"
+                size={18}
+                color={Colors.PRIMARY}
+                style={{ marginRight: Spacing.xs }}
               />
               <Text style={styles.groupSelectorText} numberOfLines={1}>
                 {lang === 'fr' ? 'Filtre : ' : 'Filter: '}
@@ -671,11 +661,7 @@ export default function ActivityFeedScreen() {
                 }
                 accessibilityLabel="View Balances"
               >
-                <Image
-                  source={require('@/assets/images/Reglement.jpeg')}
-                  style={{ width: 18, height: 18, borderRadius: Radius.xs }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="settlement" size={18} color={Colors.PRIMARY} />
               </Pressable>
             </View>
           </View>
@@ -717,11 +703,7 @@ export default function ActivityFeedScreen() {
           </View>
         ) : filteredItems.length === 0 ? (
           <View style={[styles.emptyCard, Shadows.sm]}>
-            <Image
-              source={require('@/assets/images/Shared-Logo.jpeg')}
-              style={{ width: 44, height: 44, borderRadius: Radius.full }}
-              resizeMode="contain"
-            />
+            <AppIcon name="receipt" size={40} color={Colors.PRIMARY} />
             <Text style={styles.emptyTitle}>
               {lang === 'fr' ? 'Aucune activité' : 'No Activity Yet'}
             </Text>
@@ -784,10 +766,11 @@ export default function ActivityFeedScreen() {
         <View style={[styles.auditCard, Shadows.sm]}>
           <View style={styles.auditCardHeader}>
             <View style={styles.auditTitleLeft}>
-              <Image
-                source={require('@/assets/images/padlock.jpeg')}
-                style={{ width: 20, height: 20, borderRadius: 10, marginRight: Spacing.xs }}
-                resizeMode="cover"
+              <AppIcon
+                name="lock"
+                size={18}
+                color={Colors.PRIMARY}
+                style={{ marginRight: Spacing.xs }}
               />
               <Text style={styles.auditCardTitle}>{t.activityFeed.auditTitle}</Text>
             </View>
@@ -826,11 +809,7 @@ export default function ActivityFeedScreen() {
               }
               accessibilityLabel="Full Audit Log"
             >
-              <Image
-                source={require('@/assets/images/padlock.jpeg')}
-                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
-                resizeMode="cover"
-              />
+              <AppIcon name="shield" size={14} color={Colors.PRIMARY} style={{ marginRight: 4 }} />
               <Text style={[styles.exportBtnText, { color: Colors.PRIMARY }]}>Audit Trail</Text>
             </Pressable>
           </View>

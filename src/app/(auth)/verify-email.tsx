@@ -19,6 +19,7 @@ import { useSignUp } from '@clerk/expo';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { SupportedLanguage, useLanguage } from '@/context/language-context';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 
 // ─── Toast Component ──────────────────────────────────────────────────────────
 function Toast({ message, visible }: { message: string; visible: boolean }) {
@@ -47,11 +48,7 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
       ]}
       pointerEvents="none"
     >
-      <Image
-        source={require('@/assets/images/padlock.jpeg')}
-        style={{ width: 16, height: 16, borderRadius: 8 }}
-        resizeMode="cover"
-      />
+      <AppIcon name="lock" size={16} color={Colors.ON_PRIMARY} />
       <Text style={styles.toastText}>{message}</Text>
     </Animated.View>
   );
@@ -285,11 +282,7 @@ export default function VerifyEmailScreen() {
           <View style={styles.heroCard}>
             <View style={styles.heroIconContainer}>
               <View style={styles.heroIconInner}>
-                <Image
-                  source={require('@/assets/images/key.jpeg')}
-                  style={{ width: 44, height: 44, borderRadius: 22 }}
-                  resizeMode="cover"
-                />
+                <AppIcon name="key" size={32} color={Colors.PRIMARY} />
               </View>
               <View style={styles.badgeIndicator}>
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.SECONDARY }} />
@@ -371,11 +364,7 @@ export default function VerifyEmailScreen() {
 
             {/* Helper Security Hint */}
             <View style={styles.hintRow}>
-              <Image
-                source={require('@/assets/images/padlock.jpeg')}
-                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
-                resizeMode="cover"
-              />
+              <AppIcon name="lock" size={14} color={Colors.PRIMARY} style={{ marginRight: 6 }} />
               <Text style={styles.hintText}>{t.verifyEmail.securityHint}</Text>
             </View>
 
@@ -430,11 +419,7 @@ export default function VerifyEmailScreen() {
           {/* ── Security Trust Footer (Anonymous) ── */}
           <View style={styles.trustFooter}>
             <View style={styles.trustBadge}>
-              <Image
-                source={require('@/assets/images/padlock.jpeg')}
-                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
-                resizeMode="cover"
-              />
+              <AppIcon name="shield" size={14} color={Colors.SECONDARY} style={{ marginRight: 6 }} />
               <Text style={styles.trustBadgeText}>
                 {t.common.securedBy} <Text style={{ fontWeight: '700' }}>256-bit SSL / TLS</Text>
               </Text>

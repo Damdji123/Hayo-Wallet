@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
+import { AppIcon } from '@/components/app-icon';
 
 // ─── Pulsing dot component ────────────────────────────────────────────────────
 function PulsingDot() {
@@ -166,11 +167,7 @@ export default function SplashScreen() {
         <View style={styles.bottomSection}>
           <View style={[styles.complianceCard, Shadows.sm]}>
             <View style={styles.complianceLeft}>
-              <Image
-                source={require('@/assets/images/padlock.jpeg')}
-                style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
-                resizeMode="cover"
-              />
+              <AppIcon name="shield" size={16} color={Colors.SECONDARY} style={{ marginRight: 6 }} />
               <Text style={styles.complianceText}>Secured &amp; Offline-Ready</Text>
             </View>
             <View style={styles.currencyRow}>

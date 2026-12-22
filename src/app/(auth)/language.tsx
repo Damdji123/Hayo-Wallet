@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useLanguage } from '@/context/language-context';
 import { SupportedLanguage } from '@/constants/translations';
+import { AppIcon } from '@/components/app-icon';
 
 // Pulsing dot
 function PulsingDot() {
@@ -31,7 +32,7 @@ function PulsingDot() {
 
 // Language card
 interface LangCardProps {
-  flag: string;
+  flagIcon: 'flag-gb' | 'flag-fr';
   name: string;
   pill: string;
   pillBg: string;
@@ -42,7 +43,7 @@ interface LangCardProps {
   accessLabel: string;
 }
 
-function LangCard({ flag, name, pill, pillBg, sub, footer, selected, onSelect, accessLabel }: LangCardProps) {
+function LangCard({ flagIcon, name, pill, pillBg, sub, footer, selected, onSelect, accessLabel }: LangCardProps) {
   const borderAnim = useRef(new Animated.Value(selected ? 1 : 0)).current;
 
   useEffect(() => {
@@ -67,7 +68,7 @@ function LangCard({ flag, name, pill, pillBg, sub, footer, selected, onSelect, a
         <View style={styles.langRow}>
           {/* Flag circle */}
           <View style={styles.flagCircle}>
-            <Text style={{ fontSize: 22 }}>{flag}</Text>
+            <AppIcon name={flagIcon} size={28} />
           </View>
 
           {/* Labels */}
@@ -161,7 +162,7 @@ export default function LanguageScreen() {
       {/* Language cards */}
       <View style={{ gap: Spacing.md, marginTop: Spacing.xl }}>
         <LangCard
-          flag="🇬🇧"
+          flagIcon="flag-gb"
           name={t.language.enName}
           pill={t.language.enPill}
           pillBg={Colors.PRIMARY_FIXED}
@@ -172,7 +173,7 @@ export default function LanguageScreen() {
           accessLabel="Select English"
         />
         <LangCard
-          flag="🇫🇷"
+          flagIcon="flag-fr"
           name={t.language.frName}
           pill={t.language.frPill}
           pillBg={selectedLang === 'fr' ? Colors.PRIMARY_FIXED : Colors.SURFACE_CONTAINER}
@@ -187,41 +188,11 @@ export default function LanguageScreen() {
       {/*  Device auto-detect banner */}
       <View style={[styles.detectBanner, Shadows.sm]}>
         <View style={styles.detectIconWrap}>
-          <Image
-            source={require('@/assets/images/Shared-Logo.jpeg')}
-            style={{ width: 20, height: 20, borderRadius: 10 }}
-            resizeMode="cover"
-          />
+          <AppIcon name="globe" size={18} color={Colors.PRIMARY} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.detectLabel}>{t.language.deviceDetected}</Text>
           <Text style={styles.detectValue}>{t.language.deviceValue}</Text>
-        </View>
-      </View>
-
-      {/* Feature chips */}
-      <View style={styles.chipsGrid}>
-        <View style={[styles.chip, Shadows.sm]}>
-          <Image
-            source={require('@/assets/images/cloud.jpeg')}
-            style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8 }}
-            resizeMode="cover"
-          />
-          <View>
-            <Text style={[styles.chipTitle, { color: Colors.SECONDARY }]}>{t.language.offlineReady}</Text>
-            <Text style={styles.chipSub}>{t.language.offlineSub}</Text>
-          </View>
-        </View>
-        <View style={[styles.chip, Shadows.sm]}>
-          <Image
-            source={require('@/assets/images/padlock.jpeg')}
-            style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8 }}
-            resizeMode="cover"
-          />
-          <View>
-            <Text style={[styles.chipTitle, { color: Colors.PRIMARY }]}>{t.language.multiCurrency}</Text>
-            <Text style={styles.chipSub}>{t.language.multiCurrencySub}</Text>
-          </View>
         </View>
       </View>
 
@@ -416,31 +387,6 @@ const styles = StyleSheet.create({
     ...Typography.bodySm,
     color: Colors.ON_SURFACE,
     fontWeight: '500',
-  },
-  // Feature chips
-  chipsGrid: {
-    flexDirection: 'row',
-    gap: Spacing.sm + 2,
-    marginTop: Spacing.md,
-  },
-  chip: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.SURFACE_LOWEST,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-    gap: Spacing.sm,
-  },
-  chipIcon: {
-    fontSize: 20,
-  },
-  chipTitle: {
-    ...Typography.labelMd,
-  },
-  chipSub: {
-    ...Typography.bodySm,
-    color: Colors.ON_SURFACE_VARIANT,
   },
   // CTA button
   ctaButton: {

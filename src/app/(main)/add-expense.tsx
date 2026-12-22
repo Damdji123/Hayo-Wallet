@@ -34,7 +34,8 @@ import {
   usersApi,
 } from '@/services/backend';
 import { isOfflineNetworkError, offlineCache } from '@/services/offline-queue';
-import { getCategoryImage, getGroupImage, getInitials } from '@/utils/asset-helpers';
+import { getCategoryIconName, getGroupIconName, getInitials } from '@/utils/asset-helpers';
+import { AppIcon } from '@/components/app-icon';
 import { RateLimiter } from '@/utils/rate-limiter';
 
 export default function AddExpenseScreen() {
@@ -705,11 +706,7 @@ export default function AddExpenseScreen() {
           <View style={styles.titleBanner}>
             <View>
               <View style={styles.badgePill}>
-                <Image
-                  source={require('@/assets/images/depense.png')}
-                  style={{ width: 12, height: 12, marginRight: 4 }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="receipt" size={12} color={Colors.PRIMARY} style={{ marginRight: 4 }} />
                 <Text style={styles.badgePillText}>{t.addExpense.badge}</Text>
               </View>
               <Text style={styles.bannerHeading}>
@@ -800,14 +797,10 @@ export default function AddExpenseScreen() {
                 >
                   <View style={styles.groupCardLeft}>
                     <View style={styles.groupIconCircle}>
-                      <Image
-                        source={
-                          selectedGroup
-                            ? getGroupImage(selectedGroup.type)
-                            : require('@/assets/images/salaire.jpeg')
-                        }
-                        style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                        resizeMode="contain"
+                      <AppIcon
+                        name={selectedGroup ? getGroupIconName(selectedGroup.type) : 'wallet'}
+                        size={20}
+                        color={Colors.PRIMARY}
                       />
                     </View>
                     <View>
@@ -898,15 +891,11 @@ export default function AddExpenseScreen() {
                         ]}
                         onPress={() => setSelectedCategoryId(cat.id)}
                       >
-                        <Image
-                          source={getCategoryImage(cat.icon || cat.name)}
-                          style={{
-                            width: 28,
-                            height: 28,
-                            borderRadius: Radius.xs,
-                            marginBottom: Spacing.xs,
-                          }}
-                          resizeMode="contain"
+                        <AppIcon
+                          name={getCategoryIconName(cat.icon || cat.name)}
+                          size={24}
+                          color={isSelected ? Colors.PRIMARY : Colors.ON_SURFACE_VARIANT}
+                          style={{ marginBottom: Spacing.xs }}
                         />
                         <Text
                           style={[
@@ -931,11 +920,7 @@ export default function AddExpenseScreen() {
                     <Text style={styles.todayPill}>{t.addExpense.today}</Text>
                   </View>
                   <View style={styles.twoColValueRow}>
-                    <Image
-                      source={require('@/assets/images/depense.png')}
-                      style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
-                      resizeMode="cover"
-                    />
+                    <AppIcon name="receipt" size={14} color={Colors.PRIMARY} style={{ marginRight: 6 }} />
                     <Text style={styles.twoColValueText}>{todayFormatted}</Text>
                   </View>
                 </View>
@@ -956,11 +941,7 @@ export default function AddExpenseScreen() {
                   </View>
                   <View style={styles.twoColValueRow}>
                     <View style={styles.miniAvatar}>
-                      <Image
-                        source={require('@/assets/images/profile.jpeg')}
-                        style={{ width: 18, height: 18, borderRadius: Radius.full }}
-                        resizeMode="cover"
-                      />
+                      <AppIcon name="user" size={14} color={Colors.PRIMARY} />
                     </View>
                     <Text style={styles.twoColValueText} numberOfLines={1}>
                       {payerDisplayName}
@@ -1143,11 +1124,7 @@ export default function AddExpenseScreen() {
               <View style={styles.fieldBlock}>
                 <Text style={styles.fieldLabel}>{t.addExpense.noteLabel}</Text>
                 <View style={[styles.noteInputWrap, Shadows.sm]}>
-                  <Image
-                    source={require('@/assets/images/depense.png')}
-                    style={{ width: 14, height: 14, borderRadius: 7, marginRight: 8 }}
-                    resizeMode="cover"
-                  />
+                  <AppIcon name="receipt" size={14} color={Colors.ON_SURFACE_VARIANT} style={{ marginRight: 8 }} />
                   <TextInput
                     style={styles.noteInput}
                     value={note}
@@ -1164,11 +1141,7 @@ export default function AddExpenseScreen() {
                   <Text style={styles.fieldLabel}>{t.addExpense.receiptLabel}</Text>
                   {receiptUri && (
                     <View style={styles.fileReadyPill}>
-                      <Image
-                        source={require('@/assets/images/cloud.jpeg')}
-                        style={{ width: 14, height: 14, borderRadius: Radius.xs, marginRight: 4 }}
-                        resizeMode="contain"
-                      />
+                      <AppIcon name="cloud" size={14} color={Colors.SECONDARY} style={{ marginRight: 4 }} />
                       <Text style={styles.fileReadyText}>{t.addExpense.fileReady}</Text>
                     </View>
                   )}
@@ -1180,11 +1153,7 @@ export default function AddExpenseScreen() {
                       <Image source={{ uri: receiptUri }} style={styles.receiptThumb} />
                     ) : (
                       <View style={styles.receiptThumbFallback}>
-                        <Image
-                          source={require('@/assets/images/depense.png')}
-                          style={{ width: 24, height: 24 }}
-                          resizeMode="contain"
-                        />
+                        <AppIcon name="receipt" size={22} color={Colors.PRIMARY} />
                       </View>
                     )}
                     <View style={{ flex: 1 }}>
@@ -1207,11 +1176,7 @@ export default function AddExpenseScreen() {
 
                   <View style={styles.receiptActions}>
                     <Pressable style={styles.receiptActionBtn} onPress={handleAttachReceiptPress}>
-                      <Image
-                        source={require('@/assets/images/depense.png')}
-                        style={{ width: 18, height: 18, borderRadius: 9 }}
-                        resizeMode="cover"
-                      />
+                      <AppIcon name="receipt" size={18} color={Colors.PRIMARY} />
                     </Pressable>
                     {receiptUri && (
                       <Pressable

@@ -29,8 +29,9 @@ import {
   recurringApi,
   usersApi,
 } from '@/services/backend';
-import { getCategoryImage } from '@/utils/asset-helpers';
+import { getCategoryIconName } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 import { BottomNav } from '@/components/bottom-nav';
 
 type FilterTab = 'all' | 'dueSoon' | 'active' | 'paused';
@@ -587,11 +588,7 @@ export default function RecurringExpensesScreen() {
                 >
                   <View style={styles.cardTopRow}>
                     <View style={styles.categoryIconCircle}>
-                      <Image
-                        source={getCategoryImage(item.category?.icon || catLabel)}
-                        style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                        resizeMode="contain"
-                      />
+                      <AppIcon name={getCategoryIconName(item.category?.icon || catLabel)} size={20} />
                     </View>
 
                     <View style={{ flex: 1 }}>
@@ -609,10 +606,11 @@ export default function RecurringExpensesScreen() {
                       </View>
 
                       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Image
-                          source={require('@/assets/images/house.jpeg')}
-                          style={{ width: 12, height: 12, borderRadius: 2, marginRight: 4 }}
-                          resizeMode="contain"
+                        <AppIcon
+                          name="home"
+                          size={12}
+                          color={Colors.ON_SURFACE_VARIANT}
+                          style={{ marginRight: 4 }}
                         />
                         <Text style={styles.billWallet} numberOfLines={1}>
                           {walletLabel} • {catLabel} • {responsibleName}

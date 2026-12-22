@@ -3,31 +3,31 @@ import currencyCodes from 'currency-codes';
 import { getAuthToken } from '@/services/api';
 import { usersApi } from '@/services/backend';
 
-// ─── Common Currency Symbols & Country Flags ─────────────────────────────────
+// ─── Common Currency Symbols & ISO Region Codes ──────────────────────────────
 const POPULAR_CURRENCY_SYMBOLS: Record<string, { symbol: string; flag: string }> = {
-  UGX: { symbol: 'USh', flag: '🇺🇬' },
-  XOF: { symbol: 'CFA', flag: '🇸🇳' },
-  XAF: { symbol: 'FCFA', flag: '🇨🇲' },
-  USD: { symbol: '$', flag: '🇺🇸' },
-  EUR: { symbol: '€', flag: '🇪🇺' },
-  GBP: { symbol: '£', flag: '🇬🇧' },
-  KES: { symbol: 'KSh', flag: '🇰🇪' },
-  TZS: { symbol: 'TSh', flag: '🇹🇿' },
-  RWF: { symbol: 'FRw', flag: '🇷🇼' },
-  NGN: { symbol: '₦', flag: '🇳🇬' },
-  GHS: { symbol: 'GH₵', flag: '🇬🇭' },
-  ZAR: { symbol: 'R', flag: '🇿🇦' },
-  CAD: { symbol: 'CA$', flag: '🇨🇦' },
-  AUD: { symbol: 'A$', flag: '🇦🇺' },
-  CHF: { symbol: 'CHF', flag: '🇨🇭' },
-  JPY: { symbol: '¥', flag: '🇯🇵' },
-  CNY: { symbol: '¥', flag: '🇨🇳' },
-  INR: { symbol: '₹', flag: '🇮🇳' },
-  AED: { symbol: 'AED', flag: '🇦🇪' },
-  SAR: { symbol: 'SAR', flag: '🇸🇦' },
-  BRL: { symbol: 'R$', flag: '🇧🇷' },
-  EGP: { symbol: 'E£', flag: '🇪🇬' },
-  MAD: { symbol: 'MAD', flag: '🇲🇦' },
+  UGX: { symbol: 'USh', flag: 'UG' },
+  XOF: { symbol: 'CFA', flag: 'SN' },
+  XAF: { symbol: 'FCFA', flag: 'CM' },
+  USD: { symbol: '$', flag: 'US' },
+  EUR: { symbol: '€', flag: 'EU' },
+  GBP: { symbol: '£', flag: 'GB' },
+  KES: { symbol: 'KSh', flag: 'KE' },
+  TZS: { symbol: 'TSh', flag: 'TZ' },
+  RWF: { symbol: 'FRw', flag: 'RW' },
+  NGN: { symbol: '₦', flag: 'NG' },
+  GHS: { symbol: 'GH₵', flag: 'GH' },
+  ZAR: { symbol: 'R', flag: 'ZA' },
+  CAD: { symbol: 'CA$', flag: 'CA' },
+  AUD: { symbol: 'A$', flag: 'AU' },
+  CHF: { symbol: 'CHF', flag: 'CH' },
+  JPY: { symbol: '¥', flag: 'JP' },
+  CNY: { symbol: '¥', flag: 'CN' },
+  INR: { symbol: '₹', flag: 'IN' },
+  AED: { symbol: 'AED', flag: 'AE' },
+  SAR: { symbol: 'SAR', flag: 'SA' },
+  BRL: { symbol: 'R$', flag: 'BR' },
+  EGP: { symbol: 'E£', flag: 'EG' },
+  MAD: { symbol: 'MAD', flag: 'MA' },
 };
 
 export interface CurrencyInfo {
@@ -76,7 +76,7 @@ const DEFAULT_CURRENCY = ALL_CURRENCIES.find((c) => c.code === 'UGX') || {
   name: 'Uganda Shilling',
   symbol: 'USh',
   digits: 0,
-  flag: '🇺🇬',
+  flag: 'UG',
   countries: ['Uganda'],
 };
 

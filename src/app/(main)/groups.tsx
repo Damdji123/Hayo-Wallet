@@ -25,7 +25,8 @@ import {
   NotificationRecord,
   notificationsApi,
 } from '@/services/backend';
-import { formatRelativeDate, getGroupImage } from '@/utils/asset-helpers';
+import { formatRelativeDate, getGroupIconName } from '@/utils/asset-helpers';
+import { AppIcon } from '@/components/app-icon';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
 
@@ -182,11 +183,7 @@ export default function GroupsScreen() {
             accessibilityLabel="Notifications"
             accessibilityRole="button"
           >
-            <Image
-              source={require('@/assets/images/notification.jpg')}
-              style={{ width: 20, height: 20, borderRadius: Radius.full }}
-              resizeMode="contain"
-            />
+            <AppIcon name="bell" size={20} color={Colors.ON_SURFACE} />
             {unreadNotificationsCount > 0 && <View style={styles.notificationDot} />}
           </Pressable>
 
@@ -199,11 +196,7 @@ export default function GroupsScreen() {
             {user?.imageUrl ? (
               <Image source={{ uri: user.imageUrl }} style={styles.avatarImg} />
             ) : (
-              <Image
-                source={require('@/assets/images/profile.jpeg')}
-                style={styles.avatarImg}
-                resizeMode="cover"
-              />
+              <AppIcon name="user" size={20} color={Colors.PRIMARY} />
             )}
           </Pressable>
         </View>
@@ -257,11 +250,7 @@ export default function GroupsScreen() {
         >
           <View style={styles.invitePromptLeft}>
             <View style={styles.inviteKeyIconWrap}>
-              <Image
-                source={require('@/assets/images/key.jpeg')}
-                style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                resizeMode="contain"
-              />
+              <AppIcon name="key" size={20} color={Colors.PRIMARY} />
             </View>
             <View style={styles.invitePromptTextCol}>
               <Text style={styles.invitePromptTitle}>{t.groups.inviteCodeTitle}</Text>
@@ -279,11 +268,7 @@ export default function GroupsScreen() {
           <View style={styles.groupsList}>
             {groups.length === 0 ? (
               <View style={[styles.groupCard, Shadows.sm, { alignItems: 'center', paddingVertical: Spacing.xl }]}>
-                <Image
-                  source={require('@/assets/images/group.jpeg')}
-                  style={{ width: 40, height: 40, borderRadius: Radius.md, marginBottom: Spacing.sm }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="users" size={36} color={Colors.PRIMARY} style={{ marginBottom: Spacing.sm }} />
                 <Text style={styles.groupName}>
                   {lang === 'fr' ? 'Aucun groupe pour le moment' : 'No groups yet'}
                 </Text>
@@ -314,11 +299,7 @@ export default function GroupsScreen() {
                     <View style={styles.cardHeaderRow}>
                       <View style={styles.cardHeaderLeft}>
                         <View style={[styles.cardIconBox, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                          <Image
-                            source={getGroupImage(group.type)}
-                            style={{ width: 28, height: 28, borderRadius: Radius.xs }}
-                            resizeMode="contain"
-                          />
+                          <AppIcon name={getGroupIconName(group.type)} size={24} color={Colors.PRIMARY} />
                         </View>
                         <View>
                           <View style={styles.titleWithBadge}>
@@ -438,11 +419,7 @@ export default function GroupsScreen() {
           <View style={styles.groupsList}>
             {invitations.length === 0 ? (
               <View style={[styles.groupCard, Shadows.sm, { alignItems: 'center', paddingVertical: Spacing.xl }]}>
-                <Image
-                  source={require('@/assets/images/invite.jpeg')}
-                  style={{ width: 36, height: 36, borderRadius: Radius.md, marginBottom: Spacing.sm }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="user-plus" size={34} color={Colors.PRIMARY} style={{ marginBottom: Spacing.sm }} />
                 <Text style={styles.groupName}>
                   {lang === 'fr' ? 'Aucune invitation en attente' : 'No pending invitations'}
                 </Text>
@@ -460,11 +437,7 @@ export default function GroupsScreen() {
                     <View style={styles.cardHeaderRow}>
                       <View style={styles.cardHeaderLeft}>
                         <View style={[styles.cardIconBox, { backgroundColor: Colors.PRIMARY_FIXED }]}>
-                          <Image
-                            source={require('@/assets/images/invite.jpeg')}
-                            style={{ width: 24, height: 24, borderRadius: Radius.xs }}
-                            resizeMode="contain"
-                          />
+                          <AppIcon name="user-plus" size={22} color={Colors.PRIMARY} />
                         </View>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.groupName}>{inv.title}</Text>
@@ -509,11 +482,7 @@ export default function GroupsScreen() {
           onPress={() => router.push('/(main)/create-group' as any)}
           accessibilityLabel={t.groups.createGroupBtn}
         >
-          <Image
-            source={require('@/assets/images/group.jpeg')}
-            style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-            resizeMode="contain"
-          />
+          <AppIcon name="users" size={20} color={Colors.ON_PRIMARY} />
           <Text style={styles.createGroupBtnText}>{t.groups.createGroupBtn}</Text>
         </Pressable>
       </ScrollView>

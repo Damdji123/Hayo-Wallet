@@ -21,20 +21,21 @@ import { useLanguage } from '@/context/language-context';
 import { ApiError } from '@/services/api';
 import { groupsApi, invitationsApi } from '@/services/backend';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon, AppIconName } from '@/components/app-icon';
 
 interface GroupCategory {
   id: string;
   key: 'catRoommates' | 'catFamily' | 'catTrip' | 'catProject' | 'catCouple' | 'catOther';
-  image: any;
+  icon: AppIconName;
 }
 
 const CATEGORIES: GroupCategory[] = [
-  { id: 'family', key: 'catFamily', image: require('@/assets/images/house.jpeg') },
-  { id: 'roommates', key: 'catRoommates', image: require('@/assets/images/group.jpeg') },
-  { id: 'trip', key: 'catTrip', image: require('@/assets/images/trip.jpeg') },
-  { id: 'project', key: 'catProject', image: require('@/assets/images/salaire.jpeg') },
-  { id: 'couple', key: 'catCouple', image: require('@/assets/images/friends circle.jpeg') },
-  { id: 'other', key: 'catOther', image: require('@/assets/images/padlock.jpeg') },
+  { id: 'family', key: 'catFamily', icon: 'home' },
+  { id: 'roommates', key: 'catRoommates', icon: 'users' },
+  { id: 'trip', key: 'catTrip', icon: 'plane' },
+  { id: 'project', key: 'catProject', icon: 'banknote' },
+  { id: 'couple', key: 'catCouple', icon: 'heart' },
+  { id: 'other', key: 'catOther', icon: 'wallet' },
 ];
 
 export default function CreateGroupScreen() {
@@ -250,11 +251,7 @@ export default function CreateGroupScreen() {
                 <Text style={styles.heroBadgeText}>{t.createGroupScreen.badge}</Text>
               </View>
               <View style={styles.activeSecBadge}>
-                <Image
-                  source={require('@/assets/images/padlock.jpeg')}
-                  style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
-                  resizeMode="cover"
-                />
+                <AppIcon name="lock" size={12} color={Colors.PRIMARY} style={{ marginRight: 4 }} />
                 <Text style={styles.activeSecText}>AES-256</Text>
               </View>
             </View>
@@ -287,10 +284,11 @@ export default function CreateGroupScreen() {
                     style={[styles.categoryChip, isSelected && styles.categoryChipActive]}
                     onPress={() => setSelectedCategory(cat)}
                   >
-                    <Image
-                      source={cat.image}
-                      style={{ width: 24, height: 24, borderRadius: Radius.xs, marginBottom: 4 }}
-                      resizeMode="contain"
+                    <AppIcon
+                      name={cat.icon}
+                      size={22}
+                      color={isSelected ? Colors.PRIMARY : Colors.ON_SURFACE_VARIANT}
+                      style={{ marginBottom: 4 }}
                     />
                     <Text
                       style={[
@@ -443,11 +441,7 @@ export default function CreateGroupScreen() {
               <View style={styles.inviteActionBtns}>
                 <Pressable style={styles.inviteActionChip} onPress={handleCopyCode}>
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Image
-                      source={require('@/assets/images/key.jpeg')}
-                      style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
-                      resizeMode="cover"
-                    />
+                    <AppIcon name="key" size={13} color={Colors.PRIMARY} style={{ marginRight: 4 }} />
                     <Text style={styles.inviteActionChipText}>{t.createGroupScreen.copyCode}</Text>
                   </View>
                 </Pressable>
@@ -456,10 +450,11 @@ export default function CreateGroupScreen() {
                   onPress={handleShareInvite}
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Image
-                      source={require('@/assets/images/invite.jpeg')}
-                      style={{ width: 14, height: 14, borderRadius: Radius.xs, marginRight: 4 }}
-                      resizeMode="contain"
+                    <AppIcon
+                      name="user-plus"
+                      size={14}
+                      color={Colors.ON_PRIMARY}
+                      style={{ marginRight: 4 }}
                     />
                     <Text style={[styles.inviteActionChipText, { color: Colors.ON_PRIMARY }]}>
                       {t.createGroupScreen.shareLink}
@@ -472,11 +467,7 @@ export default function CreateGroupScreen() {
             {/* QR Preview Representation */}
             <View style={styles.qrRepresentationRow}>
               <View style={styles.qrMockIcon}>
-                <Image
-                  source={require('@/assets/images/key.jpeg')}
-                  style={{ width: 28, height: 28, borderRadius: Radius.xs }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="key" size={24} color={Colors.PRIMARY} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.qrTitle}>{t.createGroupScreen.qrScanTitle}</Text>
@@ -508,11 +499,7 @@ export default function CreateGroupScreen() {
             <View style={styles.emailTagsList}>
               {invitedEmails.map((email) => (
                 <View key={email} style={styles.emailTag}>
-                  <Image
-                    source={require('@/assets/images/profile.jpeg')}
-                    style={{ width: 14, height: 14, borderRadius: Radius.full, marginRight: 4 }}
-                    resizeMode="cover"
-                  />
+                  <AppIcon name="user" size={14} color={Colors.PRIMARY} style={{ marginRight: 4 }} />
                   <Text style={styles.emailTagText}>{email}</Text>
                   <Pressable
                     onPress={() => handleRemoveEmail(email)}

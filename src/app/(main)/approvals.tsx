@@ -27,8 +27,9 @@ import {
   groupsApi,
   usersApi,
 } from '@/services/backend';
-import { formatRelativeDate, getCategoryImage, getInitials } from '@/utils/asset-helpers';
+import { formatRelativeDate, getCategoryIconName, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 import { BottomNav } from '@/components/bottom-nav';
 
 interface ApprovalFeedItem {
@@ -530,11 +531,7 @@ export default function ApprovalsScreen() {
               <View style={[styles.tallyCard, Shadows.sm]}>
                 <View style={styles.tallyLeft}>
                   <View style={styles.tallyIconCircle}>
-                    <Image
-                      source={require('@/assets/images/Reglement.jpeg')}
-                      style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                      resizeMode="contain"
-                    />
+                    <AppIcon name="settlement" size={22} color={Colors.PRIMARY} />
                   </View>
                   <View>
                     <Text style={styles.tallyLabel}>
@@ -560,11 +557,7 @@ export default function ApprovalsScreen() {
             {adminGroups.length === 0 ? (
               <View style={[styles.emptyStateCard, Shadows.sm]}>
                 <View style={styles.emptyIconCircle}>
-                  <Image
-                    source={require('@/assets/images/Shared-Logo.jpeg')}
-                    style={{ width: 36, height: 36, borderRadius: Radius.full }}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name="shield" size={32} color={Colors.PRIMARY} />
                 </View>
                 <Text style={styles.emptyTitle}>
                   {lang === 'fr' ? 'Rôle administrateur requis' : 'Admin Review Queue'}
@@ -617,10 +610,11 @@ export default function ApprovalsScreen() {
                               <Text style={styles.userName}>{actorName}</Text>
                             </View>
                             <View style={styles.timeRow}>
-                              <Image
-                                source={require('@/assets/images/depense.png')}
-                                style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
-                                resizeMode="cover"
+                              <AppIcon
+                                name="receipt"
+                                size={12}
+                                color={Colors.ON_SURFACE_VARIANT}
+                                style={{ marginRight: 4 }}
                               />
                               <Text style={styles.timeText}>
                                 {formatRelativeDate(exp.createdAt, lang)}
@@ -631,15 +625,11 @@ export default function ApprovalsScreen() {
 
                         <View style={styles.groupBadgeCol}>
                           <View style={styles.groupBadge}>
-                            <Image
-                              source={require('@/assets/images/group.jpeg')}
-                              style={{
-                                width: 14,
-                                height: 14,
-                                borderRadius: Radius.xs,
-                                marginRight: 4,
-                              }}
-                              resizeMode="contain"
+                            <AppIcon
+                              name="users"
+                              size={14}
+                              color={Colors.PRIMARY}
+                              style={{ marginRight: 4 }}
                             />
                             <Text style={styles.groupBadgeText}>{item.groupName}</Text>
                           </View>
@@ -653,10 +643,9 @@ export default function ApprovalsScreen() {
                       <View style={styles.cardBody}>
                         <View style={styles.categoryLeft}>
                           <View style={styles.categoryIconCircle}>
-                            <Image
-                              source={getCategoryImage(exp.category?.icon || exp.category?.name)}
-                              style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                              resizeMode="contain"
+                            <AppIcon
+                              name={getCategoryIconName(exp.category?.icon || exp.category?.name)}
+                              size={20}
                             />
                           </View>
                           <View style={styles.categoryTextCol}>
@@ -690,10 +679,11 @@ export default function ApprovalsScreen() {
                       {Boolean(exp.receiptUrl) && (
                         <View style={styles.receiptWidget}>
                           <View style={styles.receiptLeft}>
-                            <Image
-                              source={require('@/assets/images/depense.png')}
-                              style={{ width: 16, height: 16, marginRight: 6 }}
-                              resizeMode="contain"
+                            <AppIcon
+                              name="receipt"
+                              size={16}
+                              color={Colors.PRIMARY}
+                              style={{ marginRight: 6 }}
                             />
                             <Text style={styles.receiptFileName} numberOfLines={1}>
                               {exp.receiptUrl?.split('/').pop() || 'Receipt'}
@@ -719,10 +709,11 @@ export default function ApprovalsScreen() {
                           router.push(`/(main)/expense-details?expenseId=${exp.id}` as any)
                         }
                       >
-                        <Image
-                          source={require('@/assets/images/Reglement.jpeg')}
-                          style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
-                          resizeMode="cover"
+                        <AppIcon
+                          name="settlement"
+                          size={14}
+                          color={Colors.PRIMARY}
+                          style={{ marginRight: 6 }}
                         />
                         <Text style={styles.viewDetailLinkText}>
                           {lang === 'en' ? 'View Details / Détails' : 'Détails de la Dépense'}
@@ -763,11 +754,7 @@ export default function ApprovalsScreen() {
               /* ── Dynamic Empty State ── */
               <View style={[styles.emptyStateCard, Shadows.sm]}>
                 <View style={styles.emptyIconCircle}>
-                  <Image
-                    source={require('@/assets/images/Shared-Logo.jpeg')}
-                    style={{ width: 36, height: 36, borderRadius: Radius.full }}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name="shield" size={32} color={Colors.SECONDARY} />
                 </View>
                 <Text style={styles.emptyTitle}>
                   {lang === 'en' ? 'All caught up!' : 'Tout est à jour !'}
@@ -790,11 +777,7 @@ export default function ApprovalsScreen() {
               <View style={[styles.batchDock, Shadows.sm]}>
                 <View style={styles.batchDockLeft}>
                   <View style={styles.batchDockIconCircle}>
-                    <Image
-                      source={require('@/assets/images/Reglement.jpeg')}
-                      style={{ width: 22, height: 22, borderRadius: 11 }}
-                      resizeMode="cover"
-                    />
+                    <AppIcon name="settlement" size={20} color={Colors.PRIMARY} />
                   </View>
                   <View>
                     <Text style={styles.batchDockTitle}>
@@ -845,10 +828,9 @@ export default function ApprovalsScreen() {
                   >
                     <View style={styles.historyLeft}>
                       <View style={styles.historyIconCircle}>
-                        <Image
-                          source={getCategoryImage(exp.category?.icon || exp.category?.name)}
-                          style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                          resizeMode="contain"
+                        <AppIcon
+                          name={getCategoryIconName(exp.category?.icon || exp.category?.name)}
+                          size={20}
                         />
                       </View>
                       <View style={{ flexShrink: 1 }}>

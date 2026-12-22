@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -9,8 +8,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
-import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
+import { Colors, Radius, Shadows, Typography } from '@/constants/theme';
 import { useLanguage } from '@/context/language-context';
+import { AppIcon } from '@/components/app-icon';
 
 export type MainNavTab = 'home' | 'groups' | 'activity' | 'profile' | 'none';
 
@@ -42,7 +42,7 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
       ]}
       accessibilityRole="tablist"
     >
-      {/* ── Tab 1: Home (house.jpeg) ── */}
+      {/* Tab 1: Home */}
       <Pressable
         style={styles.tabBtn}
         onPress={() => navigateTo('/(main)/dashboard')}
@@ -50,13 +50,10 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         accessibilityLabel={t.dashboard.tabHome}
         accessibilityState={{ selected: activeTab === 'home' }}
       >
-        <Image
-          source={require('@/assets/images/house.jpeg')}
-          style={[
-            styles.tabIcon,
-            activeTab === 'home' && styles.tabIconActive,
-          ]}
-          resizeMode="cover"
+        <AppIcon
+          name="home"
+          size={22}
+          color={activeTab === 'home' ? Colors.PRIMARY : Colors.ON_SURFACE_VARIANT}
         />
         <Text
           style={[
@@ -68,7 +65,7 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         </Text>
       </Pressable>
 
-      {/* ── Tab 2: Groups (group.jpeg) ── */}
+      {/* Tab 2: Groups */}
       <Pressable
         style={styles.tabBtn}
         onPress={() => navigateTo('/(main)/groups')}
@@ -76,13 +73,10 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         accessibilityLabel={t.dashboard.tabGroups}
         accessibilityState={{ selected: activeTab === 'groups' }}
       >
-        <Image
-          source={require('@/assets/images/group.jpeg')}
-          style={[
-            styles.tabIcon,
-            activeTab === 'groups' && styles.tabIconActive,
-          ]}
-          resizeMode="cover"
+        <AppIcon
+          name="users"
+          size={22}
+          color={activeTab === 'groups' ? Colors.PRIMARY : Colors.ON_SURFACE_VARIANT}
         />
         <Text
           style={[
@@ -94,7 +88,7 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         </Text>
       </Pressable>
 
-      {/* ── Center FAB (depense.png) ── */}
+      {/* Center FAB */}
       <View style={styles.fabWrap}>
         <Pressable
           style={[styles.fabBtn, Shadows.md]}
@@ -102,15 +96,11 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
           accessibilityRole="button"
           accessibilityLabel="Add new expense"
         >
-          <Image
-            source={require('@/assets/images/depense.png')}
-            style={styles.fabIcon}
-            resizeMode="cover"
-          />
+          <AppIcon name="receipt" size={24} color={Colors.ON_PRIMARY} />
         </Pressable>
       </View>
 
-      {/* ── Tab 4: Activity (Reglement.jpeg) ── */}
+      {/* Tab 4: Activity */}
       <Pressable
         style={styles.tabBtn}
         onPress={() => navigateTo('/(main)/activity')}
@@ -118,13 +108,10 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         accessibilityLabel={t.dashboard.tabActivity}
         accessibilityState={{ selected: activeTab === 'activity' }}
       >
-        <Image
-          source={require('@/assets/images/Reglement.jpeg')}
-          style={[
-            styles.tabIcon,
-            activeTab === 'activity' && styles.tabIconActive,
-          ]}
-          resizeMode="cover"
+        <AppIcon
+          name="settlement"
+          size={22}
+          color={activeTab === 'activity' ? Colors.PRIMARY : Colors.ON_SURFACE_VARIANT}
         />
         <Text
           style={[
@@ -136,7 +123,7 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         </Text>
       </Pressable>
 
-      {/* ── Tab 5: Profile (profile.jpeg) ── */}
+      {/* Tab 5: Profile */}
       <Pressable
         style={styles.tabBtn}
         onPress={() => navigateTo('/(main)/profile')}
@@ -144,13 +131,10 @@ export function BottomNav({ activeTab = 'home' }: BottomNavProps) {
         accessibilityLabel={t.dashboard.tabProfile}
         accessibilityState={{ selected: activeTab === 'profile' }}
       >
-        <Image
-          source={require('@/assets/images/profile.jpeg')}
-          style={[
-            styles.tabIcon,
-            activeTab === 'profile' && styles.tabIconActive,
-          ]}
-          resizeMode="cover"
+        <AppIcon
+          name="user"
+          size={22}
+          color={activeTab === 'profile' ? Colors.PRIMARY : Colors.ON_SURFACE_VARIANT}
         />
         <Text
           style={[
@@ -187,15 +171,6 @@ const styles = StyleSheet.create({
     paddingTop: 6,
     gap: 3,
   },
-  tabIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-  },
-  tabIconActive: {
-    borderWidth: 2,
-    borderColor: Colors.PRIMARY,
-  },
   tabLabel: {
     ...Typography.labelSm,
     fontSize: 11,
@@ -222,10 +197,5 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: Colors.SURFACE_LOWEST,
     overflow: 'hidden',
-  },
-  fabIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
   },
 });

@@ -31,8 +31,9 @@ import {
   reportsApi,
   usersApi,
 } from '@/services/backend';
-import { getCategoryImage, getGroupImage, getInitials } from '@/utils/asset-helpers';
+import { getCategoryIconName, getGroupIconName, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon, AppIconName } from '@/components/app-icon';
 import { BottomNav } from '@/components/bottom-nav';
 
 interface LiveMemberStat {
@@ -51,7 +52,7 @@ interface LiveMemberStat {
 interface LiveCategoryRow {
   key: string;
   name: string;
-  image: any;
+  icon: AppIconName;
   pct: number;
   amountMinor: number;
   color: string;
@@ -263,7 +264,7 @@ export default function ReportsScreen() {
         return {
           key: `${label}-${idx}`,
           name: label,
-          image: getCategoryImage(label),
+          icon: getCategoryIconName(label),
           pct: Math.max(0, pct),
           amountMinor: item.amount,
           color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
@@ -295,7 +296,7 @@ export default function ReportsScreen() {
     return sorted.map(([key, v], idx) => ({
       key,
       name: v.name,
-      image: getCategoryImage(v.icon || v.name),
+      icon: getCategoryIconName(v.icon || v.name),
       pct: Math.round((v.amountMinor / totalAmt) * 100),
       amountMinor: v.amountMinor,
       color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
@@ -484,11 +485,7 @@ export default function ReportsScreen() {
       {/* ── Toast Notification Banner ── */}
       {toastVisible && (
         <View style={[styles.toastBanner, Shadows.lg]}>
-          <Image
-            source={require('@/assets/images/padlock.jpeg')}
-            style={{ width: 14, height: 14, borderRadius: 7 }}
-            resizeMode="cover"
-          />
+          <AppIcon name="lock" size={14} color={Colors.SECONDARY_FIXED} />
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
@@ -542,10 +539,10 @@ export default function ReportsScreen() {
                   style={[styles.groupSwitchChip, active && styles.groupSwitchChipActive]}
                   onPress={() => handleSelectGroup(grp.id)}
                 >
-                  <Image
-                    source={getGroupImage(grp.type)}
-                    style={{ width: 14, height: 14, borderRadius: 3 }}
-                    resizeMode="contain"
+                  <AppIcon
+                    name={getGroupIconName(grp.type)}
+                    size={14}
+                    color={active ? Colors.ON_PRIMARY : Colors.PRIMARY}
                   />
                   <Text
                     style={[styles.groupSwitchChipText, active && styles.groupSwitchChipTextActive]}
@@ -562,10 +559,11 @@ export default function ReportsScreen() {
         {/* ── Dual Selector Bar (Group & Period) ── */}
         <View style={styles.dualFilterRow}>
           <Pressable style={styles.filterChip} onPress={handleCycleGroup}>
-            <Image
-              source={getGroupImage(groupDetails?.type)}
-              style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
-              resizeMode="contain"
+            <AppIcon
+              name={getGroupIconName(groupDetails?.type)}
+              size={14}
+              color={Colors.PRIMARY}
+              style={{ marginRight: 4 }}
             />
             <Text style={styles.filterChipText} numberOfLines={1}>
               {groupDetails?.name || t.reports.allGroups}
@@ -577,10 +575,11 @@ export default function ReportsScreen() {
             style={styles.filterChip}
             onPress={() => setPeriodScope((prev) => (prev === 'all' ? 'month' : 'all'))}
           >
-            <Image
-              source={require('@/assets/images/salaire.jpeg')}
-              style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
-              resizeMode="cover"
+            <AppIcon
+              name="banknote"
+              size={14}
+              color={Colors.SECONDARY}
+              style={{ marginRight: 4 }}
             />
             <Text style={styles.filterChipText}>
               {periodScope === 'month'
@@ -711,11 +710,7 @@ export default function ReportsScreen() {
               </View>
 
               <View style={styles.gaugeBufferRow}>
-                <Image
-                  source={require('@/assets/images/padlock.jpeg')}
-                  style={{ width: 16, height: 16, borderRadius: 8, marginRight: 4 }}
-                  resizeMode="cover"
-                />
+                <AppIcon name="lock" size={14} color={Colors.PRIMARY} style={{ marginRight: 6 }} />
                 <Text style={styles.gaugeBufferText}>
                   {t.reports.remainingBuffer.replace(
                     '{amount}',
@@ -766,11 +761,7 @@ export default function ReportsScreen() {
                               { backgroundColor: Colors.SURFACE_CONTAINER_LOW },
                             ]}
                           >
-                            <Image
-                              source={cat.image}
-                              style={{ width: 18, height: 18, borderRadius: Radius.xs }}
-                              resizeMode="contain"
-                            />
+                            <AppIcon name={cat.icon} size={18} color={cat.color} />
                           </View>
                           <View>
                             <Text style={styles.catName}>{cat.name}</Text>
@@ -844,11 +835,7 @@ export default function ReportsScreen() {
 
             {/* ── Idempotent Offline Sync Notice ── */}
             <View style={styles.syncNoticeBox}>
-              <Image
-                source={require('@/assets/images/cloud.jpeg')}
-                style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 6 }}
-                resizeMode="contain"
-              />
+              <AppIcon name="cloud" size={16} color={Colors.PRIMARY} style={{ marginRight: 6 }} />
               <Text style={styles.syncNoticeText}>{t.reports.offlineSyncNotice}</Text>
               <View style={styles.syncActiveDot} />
             </View>
@@ -866,10 +853,11 @@ export default function ReportsScreen() {
                 }
                 accessibilityLabel={t.reports.viewDetailedAudit}
               >
-                <Image
-                  source={require('@/assets/images/padlock.jpeg')}
-                  style={{ width: 18, height: 18, borderRadius: 9, marginRight: 6 }}
-                  resizeMode="cover"
+                <AppIcon
+                  name="shield"
+                  size={16}
+                  color={Colors.PRIMARY}
+                  style={{ marginRight: 6 }}
                 />
                 <Text style={styles.detailedAuditBtnText}>{t.reports.viewDetailedAudit}</Text>
               </Pressable>

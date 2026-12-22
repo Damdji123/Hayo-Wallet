@@ -19,6 +19,7 @@ import { useSignIn } from '@clerk/expo';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { SupportedLanguage, useLanguage } from '@/context/language-context';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 
 // ─── Toast Component ──────────────────────────────────────────────────────────
 function Toast({ message, visible }: { message: string; visible: boolean }) {
@@ -46,11 +47,7 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
         { opacity: anim, transform: [{ translateY }], pointerEvents: 'none' },
       ]}
     >
-      <Image
-        source={require('@/assets/images/padlock.jpeg')}
-        style={{ width: 16, height: 16, borderRadius: 8 }}
-        resizeMode="cover"
-      />
+      <AppIcon name="lock" size={16} color={Colors.ON_PRIMARY} />
       <Text style={styles.toastText}>{message}</Text>
     </Animated.View>
   );
@@ -351,18 +348,10 @@ export default function ForgotPasswordScreen() {
           <View style={styles.heroCard}>
             <View style={styles.heroIconContainer}>
               <View style={styles.heroIconInner}>
-                <Image
-                  source={require('@/assets/images/key.jpeg')}
-                  style={{ width: 44, height: 44, borderRadius: Radius.md }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="key" size={32} color={Colors.PRIMARY} />
               </View>
               <View style={styles.badgeIndicator}>
-                <Image
-                  source={require('@/assets/images/padlock.jpeg')}
-                  style={{ width: 12, height: 12, borderRadius: Radius.xs }}
-                  resizeMode="contain"
-                />
+                <AppIcon name="lock" size={12} color={Colors.PRIMARY} />
               </View>
             </View>
 
@@ -387,11 +376,7 @@ export default function ForgotPasswordScreen() {
                     <Text style={styles.fieldStatusHint}>{t.signIn.required}</Text>
                   </View>
                   <View style={[styles.inputContainer, emailFocused && styles.inputFocused]}>
-                    <Image
-                      source={require('@/assets/images/padlock.jpeg')}
-                      style={{ width: 16, height: 16, marginRight: 8, borderRadius: 8 }}
-                      resizeMode="cover"
-                    />
+                    <AppIcon name="lock" size={16} color={Colors.ON_SURFACE_VARIANT} style={{ marginRight: 8 }} />
                     <TextInput
                       style={styles.input}
                       value={email}
@@ -410,11 +395,7 @@ export default function ForgotPasswordScreen() {
 
                 {/* Remember Password Hint */}
                 <View style={styles.rememberHintRow}>
-                  <Image
-                    source={require('@/assets/images/padlock.jpeg')}
-                    style={{ width: 14, height: 14, marginRight: 6, borderRadius: 7 }}
-                    resizeMode="cover"
-                  />
+                  <AppIcon name="shield" size={14} color={Colors.PRIMARY} style={{ marginRight: 6 }} />
                   <Text style={styles.rememberHintText}>
                     {t.signUp.haveAccount}{' '}
                     <Text
@@ -468,11 +449,7 @@ export default function ForgotPasswordScreen() {
                     <Text style={styles.fieldStatusHint}>{t.signIn.required}</Text>
                   </View>
                   <View style={[styles.inputContainer, codeFocused && styles.inputFocused]}>
-                    <Image
-                      source={require('@/assets/images/key.jpeg')}
-                      style={{ width: 16, height: 16, marginRight: 8, borderRadius: 8 }}
-                      resizeMode="cover"
-                    />
+                    <AppIcon name="key" size={16} color={Colors.ON_SURFACE_VARIANT} style={{ marginRight: 8 }} />
                     <TextInput
                       style={styles.input}
                       value={code}
@@ -501,11 +478,7 @@ export default function ForgotPasswordScreen() {
                     )}
                   </View>
                   <View style={[styles.inputContainer, passwordFocused && styles.inputFocused]}>
-                    <Image
-                      source={require('@/assets/images/padlock.jpeg')}
-                      style={{ width: 16, height: 16, marginRight: 8, borderRadius: 8 }}
-                      resizeMode="cover"
-                    />
+                    <AppIcon name="lock" size={16} color={Colors.ON_SURFACE_VARIANT} style={{ marginRight: 8 }} />
                     <TextInput
                       style={styles.input}
                       value={newPassword}
@@ -523,11 +496,7 @@ export default function ForgotPasswordScreen() {
                       onPress={() => setSecureText((v) => !v)}
                       accessibilityLabel={secureText ? t.signIn.showPassword : t.signIn.hidePassword}
                     >
-                      <Image
-                        source={secureText ? require('@/assets/images/ClosedEye.png') : require('@/assets/images/OpenEye.png')}
-                        style={{ width: 20, height: 20, borderRadius: Radius.full }}
-                        resizeMode="contain"
-                      />
+                      <AppIcon name={secureText ? 'eye-off' : 'eye'} size={18} color={Colors.ON_SURFACE_VARIANT} />
                     </Pressable>
                   </View>
                 </View>
@@ -541,11 +510,7 @@ export default function ForgotPasswordScreen() {
                     )}
                   </View>
                   <View style={[styles.inputContainer, confirmPasswordFocused && styles.inputFocused]}>
-                    <Image
-                      source={require('@/assets/images/padlock.jpeg')}
-                      style={{ width: 16, height: 16, marginRight: 8, borderRadius: Radius.xs }}
-                      resizeMode="contain"
-                    />
+                    <AppIcon name="lock" size={16} color={Colors.ON_SURFACE_VARIANT} style={{ marginRight: 8 }} />
                     <TextInput
                       style={styles.input}
                       value={confirmPassword}
@@ -563,11 +528,7 @@ export default function ForgotPasswordScreen() {
                       onPress={() => setSecureText((v) => !v)}
                       accessibilityLabel={secureText ? t.signIn.showPassword : t.signIn.hidePassword}
                     >
-                      <Image
-                        source={secureText ? require('@/assets/images/ClosedEye.png') : require('@/assets/images/OpenEye.png')}
-                        style={{ width: 20, height: 20, borderRadius: Radius.full }}
-                        resizeMode="contain"
-                      />
+                      <AppIcon name={secureText ? 'eye-off' : 'eye'} size={18} color={Colors.ON_SURFACE_VARIANT} />
                     </Pressable>
                   </View>
                 </View>
@@ -610,11 +571,7 @@ export default function ForgotPasswordScreen() {
           {/* ── Trust Footer (Anonymous) ── */}
           <View style={styles.trustFooter}>
             <View style={styles.trustBadge}>
-              <Image
-                source={require('@/assets/images/padlock.jpeg')}
-                style={{ width: 14, height: 14, marginRight: 6, borderRadius: 7 }}
-                resizeMode="cover"
-              />
+              <AppIcon name="shield" size={14} color={Colors.SECONDARY} style={{ marginRight: 6 }} />
               <Text style={styles.trustBadgeText}>
                 {t.common.securedBy} <Text style={{ fontWeight: '700' }}>256-bit SSL / TLS</Text>
               </Text>

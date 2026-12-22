@@ -23,6 +23,7 @@ import { resolveMediaUrl } from '@/services/api';
 import { uploadsApi, usersApi } from '@/services/backend';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { getClerkErrorMessage } from '@/utils/clerk-errors';
+import { AppIcon } from '@/components/app-icon';
 
 // ─── Supported Ledger Currencies ──────────────────────────────────────────────
 interface CurrencyOption {
@@ -44,13 +45,13 @@ const CURRENCY_OPTIONS: CurrencyOption[] = [
 ];
 
 const COUNTRY_CODES = [
-  { flag: '🇺🇬', code: '+256', name: 'Uganda' },
-  { flag: '🇸🇳', code: '+221', name: 'Senegal' },
-  { flag: '🇨🇮', code: '+225', name: "Côte d'Ivoire" },
-  { flag: '🇫🇷', code: '+33', name: 'France' },
-  { flag: '🇺🇸', code: '+1', name: 'USA' },
-  { flag: '🇰🇪', code: '+254', name: 'Kenya' },
-  { flag: '🇷🇼', code: '+250', name: 'Rwanda' },
+  { flag: 'UG', code: '+256', name: 'Uganda' },
+  { flag: 'SN', code: '+221', name: 'Senegal' },
+  { flag: 'CI', code: '+225', name: "Côte d'Ivoire" },
+  { flag: 'FR', code: '+33', name: 'France' },
+  { flag: 'US', code: '+1', name: 'USA' },
+  { flag: 'KE', code: '+254', name: 'Kenya' },
+  { flag: 'RW', code: '+250', name: 'Rwanda' },
 ];
 
 // ─── Toast Component ──────────────────────────────────────────────────────────
@@ -80,11 +81,7 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
       ]}
       pointerEvents="none"
     >
-      <Image
-        source={require('@/assets/images/padlock.jpeg')}
-        style={{ width: 16, height: 16, borderRadius: 8 }}
-        resizeMode="cover"
-      />
+      <AppIcon name="lock" size={16} color={Colors.ON_PRIMARY} />
       <Text style={styles.toastText}>{message}</Text>
     </Animated.View>
   );
@@ -359,11 +356,7 @@ export default function CompleteProfileScreen() {
                   />
                 ) : (
                   <View style={styles.avatarPlaceholder}>
-                    <Image
-                      source={require('@/assets/images/profile.jpeg')}
-                      style={styles.avatarPlaceholderImage}
-                      resizeMode="cover"
-                    />
+                    <AppIcon name="user" size={40} color={Colors.PRIMARY} />
                   </View>
                 )}
               </Pressable>
@@ -374,11 +367,7 @@ export default function CompleteProfileScreen() {
                 accessibilityLabel="Choose camera or photo"
                 accessibilityRole="button"
               >
-                <Image
-                  source={require('@/assets/images/profile.jpeg')}
-                  style={{ width: 18, height: 18, borderRadius: 9 }}
-                  resizeMode="cover"
-                />
+                <AppIcon name="user-plus" size={16} color={Colors.PRIMARY} />
               </Pressable>
             </View>
 
@@ -556,11 +545,7 @@ export default function CompleteProfileScreen() {
 
             {/* Community Trust Score Card */}
             <View style={styles.trustCard}>
-              <Image
-                source={require('@/assets/images/padlock.jpeg')}
-                style={{ width: 22, height: 22, borderRadius: 11, marginRight: Spacing.sm }}
-                resizeMode="cover"
-              />
+              <AppIcon name="shield" size={22} color={Colors.SECONDARY} style={{ marginRight: Spacing.sm }} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.trustTitle}>{t.completeProfile.trustTitle}</Text>
                 <Text style={styles.trustDesc}>{t.completeProfile.trustDesc}</Text>

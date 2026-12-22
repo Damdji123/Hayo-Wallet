@@ -26,8 +26,9 @@ import {
   categoriesApi,
   personalWalletApi,
 } from '@/services/backend';
-import { formatRelativeDate, getCategoryImage } from '@/utils/asset-helpers';
+import { formatRelativeDate, getCategoryIconName } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 import { BottomNav } from '@/components/bottom-nav';
 
 export default function PersonalWalletScreen() {
@@ -377,11 +378,7 @@ export default function PersonalWalletScreen() {
       >
         {/* ── Privacy Guarantee Banner (Section 20) ── */}
         <View style={styles.privacyBanner}>
-          <Image
-            source={require('@/assets/images/padlock.jpeg')}
-            style={{ width: 16, height: 16, marginRight: 6 }}
-            resizeMode="contain"
-          />
+          <AppIcon name="lock" size={16} color={Colors.PRIMARY} style={{ marginRight: 6 }} />
           <Text style={styles.privacyBannerText}>{t.personalWalletScreen.privacyNotice}</Text>
         </View>
 
@@ -499,10 +496,11 @@ export default function PersonalWalletScreen() {
                   <View key={cat.label} style={styles.categoryBarRow}>
                     <View style={styles.catInfo}>
                       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Image
-                          source={getCategoryImage(cat.icon || cat.label)}
-                          style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
-                          resizeMode="contain"
+                        <AppIcon
+                          name={getCategoryIconName(cat.icon || cat.label)}
+                          size={14}
+                          color={cat.color}
+                          style={{ marginRight: 6 }}
                         />
                         <Text style={styles.catName}>{cat.label}</Text>
                       </View>
@@ -557,10 +555,13 @@ export default function PersonalWalletScreen() {
                         }
                       >
                         <View style={styles.txIconWrap}>
-                          <Image
-                            source={getCategoryImage(tx.categoryObj?.icon || catDisplay)}
-                            style={{ width: 20, height: 20, borderRadius: Radius.xs }}
-                            resizeMode="contain"
+                          <AppIcon
+                            name={
+                              tx.type === 'INCOME'
+                                ? 'wallet-plus'
+                                : getCategoryIconName(tx.categoryObj?.icon || catDisplay)
+                            }
+                            size={20}
                           />
                         </View>
 

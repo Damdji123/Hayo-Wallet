@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   FlatList,
-  Image,
   Modal,
   Pressable,
   StyleSheet,
@@ -14,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { CurrencyInfo, useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
+import { AppIcon } from '@/components/app-icon';
 
 const QUICK_CURRENCIES = ['UGX', 'XOF', 'USD', 'EUR', 'GBP', 'KES', 'TZS', 'RWF', 'NGN', 'GHS', 'ZAR', 'CAD'];
 
@@ -48,7 +48,9 @@ export function CurrencySelectorModal() {
         onPress={() => handleSelect(item.code)}
       >
         <View style={styles.itemLeft}>
-          <Text style={styles.flagIcon}>{item.flag}</Text>
+          <View style={styles.flagBadge}>
+            <Text style={styles.flagIcon}>{item.flag || item.code.slice(0, 2)}</Text>
+          </View>
           <View style={styles.itemTextWrap}>
             <View style={styles.codeRow}>
               <Text style={styles.codeText}>{item.code}</Text>
@@ -108,11 +110,7 @@ export function CurrencySelectorModal() {
 
           {/* Search Box */}
           <View style={styles.searchBox}>
-            <Image
-              source={require('@/assets/images/Shared-Logo.jpeg')}
-              style={{ width: 16, height: 16, borderRadius: 8 }}
-              resizeMode="cover"
-            />
+            <AppIcon name="search" size={16} color={Colors.ON_SURFACE_VARIANT} />
             <TextInput
               style={styles.searchInput}
               placeholder={lang === 'fr' ? 'Rechercher par code, nom ou pays...' : 'Search by code, name, or country...'}
@@ -264,8 +262,19 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     flex: 1,
   },
+  flagBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: Radius.full,
+    backgroundColor: Colors.PRIMARY_FIXED,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   flagIcon: {
-    fontSize: 24,
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.PRIMARY,
+    letterSpacing: 0.4,
   },
   itemTextWrap: {
     flex: 1,

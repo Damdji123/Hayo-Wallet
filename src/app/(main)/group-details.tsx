@@ -34,8 +34,9 @@ import {
   membersApi,
   usersApi,
 } from '@/services/backend';
-import { formatRelativeDate, getGroupImage, getInitials } from '@/utils/asset-helpers';
+import { formatRelativeDate, getGroupIconName, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 import { BottomNav } from '@/components/bottom-nav';
 
 export default function GroupDetailsScreen() {
@@ -645,10 +646,11 @@ export default function GroupDetailsScreen() {
           <View style={{ flexShrink: 1 }}>
             <Text style={styles.headerTitle}>{t.groupDetailsScreen.title}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Image
-                source={getGroupImage(groupDetails?.type)}
-                style={{ width: 14, height: 14, borderRadius: 2, marginRight: 4 }}
-                resizeMode="contain"
+              <AppIcon
+                name={getGroupIconName(groupDetails?.type)}
+                size={14}
+                color={Colors.PRIMARY}
+                style={{ marginRight: 4 }}
               />
               <Text style={styles.headerSub} numberOfLines={1}>
                 {groupDetails?.name || t.groupDetailsScreen.title}
@@ -710,11 +712,7 @@ export default function GroupDetailsScreen() {
           </View>
         ) : !groupDetails ? (
           <View style={[styles.emptyCard, Shadows.sm]}>
-            <Image
-              source={require('@/assets/images/group.jpeg')}
-              style={{ width: 52, height: 52, borderRadius: Radius.lg }}
-              resizeMode="cover"
-            />
+            <AppIcon name="users" size={48} color={Colors.PRIMARY} />
             <Text style={styles.emptyTitle}>
               {lang === 'fr' ? 'Aucun groupe trouvé' : 'No Group Found'}
             </Text>
@@ -784,11 +782,7 @@ export default function GroupDetailsScreen() {
                     router.push(`/(main)/contributions?groupId=${resolvedGroupId}` as any)
                   }
                 >
-                  <Image
-                    source={require('@/assets/images/salaire.jpeg')}
-                    style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name="banknote" size={22} color={Colors.SECONDARY} />
                   <Text style={styles.shortcutText}>{t.contributionsScreen.title}</Text>
                 </Pressable>
 
@@ -798,11 +792,7 @@ export default function GroupDetailsScreen() {
                     router.push(`/(main)/add-expense?groupId=${resolvedGroupId}` as any)
                   }
                 >
-                  <Image
-                    source={require('@/assets/images/cart.jpeg')}
-                    style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name="cart" size={22} color={Colors.PRIMARY} />
                   <Text style={styles.shortcutText}>{t.addExpense.title}</Text>
                 </Pressable>
 
@@ -812,11 +802,7 @@ export default function GroupDetailsScreen() {
                     router.push(`/(main)/balances?groupId=${resolvedGroupId}` as any)
                   }
                 >
-                  <Image
-                    source={require('@/assets/images/Reglement.jpeg')}
-                    style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name="settlement" size={22} color={Colors.PRIMARY} />
                   <Text style={styles.shortcutText}>{t.balances.title}</Text>
                 </Pressable>
               </View>
@@ -921,11 +907,7 @@ export default function GroupDetailsScreen() {
                               onPress={() => handleOpenRoleModal(member)}
                               disabled={submittingAction}
                             >
-                              <Image
-                                source={require('@/assets/images/group.jpeg')}
-                                style={{ width: 14, height: 14, borderRadius: 7 }}
-                                resizeMode="cover"
-                              />
+                              <AppIcon name="users" size={14} color={Colors.PRIMARY} />
                             </Pressable>
                             <Pressable
                               style={[styles.actionChip, { backgroundColor: '#FFEBEE' }]}
@@ -978,11 +960,7 @@ export default function GroupDetailsScreen() {
                         onPress={() => handleCopyCode(latestPendingInvite?.token)}
                       >
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                          <Image
-                            source={require('@/assets/images/key.jpeg')}
-                            style={{ width: 12, height: 12, borderRadius: 6, marginRight: 4 }}
-                            resizeMode="cover"
-                          />
+                          <AppIcon name="key" size={12} color={Colors.PRIMARY} style={{ marginRight: 4 }} />
                           <Text style={styles.codeBtnText}>{t.groupDetailsScreen.copyCode}</Text>
                         </View>
                       </Pressable>
@@ -991,15 +969,11 @@ export default function GroupDetailsScreen() {
                         onPress={() => handleShareInvite(latestPendingInvite?.token)}
                       >
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                          <Image
-                            source={require('@/assets/images/invite.jpeg')}
-                            style={{
-                              width: 14,
-                              height: 14,
-                              borderRadius: Radius.xs,
-                              marginRight: 4,
-                            }}
-                            resizeMode="contain"
+                          <AppIcon
+                            name="user-plus"
+                            size={14}
+                            color={Colors.ON_PRIMARY}
+                            style={{ marginRight: 4 }}
                           />
                           <Text style={[styles.codeBtnText, { color: Colors.ON_PRIMARY }]}>
                             {t.groupDetailsScreen.shareLink}
@@ -1033,11 +1007,7 @@ export default function GroupDetailsScreen() {
                   )}
 
                   <View style={styles.qrRepresentation}>
-                    <Image
-                      source={require('@/assets/images/key.jpeg')}
-                      style={{ width: 32, height: 32, borderRadius: Radius.xs }}
-                      resizeMode="contain"
-                    />
+                    <AppIcon name="key" size={28} color={Colors.PRIMARY} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.qrTitle}>{t.createGroupScreen.qrScanTitle}</Text>
                       <Text style={styles.qrSub}>

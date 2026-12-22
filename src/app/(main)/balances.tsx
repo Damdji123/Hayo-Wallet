@@ -27,6 +27,7 @@ import {
 } from '@/services/backend';
 import { getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 import { BottomNav } from '@/components/bottom-nav';
 
 interface LiveLedgerItem {
@@ -390,11 +391,7 @@ export default function BalancesScreen() {
       {/* ── Toast Notification Banner ── */}
       {toastVisible && (
         <View style={[styles.toastBanner, Shadows.lg]}>
-          <Image
-            source={require('@/assets/images/padlock.jpeg')}
-            style={{ width: 14, height: 14, borderRadius: 7 }}
-            resizeMode="cover"
-          />
+          <AppIcon name="lock" size={14} color={Colors.SECONDARY_FIXED} />
           <Text style={styles.toastText}>{toastMsg}</Text>
         </View>
       )}
@@ -411,11 +408,7 @@ export default function BalancesScreen() {
         <View style={styles.sectionHeaderRow}>
           <View style={styles.sectionTitleLeft}>
             <View style={styles.sectionIconCircle}>
-              <Image
-                source={require('@/assets/images/Reglement.jpeg')}
-                style={{ width: 22, height: 22, borderRadius: Radius.xs }}
-                resizeMode="contain"
-              />
+              <AppIcon name="settlement" size={22} color={Colors.PRIMARY} />
             </View>
             <View>
               <Text style={styles.sectionTitle}>{t.balances.title}</Text>
@@ -428,14 +421,10 @@ export default function BalancesScreen() {
             onPress={() => setPrivacyHidden((v) => !v)}
             accessibilityLabel="Toggle balance visibility"
           >
-            <Image
-              source={
-                privacyHidden
-                  ? require('@/assets/images/ClosedEye.png')
-                  : require('@/assets/images/OpenEye.png')
-              }
-              style={{ width: 20, height: 20 }}
-              resizeMode="contain"
+            <AppIcon
+              name={privacyHidden ? 'eye-off' : 'eye'}
+              size={20}
+              color={Colors.ON_SURFACE_VARIANT}
             />
           </Pressable>
         </View>
@@ -453,11 +442,7 @@ export default function BalancesScreen() {
           </View>
         ) : groups.length === 0 ? (
           <View style={[styles.emptyCard, Shadows.sm]}>
-            <Image
-              source={require('@/assets/images/group.jpeg')}
-              style={{ width: 48, height: 48, borderRadius: Radius.lg }}
-              resizeMode="cover"
-            />
+            <AppIcon name="users" size={44} color={Colors.PRIMARY} />
             <Text style={styles.emptyTitle}>
               {lang === 'fr' ? 'Aucun groupe actif' : 'No Active Groups'}
             </Text>
@@ -567,10 +552,11 @@ export default function BalancesScreen() {
               <View style={styles.breakdownGrid}>
                 <View style={styles.breakdownTile}>
                   <View style={styles.breakdownTileHeader}>
-                    <Image
-                      source={require('@/assets/images/add revenu.jpeg')}
-                      style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
-                      resizeMode="cover"
+                    <AppIcon
+                      name="wallet-plus"
+                      size={16}
+                      color={Colors.SECONDARY}
+                      style={{ marginRight: 6 }}
                     />
                     <Text style={styles.toReceiveLabel}>{t.balances.toReceive}</Text>
                   </View>
@@ -584,10 +570,11 @@ export default function BalancesScreen() {
 
                 <View style={[styles.breakdownTile, styles.oweTile]}>
                   <View style={styles.breakdownTileHeader}>
-                    <Image
-                      source={require('@/assets/images/depense.png')}
-                      style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
-                      resizeMode="cover"
+                    <AppIcon
+                      name="receipt"
+                      size={16}
+                      color={Colors.ERROR}
+                      style={{ marginRight: 6 }}
                     />
                     <Text style={styles.youOweLabel}>{t.balances.youOwe}</Text>
                   </View>
@@ -602,11 +589,7 @@ export default function BalancesScreen() {
 
               <View style={styles.heroFooter}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <Image
-                    source={require('@/assets/images/padlock.jpeg')}
-                    style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
-                    resizeMode="cover"
-                  />
+                  <AppIcon name="lock" size={14} color={Colors.PRIMARY} style={{ marginRight: 4 }} />
                   <Text style={styles.reconcileText}>
                     {lang === 'fr' ? 'Synchronisé avec le serveur' : 'Synced with ledger'}
                   </Text>
@@ -617,10 +600,11 @@ export default function BalancesScreen() {
 
             {/* ── Offline Manual Settlement Notice Banner ── */}
             <View style={styles.noticeBanner}>
-              <Image
-                source={require('@/assets/images/cloud.jpeg')}
-                style={{ width: 22, height: 22, borderRadius: Radius.xs, marginRight: Spacing.sm }}
-                resizeMode="contain"
+              <AppIcon
+                name="cloud"
+                size={22}
+                color={Colors.PRIMARY}
+                style={{ marginRight: Spacing.sm }}
               />
               <View style={styles.noticeCol}>
                 <Text style={styles.noticeTitle}>{t.balances.offlineNoticeTitle}</Text>
@@ -798,10 +782,11 @@ export default function BalancesScreen() {
                   )
                 }
               >
-                <Image
-                  source={require('@/assets/images/Reglement.jpeg')}
-                  style={{ width: 20, height: 20, borderRadius: Radius.xs, marginRight: 8 }}
-                  resizeMode="contain"
+                <AppIcon
+                  name="settlement"
+                  size={20}
+                  color={Colors.ON_PRIMARY}
+                  style={{ marginRight: 8 }}
                 />
                 <Text style={styles.recordSettlementBigBtnText}>
                   {t.balances.recordSettlementAction}
@@ -813,10 +798,11 @@ export default function BalancesScreen() {
                   style={[styles.exportToolBtn, Shadows.sm]}
                   onPress={handleExportPdf}
                 >
-                  <Image
-                    source={require('@/assets/images/salaire.jpeg')}
-                    style={{ width: 16, height: 16, borderRadius: 8, marginRight: 4 }}
-                    resizeMode="cover"
+                  <AppIcon
+                    name="banknote"
+                    size={16}
+                    color={Colors.PRIMARY}
+                    style={{ marginRight: 4 }}
                   />
                   <Text style={styles.exportToolBtnText}>{t.balances.exportPdf}</Text>
                 </Pressable>
@@ -835,10 +821,11 @@ export default function BalancesScreen() {
                     )
                   }
                 >
-                  <Image
-                    source={require('@/assets/images/salaire.jpeg')}
-                    style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 4 }}
-                    resizeMode="contain"
+                  <AppIcon
+                    name="banknote"
+                    size={16}
+                    color={Colors.PRIMARY}
+                    style={{ marginRight: 4 }}
                   />
                   <Text style={[styles.exportToolBtnText, { color: Colors.PRIMARY }]}>
                     {t.contributionsScreen.title}
@@ -849,10 +836,11 @@ export default function BalancesScreen() {
                   style={[styles.exportToolBtn, Shadows.sm]}
                   onPress={handleShareSummary}
                 >
-                  <Image
-                    source={require('@/assets/images/invite.jpeg')}
-                    style={{ width: 16, height: 16, borderRadius: Radius.xs, marginRight: 4 }}
-                    resizeMode="contain"
+                  <AppIcon
+                    name="user-plus"
+                    size={16}
+                    color={Colors.PRIMARY}
+                    style={{ marginRight: 4 }}
                   />
                   <Text style={styles.exportToolBtnText}>{t.balances.shareSummary}</Text>
                 </Pressable>

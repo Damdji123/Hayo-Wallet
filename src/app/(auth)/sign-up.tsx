@@ -21,6 +21,7 @@ import { getClerkErrorMessage } from '@/utils/clerk-errors';
 import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useLanguage } from '@/context/language-context';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 function Toast({ message, visible }: { message: string; visible: boolean }) {
@@ -49,11 +50,7 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
       ]}
       pointerEvents="none"
     >
-      <Image
-        source={require('@/assets/images/padlock.jpeg')}
-        style={{ width: 16, height: 16, borderRadius: 8 }}
-        resizeMode="cover"
-      />
+      <AppIcon name="lock" size={16} color={Colors.ON_PRIMARY} />
       <Text style={styles.toastText}>{message}</Text>
     </Animated.View>
   );
@@ -379,11 +376,7 @@ export default function SignUpScreen() {
             <View style={styles.heroContent}>
               <View style={{ flex: 1, gap: Spacing.sm }}>
                 <View style={styles.pillBadge}>
-                  <Image
-                    source={require('@/assets/images/Shared-Logo.jpeg')}
-                    style={{ width: 14, height: 14, borderRadius: 7 }}
-                    resizeMode="cover"
-                  />
+                  <AppIcon name="shield" size={14} color={Colors.PRIMARY} />
                   <Text style={styles.pillBadgeText}>Quick 2-Minute Setup</Text>
                 </View>
                 <Text style={styles.heroTitle}>{t.signUp.title}</Text>
@@ -469,11 +462,7 @@ export default function SignUpScreen() {
                 )}
               </View>
               <View style={[styles.inputWrap, passwordFocused && styles.inputWrapFocused]}>
-                <Image
-                  source={require('@/assets/images/key.jpeg')}
-                  style={styles.inputFieldIcon}
-                  resizeMode="contain"
-                />
+                <AppIcon name="key" size={16} color={Colors.ON_SURFACE_VARIANT} />
                 <TextInput
                   style={styles.input}
                   value={password}
@@ -490,11 +479,7 @@ export default function SignUpScreen() {
                   onPress={() => setSecureText(v => !v)}
                   accessibilityLabel="Toggle password visibility"
                 >
-                  <Image
-                    source={secureText ? require('@/assets/images/ClosedEye.png') : require('@/assets/images/OpenEye.png')}
-                    style={styles.eyeIconImage}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name={secureText ? 'eye-off' : 'eye'} size={18} color={Colors.ON_SURFACE_VARIANT} />
                 </Pressable>
               </View>
             </View>
@@ -503,11 +488,7 @@ export default function SignUpScreen() {
             <View style={styles.fieldBlock}>
               <Text style={styles.fieldLabel}>{t.signUp.confirmPasswordLabel}</Text>
               <View style={[styles.inputWrap, confirmPasswordFocused && styles.inputWrapFocused]}>
-                <Image
-                  source={require('@/assets/images/padlock.jpeg')}
-                  style={styles.inputFieldIcon}
-                  resizeMode="contain"
-                />
+                <AppIcon name="lock" size={16} color={Colors.ON_SURFACE_VARIANT} />
                 <TextInput
                   style={styles.input}
                   value={confirmPassword}
@@ -524,11 +505,7 @@ export default function SignUpScreen() {
                   onPress={() => setSecureText(v => !v)}
                   accessibilityLabel="Toggle password visibility"
                 >
-                  <Image
-                    source={secureText ? require('@/assets/images/ClosedEye.png') : require('@/assets/images/OpenEye.png')}
-                    style={styles.eyeIconImage}
-                    resizeMode="contain"
-                  />
+                  <AppIcon name={secureText ? 'eye-off' : 'eye'} size={18} color={Colors.ON_SURFACE_VARIANT} />
                 </Pressable>
               </View>
             </View>
@@ -580,7 +557,7 @@ export default function SignUpScreen() {
               disabled={isSubmitting}
               accessibilityLabel={`Sign up with ${t.signUp.google}`}
             >
-              <Image source={require('@/assets/images/google.png')} style={styles.ssoLogo} />
+              <AppIcon name="google" size={20} />
               <Text style={styles.ssoBtnText}>{t.signUp.google}</Text>
             </Pressable>
             <Pressable
@@ -589,7 +566,7 @@ export default function SignUpScreen() {
               disabled={isSubmitting}
               accessibilityLabel={`Sign up with ${t.signUp.facebook}`}
             >
-              <Image source={require('@/assets/images/facebook.png')} style={styles.ssoLogo} />
+              <AppIcon name="facebook" size={20} />
               <Text style={styles.ssoBtnText}>{t.signUp.facebook}</Text>
             </Pressable>
           </View>
@@ -608,11 +585,7 @@ export default function SignUpScreen() {
           {/* ── Anonymous Security Trust footer ── */}
           <View style={styles.trustFooter}>
             <View style={[styles.securityPill, Shadows.sm]}>
-              <Image
-                source={require('@/assets/images/padlock.jpeg')}
-                style={{ width: 14, height: 14, borderRadius: 7, marginRight: 6 }}
-                resizeMode="cover"
-              />
+              <AppIcon name="shield" size={14} color={Colors.SECONDARY} style={{ marginRight: 6 }} />
               <Text style={styles.securityText}>{t.common.securedBy} 256-bit Encryption</Text>
             </View>
           </View>

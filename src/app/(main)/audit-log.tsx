@@ -22,6 +22,7 @@ import { useLanguage } from '@/context/language-context';
 import { ApiError } from '@/services/api';
 import { AuditLogRecord, GroupRecord, auditApi, groupsApi } from '@/services/backend';
 import { RateLimiter } from '@/utils/rate-limiter';
+import { AppIcon } from '@/components/app-icon';
 import { BottomNav } from '@/components/bottom-nav';
 
 type EntityFilter = 'all' | 'expenses' | 'budgets' | 'settlements' | 'members';
@@ -410,11 +411,7 @@ export default function AuditLogScreen() {
         <View style={[styles.securityBanner, Shadows.sm]}>
           <View style={styles.securityHeaderRow}>
             <View style={styles.integrityBadge}>
-              <Image
-                source={require('@/assets/images/padlock.jpeg')}
-                style={{ width: 16, height: 16, borderRadius: 8, marginRight: 6 }}
-                resizeMode="cover"
-              />
+              <AppIcon name="lock" size={14} color={Colors.PRIMARY} style={{ marginRight: 6 }} />
               <Text style={styles.integrityBadgeText}>{t.auditLogScreen.integrityBadge}</Text>
             </View>
             <Text style={styles.recordsCountText}>
@@ -450,10 +447,11 @@ export default function AuditLogScreen() {
 
         {/* ── Search & Filter Controls ── */}
         <View style={[styles.searchBox, Shadows.sm]}>
-          <Image
-            source={require('@/assets/images/Shared-Logo.jpeg')}
-            style={{ width: 16, height: 16, borderRadius: 8, marginRight: 8 }}
-            resizeMode="cover"
+          <AppIcon
+            name="search"
+            size={16}
+            color={Colors.ON_SURFACE_VARIANT}
+            style={{ marginRight: 8 }}
           />
           <TextInput
             style={styles.searchInput}
@@ -582,11 +580,7 @@ export default function AuditLogScreen() {
                   {/* Actor & Entity Summary */}
                   <View style={styles.actorRow}>
                     <View style={styles.actorAvatar}>
-                      <Image
-                        source={require('@/assets/images/profile.jpeg')}
-                        style={{ width: 24, height: 24, borderRadius: Radius.full }}
-                        resizeMode="cover"
-                      />
+                      <AppIcon name="user" size={16} color={Colors.PRIMARY} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <View style={styles.actorNameRow}>
