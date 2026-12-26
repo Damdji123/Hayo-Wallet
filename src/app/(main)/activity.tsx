@@ -29,6 +29,7 @@ import {
 import { formatRelativeDate, getActivityIconName, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { AppIcon } from '@/components/app-icon';
+import { AdBanner } from '@/components/ad-banner';
 import { BottomNav } from '@/components/bottom-nav';
 
 type ActivityFilter = 'all' | 'expense' | 'settlement' | 'contribution' | 'member';
@@ -761,6 +762,13 @@ export default function ActivityFeedScreen() {
             )}
           </View>
         )}
+
+        {/* ── Non-Intrusive Sponsored Card (Activity Feed) ── */}
+        <AdBanner
+          placement="ACTIVITY_FEED"
+          variant="card"
+          style={{ marginTop: Spacing.md, marginBottom: Spacing.sm }}
+        />
 
         {/* ── Tamper-Proof Audit Trail Card ── */}
         <View style={[styles.auditCard, Shadows.sm]}>

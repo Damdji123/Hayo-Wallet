@@ -34,6 +34,7 @@ import {
 import { getCategoryIconName, getGroupIconName, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { AppIcon, AppIconName } from '@/components/app-icon';
+import { AdBanner } from '@/components/ad-banner';
 import { BottomNav } from '@/components/bottom-nav';
 
 interface LiveMemberStat {
@@ -839,6 +840,9 @@ export default function ReportsScreen() {
               <Text style={styles.syncNoticeText}>{t.reports.offlineSyncNotice}</Text>
               <View style={styles.syncActiveDot} />
             </View>
+
+            {/* ── Non-Intrusive Sponsored Banner (Reports) ── */}
+            <AdBanner placement="REPORTS_BANNER" style={{ marginBottom: Spacing.md }} />
 
             {/* ── Export & Audit Actions ── */}
             <View style={styles.exportSection}>

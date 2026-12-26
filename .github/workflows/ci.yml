@@ -38,3 +38,6 @@ jobs:
 
       - name: Run security hardening & secret-leak tests
         run: npx --yes tsx scripts/test-security-hardening.js
+
+      - name: Run ads platform tests
+        run: npx --yes tsx scripts/test-ads.js

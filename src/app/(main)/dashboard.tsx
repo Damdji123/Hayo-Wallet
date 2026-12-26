@@ -23,6 +23,7 @@ import { dashboardApi, DashboardResponse } from '@/services/backend';
 import { isOfflineNetworkError, offlineCache } from '@/services/offline-queue';
 import { formatRelativeDate, getActivityIconName, getGroupIconName } from '@/utils/asset-helpers';
 import { AppIcon } from '@/components/app-icon';
+import { AdBanner } from '@/components/ad-banner';
 import { BottomNav } from '@/components/bottom-nav';
 import { OfflineQueueModal } from '@/components/offline-queue-modal';
 
@@ -650,6 +651,11 @@ export default function DashboardScreen() {
               })
             )}
           </View>
+        </View>
+
+        {/* ── Non-Intrusive Sponsored Banner (Dashboard) ── */}
+        <View style={styles.sectionWrap}>
+          <AdBanner placement="DASHBOARD_BANNER" />
         </View>
 
         {/* ── Offline Reconcile Trust Banner ── */}

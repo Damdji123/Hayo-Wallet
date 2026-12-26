@@ -27,6 +27,7 @@ import {
 } from '@/services/backend';
 import { formatRelativeDate, getGroupIconName } from '@/utils/asset-helpers';
 import { AppIcon } from '@/components/app-icon';
+import { AdBanner } from '@/components/ad-banner';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { BottomNav } from '@/components/bottom-nav';
 
@@ -475,6 +476,9 @@ export default function GroupsScreen() {
             )}
           </View>
         )}
+
+        {/* ── Non-Intrusive Sponsored Banner (Groups) ── */}
+        <AdBanner placement="GROUPS_BANNER" />
 
         {/* ── Primary Action CTA Button ── */}
         <Pressable

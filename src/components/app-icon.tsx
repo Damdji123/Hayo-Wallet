@@ -36,6 +36,9 @@ export type AppIconName =
   | 'facebook'
   | 'search'
   | 'globe'
+  | 'megaphone'
+  | 'external-link'
+  | 'x'
   | 'flag-gb'
   | 'flag-fr';
 
@@ -70,6 +73,9 @@ const DEFAULT_ICON_COLORS: Partial<Record<AppIconName, string>> = {
   heart: '#EF4444',
   search: '#64748B',
   globe: '#5B4DFF',
+  megaphone: '#5B4DFF',
+  'external-link': '#5B4DFF',
+  x: '#64748B',
 };
 
 export function AppIcon({
@@ -678,6 +684,62 @@ export function AppIcon({
             <Path
               d="M15.4 12.8l.45-2.9h-2.8V8c0-.8.39-1.58 1.64-1.58H16V3.95s-1.15-.2-2.25-.2c-2.3 0-3.8 1.39-3.8 3.9v2.25H7.4v2.9h2.55V20c.51.08 1.04.12 1.58.12.54 0 1.07-.04 1.58-.12v-7.2h2.29z"
               fill="#FFFFFF"
+            />
+          </Svg>
+        );
+
+      case 'megaphone':
+        return (
+          <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+            <Path
+              d="M3 11v2a1 1 0 0 0 1 1h2.6l5.4 3.6a1 1 0 0 0 1.55-.83V7.23a1 1 0 0 0-1.55-.83L6.6 10H4a1 1 0 0 0-1 1z"
+              stroke={stroke}
+              strokeWidth={strokeWidth}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <Path
+              d="M17.5 8.5a5 5 0 0 1 0 7M20 6a8.5 8.5 0 0 1 0 12"
+              stroke={stroke}
+              strokeWidth={strokeWidth}
+              strokeLinecap="round"
+            />
+          </Svg>
+        );
+
+      case 'external-link':
+        return (
+          <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+            <Path
+              d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
+              stroke={stroke}
+              strokeWidth={strokeWidth}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </Svg>
+        );
+
+      case 'x':
+        return (
+          <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+            <Line
+              x1="6"
+              y1="6"
+              x2="18"
+              y2="18"
+              stroke={stroke}
+              strokeWidth={strokeWidth}
+              strokeLinecap="round"
+            />
+            <Line
+              x1="18"
+              y1="6"
+              x2="6"
+              y2="18"
+              stroke={stroke}
+              strokeWidth={strokeWidth}
+              strokeLinecap="round"
             />
           </Svg>
         );

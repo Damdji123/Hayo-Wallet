@@ -35,6 +35,7 @@ import {
 import { getCategoryIconName, getGroupIconName, getInitials } from '@/utils/asset-helpers';
 import { RateLimiter } from '@/utils/rate-limiter';
 import { AppIcon } from '@/components/app-icon';
+import { AdBanner } from '@/components/ad-banner';
 import { BottomNav } from '@/components/bottom-nav';
 
 type PeriodMode = 'week' | 'month' | 'year';
@@ -870,6 +871,9 @@ export default function TrendsScreen() {
                 </Text>
               </View>
             )}
+
+            {/* ── Non-Intrusive Sponsored Banner (Trends) ── */}
+            <AdBanner placement="TRENDS_BANNER" style={{ marginBottom: Spacing.md }} />
 
             {/* ── Actions & Exports ── */}
             <View style={styles.actionsGroup}>

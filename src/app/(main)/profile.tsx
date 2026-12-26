@@ -22,6 +22,7 @@ import { Colors, Radius, Shadows, Spacing, Typography } from '@/constants/theme'
 import { useCurrency } from '@/context/currency-context';
 import { useLanguage } from '@/context/language-context';
 import { useOfflineSync } from '@/context/offline-sync-context';
+import { useAds } from '@/context/ads-context';
 import { ApiError, resolveMediaUrl } from '@/services/api';
 import {
   dashboardApi,
@@ -44,6 +45,7 @@ export default function ProfileScreen() {
   const { lang, setLang, t } = useLanguage();
   const { currency, openCurrencySelector } = useCurrency();
   const { pendingCount, failedCount, isSyncing, isOnline } = useOfflineSync();
+  const { config: adConfig, updatePersonalizedConsent } = useAds();
 
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -56,6 +58,8 @@ export default function ProfileScreen() {
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
   const [helpModalVisible, setHelpModalVisible] = useState(false);
   const [privacyModalVisible, setPrivacyModalVisible] = useState(false);
+  const [adsModalVisible, setAdsModalVisible] = useState(false);
+  const [adsConsentSaving, setAdsConsentSaving] = useState(false);
   const [aboutModalVisible, setAboutModalVisible] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
@@ -682,6 +686,27 @@ export default function ProfileScreen() {
 
             <View style={styles.menuDivider} />
 
+            {/* Ads & Privacy Controls */}
+            <Pressable
+              style={styles.menuItem}
+              onPress={() => setAdsModalVisible(true)}
+              accessibilityLabel={t.ads.settingsTitle}
+              accessibilityRole="button"
+            >
+              <View style={styles.menuItemLeft}>
+                <View style={[styles.menuIconWrap, { backgroundColor: Colors.PRIMARY_FIXED }]}>
+                  <AppIcon name="megaphone" size={20} color={Colors.PRIMARY} />
+                </View>
+                <View style={styles.menuItemInfo}>
+                  <Text style={styles.menuItemTitle}>{t.ads.settingsTitle}</Text>
+                  <Text style={styles.menuItemDesc}>{t.ads.settingsSub}</Text>
+                </View>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
+
+            <View style={styles.menuDivider} />
+
             {/* About App */}
             <Pressable
               style={styles.menuItem}
@@ -925,6 +950,64 @@ export default function ProfileScreen() {
                 </View>
               </View>
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Ads & Privacy Controls Modal ── */}
+      <Modal
+        visible={adsModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAdsModalVisible(false)}
+      >
+        <View style={styles.infoModalOverlay}>
+          <View style={[styles.infoModalCard, Shadows.lg]}>
+            <View style={styles.infoModalHeader}>
+              <Text style={styles.infoModalTitle}>{t.ads.modalTitle}</Text>
+              <Pressable onPress={() => setAdsModalVisible(false)}>
+                <Text style={styles.infoModalClose}>
+                  {lang === 'fr' ? 'Fermer' : 'Close'}
+                </Text>
+              </Pressable>
+            </View>
+
+            <View style={{ gap: 14 }}>
+              <View style={styles.aboutMetaRow}>
+                <Text style={styles.aboutMetaKey}>{t.ads.planLabel}</Text>
+                <Text style={styles.aboutMetaVal}>
+                  {adConfig.subscriptionTier === 'PREMIUM'
+                    ? t.ads.planPremium
+                    : t.ads.planFree}
+                </Text>
+              </View>
+
+              <View style={styles.prefRow}>
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Text style={styles.prefLabel}>{t.ads.personalizedLabel}</Text>
+                  <Text style={styles.faqA}>{t.ads.personalizedDesc}</Text>
+                </View>
+                <Switch
+                  value={Boolean(adConfig.personalizedAdsConsent)}
+                  disabled={adsConsentSaving}
+                  onValueChange={async (nextVal) => {
+                    setAdsConsentSaving(true);
+                    const ok = await updatePersonalizedConsent(nextVal);
+                    setAdsConsentSaving(false);
+                    showToast(ok ? t.ads.toastConsentSaved : t.ads.toastConsentError);
+                  }}
+                  trackColor={{
+                    false: Colors.OUTLINE_VARIANT,
+                    true: Colors.PRIMARY,
+                  }}
+                />
+              </View>
+
+              <View style={styles.faqBlock}>
+                <Text style={styles.faqQ}>{t.ads.privacyGuaranteeTitle}</Text>
+                <Text style={styles.faqA}>{t.ads.privacyGuaranteeBody}</Text>
+              </View>
+            </View>
           </View>
         </View>
       </Modal>

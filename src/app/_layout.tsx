@@ -8,6 +8,7 @@ import { CurrencyProvider } from '@/context/currency-context';
 import { OfflineSyncProvider } from '@/context/offline-sync-context';
 import { RealtimeProvider } from '@/context/realtime-context';
 import { IdleTimeoutProvider } from '@/context/idle-timeout-context';
+import { AdsProvider } from '@/context/ads-context';
 import { CurrencySelectorModal } from '@/components/currency-selector-modal';
 import { ApiAuthBridge } from '@/components/api-auth-bridge';
 
@@ -31,9 +32,11 @@ export default function RootLayout() {
           <OfflineSyncProvider>
             <RealtimeProvider>
               <IdleTimeoutProvider>
-                <ApiAuthBridge />
-                <Stack screenOptions={{ headerShown: false }} />
-                <CurrencySelectorModal />
+                <AdsProvider>
+                  <ApiAuthBridge />
+                  <Stack screenOptions={{ headerShown: false }} />
+                  <CurrencySelectorModal />
+                </AdsProvider>
               </IdleTimeoutProvider>
             </RealtimeProvider>
           </OfflineSyncProvider>

@@ -761,6 +761,24 @@ export interface TranslationSchema {
     toastCreated: string;
     rateLimitLocked: string;
   };
+  ads: {
+    sponsoredBadge: string;
+    adLabel: string;
+    dismissAria: string;
+    openOfferAria: string;
+    settingsTitle: string;
+    settingsSub: string;
+    modalTitle: string;
+    planLabel: string;
+    planFree: string;
+    planPremium: string;
+    personalizedLabel: string;
+    personalizedDesc: string;
+    privacyGuaranteeTitle: string;
+    privacyGuaranteeBody: string;
+    toastConsentSaved: string;
+    toastConsentError: string;
+  };
 }
 
 export const translations: Record<SupportedLanguage, TranslationSchema> = {
@@ -1525,6 +1543,25 @@ export const translations: Record<SupportedLanguage, TranslationSchema> = {
       toastCreated: 'New recurring expense created.',
       rateLimitLocked: 'Security Lockout: Rate limit reached. Wait {seconds}s.',
     },
+    ads: {
+      sponsoredBadge: 'Sponsored',
+      adLabel: 'Ad',
+      dismissAria: 'Dismiss sponsored banner',
+      openOfferAria: 'Open sponsored offer',
+      settingsTitle: 'Ads & Privacy Controls',
+      settingsSub: 'Manage ad preferences and financial data isolation',
+      modalTitle: 'Ads & Privacy',
+      planLabel: 'Account Plan',
+      planFree: 'Free (Ad-Supported)',
+      planPremium: 'Premium (Ad-Free)',
+      personalizedLabel: 'Personalized Ad Recommendations',
+      personalizedDesc: 'Allow relevant partner offers based on language and app usage',
+      privacyGuaranteeTitle: 'Strict Financial Data Isolation',
+      privacyGuaranteeBody:
+        'Your expenses, group balances, personal income, and receipts are never shared with advertising partners.',
+      toastConsentSaved: 'Ad privacy preference updated.',
+      toastConsentError: 'Unable to update ad privacy preference.',
+    },
   },
   fr: {
     common: {
@@ -2286,6 +2323,25 @@ export const translations: Record<SupportedLanguage, TranslationSchema> = {
       toastResumed: 'Échéance récurrente reprise.',
       toastCreated: 'Nouvelle dépense récurrente créée.',
       rateLimitLocked: 'Verrouillage de sécurité : Limite atteinte. Attendez {seconds}s.',
+    },
+    ads: {
+      sponsoredBadge: 'Sponsorisé',
+      adLabel: 'Pub',
+      dismissAria: 'Masquer cette annonce',
+      openOfferAria: 'Ouvrir l’offre sponsorisée',
+      settingsTitle: 'Publicités & Confidentialité',
+      settingsSub: 'Gérez vos préférences publicitaires et la protection des données',
+      modalTitle: 'Publicités & Confidentialité',
+      planLabel: 'Forfait du Compte',
+      planFree: 'Gratuit (avec publicités)',
+      planPremium: 'Premium (sans publicité)',
+      personalizedLabel: 'Recommandations Publicitaires Personnalisées',
+      personalizedDesc: 'Autoriser des offres partenaires adaptées à votre langue',
+      privacyGuaranteeTitle: 'Isolation Stricte des Données Financières',
+      privacyGuaranteeBody:
+        'Vos dépenses, soldes de groupe, revenus personnels et reçus ne sont jamais partagés avec les annonceurs.',
+      toastConsentSaved: 'Préférence publicitaire mise à jour.',
+      toastConsentError: 'Impossible de mettre à jour votre préférence publicitaire.',
     },
   },
 };

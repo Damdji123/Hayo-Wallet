@@ -27,6 +27,8 @@ export interface BackendUser {
   phone: string | null;
   language: AppLanguage;
   preferredCurrency: string;
+  subscriptionTier?: 'FREE' | 'PREMIUM';
+  adsConsentPersonalized?: boolean;
   createdAt?: string;
   updatedAt?: string;
   notificationPreference?: NotificationPreferences | null;
@@ -859,4 +861,86 @@ export const realtimeApi = {
       `/api/v1/realtime/events${buildQuery({ since })}`,
       { skipIdleActivity: true },
     ),
+};
+
+export type AdPlacement =
+  | 'DASHBOARD_BANNER'
+  | 'GROUPS_BANNER'
+  | 'ACTIVITY_FEED'
+  | 'REPORTS_BANNER'
+  | 'TRENDS_BANNER';
+
+export type AdFormat = 'BANNER' | 'NATIVE_CARD';
+export type AdProviderType = 'SELF_HOSTED' | 'ADMOB';
+export type AdEventType = 'IMPRESSION' | 'CLICK' | 'DISMISS';
+
+export interface ServedAdCreative {
+  id: string;
+  slug: string;
+  provider: AdProviderType;
+  placement: AdPlacement;
+  format: AdFormat;
+  sponsorName: string;
+  title: string;
+  body: string;
+  ctaLabel: string;
+  titleEn: string;
+  titleFr: string;
+  bodyEn: string;
+  bodyFr: string;
+  ctaLabelEn: string;
+  ctaLabelFr: string;
+  targetUrl: string;
+  accentColor: string;
+  iconName: string;
+  isFallback: boolean;
+}
+
+export interface AdConfigResponse {
+  adsEnabled: boolean;
+  reason?: 'PREMIUM_USER' | 'ADS_DISABLED';
+  subscriptionTier: 'FREE' | 'PREMIUM';
+  personalizedAdsConsent: boolean;
+  provider: AdProviderType;
+  frequencyCapPerSession: number;
+  cooldownSeconds: number;
+  allowedPlacements: AdPlacement[];
+  admobUnitIds: {
+    androidBannerId: string | null;
+    iosBannerId: string | null;
+  };
+}
+
+export interface ServeAdResponse {
+  eligible: boolean;
+  reason?: 'PREMIUM_USER' | 'ADS_DISABLED' | 'NO_FILL';
+  placement: AdPlacement;
+  ad: ServedAdCreative | null;
+}
+
+export const adsApi = {
+  getConfig: () =>
+    api.get<AdConfigResponse>('/api/v1/ads/config', { skipIdleActivity: true }),
+  serve: (placement: AdPlacement, lang: AppLanguage) =>
+    api.get<ServeAdResponse>(
+      `/api/v1/ads/serve${buildQuery({ placement, lang })}`,
+      { skipIdleActivity: true },
+    ),
+  recordEvent: (dto: {
+    campaignId: string;
+    placement: AdPlacement;
+    eventType: AdEventType;
+    platform?: string;
+    language?: AppLanguage;
+  }) =>
+    api.post<{ recorded: boolean; fallback?: boolean; eventId?: string }>(
+      '/api/v1/ads/events',
+      dto,
+      { skipIdleActivity: true },
+    ),
+  updatePreferences: (personalizedAdsConsent: boolean) =>
+    api.patch<{
+      subscriptionTier: 'FREE' | 'PREMIUM';
+      personalizedAdsConsent: boolean;
+    }>('/api/v1/ads/preferences', { personalizedAdsConsent }),
 };
